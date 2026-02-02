@@ -704,7 +704,7 @@ const ReportForm = ({
         return (
           <AttachmentContext value={values}>
             <div className="report-form">
-              {Settings.chatAssistantUrl && <ReportChatContextSync />}
+              {Settings.chatAssistant.enabled && <ReportChatContextSync />}
               <NavigationWarning isBlocking={dirty && !isSubmitting} />
               <MessagesWithConflict
                 error={saveError}
