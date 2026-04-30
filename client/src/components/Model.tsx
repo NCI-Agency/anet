@@ -74,7 +74,8 @@ export const MODEL_TO_OBJECT_TYPE = {
   Person: "people",
   Position: "positions",
   Report: "reports",
-  Task: "tasks"
+  Task: "tasks",
+  Tenant: "tenants"
 }
 export const OBJECT_TYPE_TO_MODEL = {}
 Object.entries(MODEL_TO_OBJECT_TYPE).forEach(([k, v]) => {
