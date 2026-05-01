@@ -202,8 +202,9 @@ class PositionMergeTest extends AnetApplicationTest {
     final ReportPerson reportAdvisor = personToPrimaryReportPerson(updatedTestPerson2, false);
     final List<ReportPerson> reportPeople =
         List.of(reportAdvisor, personToPrimaryReportAuthor(updatedTestPerson));
-    final ReportInput rInput = ReportInput.builder().withEngagementDate(Instant.now())
-        .withDuration(120).withReportPeople(getReportPeopleInput(reportPeople)).build();
+    final ReportInput rInput =
+        ReportInput.builder().withEngagementDate(Instant.now()).withDuration(120)
+            .withReportPeople(getReportPeopleInput(reportPeople)).withAllTenants(true).build();
     final Report created = withCredentials(adminUser,
         t -> mutationExecutor.createReport(ReportResourceTest.FIELDS, rInput));
 
