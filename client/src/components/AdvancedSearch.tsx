@@ -26,49 +26,53 @@ import { legacy_connect as connect } from "react-redux"
 import { useNavigate } from "react-router"
 
 interface CustomToggleProps {
+  ref: React.Ref<any>
   onClick: (...args: unknown[]) => unknown
   children?: React.ReactNode
 }
 
-const CustomToggle = React.forwardRef<HTMLElement, CustomToggleProps>(
-  ({ onClick, children }, ref) => (
-    <Button
-      variant="link"
-      id="addFilterDropdown"
-      className="dropdown-toggle"
-      ref={ref}
-      onClick={e => {
-        e.preventDefault()
-        onClick(e)
-      }}
-    >
-      {children}
-    </Button>
-  )
+const CustomToggle = ({ ref, onClick, children }: CustomToggleProps) => (
+  <Button
+    variant="link"
+    id="addFilterDropdown"
+    className="dropdown-toggle"
+    ref={ref}
+    onClick={e => {
+      e.preventDefault()
+      onClick(e)
+    }}
+  >
+    {children}
+  </Button>
 )
 CustomToggle.displayName = "CustomToggle"
 
 interface CustomMenuProps {
+  ref: React.Ref<any>
   style?: any
   className?: string
   "aria-labelledby"?: string
   children?: React.ReactNode
 }
 
-const CustomMenu = React.forwardRef<HTMLElement, CustomMenuProps>(
-  ({ style, className, "aria-labelledby": labeledBy, children }, ref) => {
-    return (
-      <div
-        ref={ref}
-        style={style}
-        className={className}
-        aria-labelledby={labeledBy}
-      >
-        <ul className="list-unstyled mb-0">{children}</ul>
-      </div>
-    )
-  }
-)
+const CustomMenu = ({
+  ref,
+  style,
+  className,
+  "aria-labelledby": labeledBy,
+  children
+}: CustomMenuProps) => {
+  return (
+    <div
+      ref={ref}
+      style={style}
+      className={className}
+      aria-labelledby={labeledBy}
+    >
+      <ul className="list-unstyled mb-0">{children}</ul>
+    </div>
+  )
+}
 CustomMenu.displayName = "CustomMenu"
 
 interface AdvancedSearchProps {

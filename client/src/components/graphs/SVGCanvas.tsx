@@ -120,6 +120,4 @@ const SVGCanvas = ({
   }
 }
 
-export default React.forwardRef((props, ref) => {
-  return <SVGCanvas {...props} svgRef={ref} />
-})
+export default SVGCanvas
