@@ -139,7 +139,6 @@ const EventForm = ({
 
   return (
     <Formik
-      enableReinitialize
       onSubmit={onSubmit}
       validationSchema={Event.yupSchema}
       initialValues={initialValues}

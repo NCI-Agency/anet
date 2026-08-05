@@ -375,7 +375,6 @@ const ReportForm = ({
   let validateFieldDebounced
   return (
     <Formik
-      enableReinitialize
       validateOnChange={false}
       validationSchema={reportSchema}
       initialValues={initialValues}
