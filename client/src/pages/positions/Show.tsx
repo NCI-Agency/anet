@@ -183,7 +183,7 @@ const PositionShow = ({ pageDispatchers }: PositionShowProps) => {
   )
 
   return (
-    <AttachmentContext.Provider value={position}>
+    <AttachmentContext value={position}>
       <div>
         <div className="float-end">
           <GuidedTour
@@ -521,7 +521,7 @@ const PositionShow = ({ pageDispatchers }: PositionShowProps) => {
           </div>
         )}
       </div>
-    </AttachmentContext.Provider>
+    </AttachmentContext>
   )
 
   function hideAssignPersonModal(success) {

@@ -563,7 +563,7 @@ const ReportForm = ({
         const relatedObject = hasAssessments ? values : {}
 
         return (
-          <AttachmentContext.Provider value={values}>
+          <AttachmentContext value={values}>
             <div className="report-form">
               <NavigationWarning isBlocking={dirty && !isSubmitting} />
               <MessagesWithConflict
@@ -1420,7 +1420,7 @@ const ReportForm = ({
                 </div>
               </Form>
             </div>
-          </AttachmentContext.Provider>
+          </AttachmentContext>
         )
       }}
     </Formik>

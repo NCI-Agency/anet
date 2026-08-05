@@ -171,7 +171,7 @@ const LocationShow = ({ pageDispatchers }: LocationShowProps) => {
   )
 
   return (
-    <AttachmentContext.Provider value={location}>
+    <AttachmentContext value={location}>
       <div>
         <Messages success={stateSuccess} error={stateError} />
         <div className="form-horizontal">
@@ -361,7 +361,7 @@ const LocationShow = ({ pageDispatchers }: LocationShowProps) => {
           />
         </Fieldset>
       </div>
-    </AttachmentContext.Provider>
+    </AttachmentContext>
   )
 }
 

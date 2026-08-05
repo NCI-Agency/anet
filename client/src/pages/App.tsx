@@ -225,11 +225,11 @@ const App = ({ pageDispatchers, pageProps }: AppProps) => {
   }
 
   return (
-    <AppContext.Provider value={appContext}>
+    <AppContext value={appContext}>
       <ToastContainer theme="colored" />
       <D3Tooltip />
       <RouterProvider router={router} useTransitions={false} />
-    </AppContext.Provider>
+    </AppContext>
   )
 }
 
