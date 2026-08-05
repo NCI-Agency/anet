@@ -382,7 +382,7 @@ const ReportShow = ({ setSearchQuery, pageDispatchers }: ReportShowProps) => {
 
         const reportTitle = report.intent || `#${report.uuid}`
         return (
-          <AttachmentContext.Provider value={report}>
+          <AttachmentContext value={report}>
             <div className="report-show">
               <Formik
                 enableReinitialize
@@ -893,7 +893,7 @@ const ReportShow = ({ setSearchQuery, pageDispatchers }: ReportShowProps) => {
                 </div>
               )}
             </div>
-          </AttachmentContext.Provider>
+          </AttachmentContext>
         )
       }}
     </Formik>

@@ -392,7 +392,7 @@ const OrganizationShow = ({ pageDispatchers }: OrganizationShowProps) => {
   )
 
   return (
-    <AttachmentContext.Provider value={organization}>
+    <AttachmentContext value={organization}>
       <div>
         <SubNav subnavElemId="myorg-nav">{isMyOrg && orgSubNav}</SubNav>
 
@@ -717,7 +717,7 @@ const OrganizationShow = ({ pageDispatchers }: OrganizationShowProps) => {
           }}
         />
       </div>
-    </AttachmentContext.Provider>
+    </AttachmentContext>
   )
 
   function renderLeadingPositions(positions, role, label) {

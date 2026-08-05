@@ -31,7 +31,7 @@ const LinkToWithOptionalPreview = ({
   targetProps,
   showPreview
 }: LinkToWithOptionalPreviewProps) => (
-  <LinkToContext.Provider value={{ level: level + 1 }}>
+  <LinkToContext value={{ level: level + 1 }}>
     {showPreview ? (
       <ModelTooltip
         tooltipContent={
@@ -50,7 +50,7 @@ const LinkToWithOptionalPreview = ({
     ) : (
       linkComponent
     )}
-  </LinkToContext.Provider>
+  </LinkToContext>
 )
 
 interface LinkToProps {
