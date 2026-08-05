@@ -91,7 +91,6 @@ const AuthorizationGroupForm = ({
 
   return (
     <Formik
-      enableReinitialize
       onSubmit={onSubmit}
       validationSchema={AuthorizationGroup.yupSchema}
       initialValues={normalizedInitialValues}

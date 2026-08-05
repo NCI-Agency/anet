@@ -114,7 +114,6 @@ const OrganizationForm = ({
 
   return (
     <Formik
-      enableReinitialize
       onSubmit={onSubmit}
       validationSchema={Organization.yupSchema}
       initialValues={initialValues}

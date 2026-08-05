@@ -163,7 +163,6 @@ const LocationForm = ({
 
   return (
     <Formik
-      enableReinitialize
       onSubmit={onSubmit}
       validationSchema={Location.yupSchema}
       initialValues={{

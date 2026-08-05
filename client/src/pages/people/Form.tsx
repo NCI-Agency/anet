@@ -174,7 +174,6 @@ const PersonForm = ({
 
   return (
     <Formik
-      enableReinitialize
       onSubmit={onSubmit}
       validationSchema={Person.yupSchema}
       initialValues={initialValues}

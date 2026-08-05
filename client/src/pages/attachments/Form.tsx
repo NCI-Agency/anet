@@ -60,7 +60,6 @@ const AttachmentForm = ({
 
   return (
     <Formik
-      enableReinitialize
       onSubmit={onSubmit}
       validationSchema={Attachment.yupSchema}
       initialValues={initialValues}

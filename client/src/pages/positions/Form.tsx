@@ -196,7 +196,6 @@ const PositionForm = ({
 
   return (
     <Formik
-      enableReinitialize
       onSubmit={onSubmit}
       validationSchema={Position.yupSchema}
       initialValues={initialValues}

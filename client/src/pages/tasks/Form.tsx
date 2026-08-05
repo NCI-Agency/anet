@@ -133,7 +133,6 @@ const TaskForm = ({
 
   return (
     <Formik
-      enableReinitialize
       onSubmit={onSubmit}
       validationSchema={Task.yupSchema}
       initialValues={initialValues}
