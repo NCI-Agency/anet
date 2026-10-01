@@ -339,12 +339,11 @@ public class DaoUtils {
   public static String getReportsWhereClause(Principal principal, String tableName) {
     final String sql;
     if (DaoUtils.isAccessToken(principal)) {
-      // Access tokens only ever see non-draft/non-rejected reports within their tenants.
+      // Access tokens only ever see non-draft/non-rejected reports within their tenant
       sql = "((%1$s.state NOT IN (:draftState, :rejectedState))"
           + " AND (%1$s.\"allTenants\" IS TRUE OR %1$s.uuid IN ("
-          + " SELECT \"reportUuid\" FROM \"reportTenants\" WHERE \"tenantUuid\" IN ("
-          + " SELECT \"tenantUuid\" FROM \"accessTokenTenants\" WHERE \"accessTokenUuid\" = :accessTokenUuid"
-          + "))))";
+          + " SELECT \"reportUuid\" FROM \"reportTenants\" WHERE \"tenantUuid\" = ("
+          + " SELECT \"tenantUuid\" FROM \"accessTokens\" WHERE uuid = :accessTokenUuid))))";
     } else {
       // Users can see their own reports, other users only ever see non-draft/non-rejected reports
       // within their tenant, and approvers also see reports pending their approval
