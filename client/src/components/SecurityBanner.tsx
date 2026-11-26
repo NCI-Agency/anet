@@ -1,11 +1,21 @@
 import styled from "@emotion/styled"
+import API from "api"
+import axios from "axios"
 import AppContext from "components/AppContext"
 import EntityAvatarDisplay from "components/avatar/EntityAvatarDisplay"
 import LinkTo from "components/LinkTo"
+import Model from "components/Model"
 import PollingContext from "components/PollingContext"
 import { Person } from "models"
 import { useContext, useEffect, useRef, useState } from "react"
-import { ButtonGroup, Dropdown } from "react-bootstrap"
+import {
+  Button,
+  ButtonGroup,
+  Dropdown,
+  Modal,
+  ToggleButton,
+  ToggleButtonGroup
+} from "react-bootstrap"
 import Settings from "settings"
 import utils from "utils"
 import Version from "version"
@@ -15,10 +25,38 @@ const CONNECTION_INFO_COLORS = {
   error: "red"
 }
 
+interface TenantDisplayProps {
+  tenant?: any
+  boldface?: boolean
+}
+
+const TenantDisplay = ({ tenant, boldface }: TenantDisplayProps) => {
+  if (!tenant) {
+    return null
+  }
+  let tenantDisplay = tenant.name
+  if (boldface) {
+    tenantDisplay = <b>{tenantDisplay}</b>
+  }
+  if (tenant.status === Model.STATUS.INACTIVE) {
+    tenantDisplay = <i>{tenantDisplay}</i>
+  }
+  return tenantDisplay
+}
+
 const css = {
   zIndex: 101,
   display: "flex",
   alignItems: "center"
+}
+
+async function selectTenant(tenant?: any) {
+  const [authHeaderName, authHeaderValue] = API._getAuthHeader()
+  return await axios.put(
+    `/api/admin/selectTenant/${tenant?.uuid}`,
+    {},
+    { headers: { [authHeaderName]: authHeaderValue } }
+  )
 }
 
 interface SecurityBannerProps {
@@ -26,10 +64,14 @@ interface SecurityBannerProps {
 }
 
 const SecurityBanner = ({ onLogout }: SecurityBannerProps) => {
-  const { currentUser } = useContext(AppContext)
+  const { currentUser, allTenants, loadAppData } = useContext(AppContext)
   const { connection } = useContext(PollingContext)
   const securityTextRef = useRef(null)
   const [bannerSideHeight, setBannerSideHeight] = useState(0)
+  const [showModal, setShowModal] = useState(false)
+  const [selectedTenant, setSelectedTenant] = useState(
+    currentUser?.currentTenant
+  )
   const securityTextHeight = securityTextRef.current?.clientHeight ?? 0
 
   useEffect(() => {
@@ -55,8 +97,17 @@ const SecurityBanner = ({ onLogout }: SecurityBannerProps) => {
             {utils.getReleasableToForChoice(Settings.siteClassification)}
           </span>
         </SecurityTextContainer>
-        <UserBox id="bannerUser">
-          <Dropdown as={ButtonGroup}>
+        <UserBox>
+          {currentUser?.isAdmin() && (
+            <Button
+              id="bannerTenant"
+              variant="outline-light me-1"
+              onClick={() => setShowModal(true)}
+            >
+              Current tenant: <TenantDisplay tenant={selectedTenant} boldface />
+            </Button>
+          )}
+          <Dropdown id="bannerUser" as={ButtonGroup}>
             <LinkTo
               modelType="Person"
               model={currentUser}
@@ -89,6 +140,18 @@ const SecurityBanner = ({ onLogout }: SecurityBannerProps) => {
         </UserBox>
       </SecurityBannerContainer>
       <ConnectionBanner connection={connection} />
+      <SelectTenantModal
+        title="Select tenant"
+        tenants={allTenants}
+        selectedTenant={selectedTenant}
+        show={showModal}
+        setShow={setShowModal}
+        onConfirm={value => {
+          selectTenant(value).then(() => loadAppData())
+          setSelectedTenant(value)
+          setShowModal(false)
+        }}
+      />
     </>
   )
 }
@@ -147,7 +210,7 @@ const SecurityBannerContainer = styled.div`
   justify-content: space-between;
   align-items: center;
   color: white;
-  z-index: 1202;
+  z-index: 1050;
   position: relative;
 `
 
@@ -209,5 +272,62 @@ const CompactBannerS = styled.div`
   display: flex;
   flex-direction: column;
 `
+
+interface SelectTenantModalProps {
+  title: string
+  tenants?: any[]
+  selectedTenant?: any
+  show: boolean
+  setShow: (showModal: boolean) => void
+  onConfirm: (...args: unknown[]) => void
+}
+
+const SelectTenantModal = ({
+  title,
+  tenants,
+  selectedTenant,
+  show,
+  setShow,
+  onConfirm
+}: SelectTenantModalProps) => {
+  return (
+    <Modal
+      backdrop="static"
+      className="modal-top-right"
+      size="sm"
+      show={show}
+      onHide={() => setShow(false)}
+    >
+      <Modal.Header closeButton>
+        <Modal.Title>{title}</Modal.Title>
+      </Modal.Header>
+      <Modal.Body>
+        <ToggleButtonGroup
+          type="radio"
+          name="select-tenant"
+          vertical
+          defaultValue={selectedTenant?.uuid}
+        >
+          {tenants?.map(tenant => (
+            <ToggleButton
+              key={tenant.uuid}
+              id={tenant.uuid}
+              value={tenant?.uuid}
+              variant="outline-secondary"
+              onClick={() => onConfirm(tenant)}
+            >
+              <TenantDisplay tenant={tenant} />
+            </ToggleButton>
+          ))}
+        </ToggleButtonGroup>
+      </Modal.Body>
+      <Modal.Footer className="justify-content-end">
+        <Button variant="outline-secondary" onClick={() => setShow(false)}>
+          Cancel
+        </Button>
+      </Modal.Footer>
+    </Modal>
+  )
+}
 
 export default SecurityBanner
