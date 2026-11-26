@@ -7,8 +7,6 @@ import { Icon, Intent } from "@blueprintjs/core"
 import { IconNames } from "@blueprintjs/icons"
 import { DEFAULT_PAGE_PROPS, DEFAULT_SEARCH_PROPS } from "actions"
 import API from "api"
-import { TenantOverlayRow } from "components/advancedSelectWidget/AdvancedSelectOverlayRow"
-import AdvancedSingleSelect from "components/advancedSelectWidget/AdvancedSingleSelect"
 import AppContext from "components/AppContext"
 import ConfirmDestructive from "components/ConfirmDestructive"
 import CustomDateInput from "components/CustomDateInput"
@@ -178,16 +176,12 @@ function createExpirationShortcuts(withTime: boolean) {
 
 interface AccessTokensTableProps {
   accessTokens?: any[]
-  selectedTenant?: any
-  selectTenant: (tenant: any) => void
   onDelete: (...args: unknown[]) => unknown
   onUpdate: (...args: unknown[]) => Promise<unknown>
 }
 
 const AccessTokensTable = ({
   accessTokens,
-  selectedTenant,
-  selectTenant,
   onDelete,
   onUpdate
 }: AccessTokensTableProps) => {
@@ -243,23 +237,7 @@ const AccessTokensTable = ({
                   Settings.dateFormats.forms.displayShort.withTime
                 )}
               </td>
-              <td>
-                {at.tenant?.name}
-                {!selectedTenant && at.tenant && (
-                  <OverlayTrigger
-                    placement="top"
-                    overlay={
-                      <Tooltip>Filter all entries by this tenant</Tooltip>
-                    }
-                  >
-                    <Icon
-                      icon={IconNames.SEARCH}
-                      style={{ cursor: "pointer" }}
-                      onClick={() => selectTenant(at.tenant)}
-                    />
-                  </OverlayTrigger>
-                )}
-              </td>
+              <td>{at.tenant?.name}</td>
               <td>
                 {!at?.accessTokenActivities?.[0]?.visitedAt ? (
                   <em>never</em>
@@ -393,10 +371,8 @@ const AccessTokenModal = ({
   setShow,
   onConfirm
 }: AccessTokenModalProps) => {
-  const { currentUser, allTenants } = useContext(AppContext)
-  const isAdmin = currentUser?.isAdmin()
+  const { currentUser } = useContext(AppContext)
   const [error, setError] = useState(null)
-  const defaultTenant = isAdmin ? null : currentUser?.tenant
   if (isNew) {
     accessToken = {
       name: "",
@@ -405,13 +381,7 @@ const AccessTokenModal = ({
       description: null,
       expiresAt: null,
       tokenValue: b64(getRandomBytes(24)),
-      tenant: defaultTenant
-    }
-  }
-  const tenantsFilters = {
-    allTenants: {
-      label: "All Tenants",
-      list: allTenants
+      tenant: currentUser?.currentTenant
     }
   }
 
@@ -544,27 +514,9 @@ const AccessTokenModal = ({
                   <Field
                     name="tenant"
                     label="Tenant"
-                    component={FieldHelper.SpecialField}
+                    component={FieldHelper.ReadonlyField}
                     extraColElem={null}
-                    onChange={value => {
-                      // validation will be done by setFieldValue
-                      setFieldTouched("tenant", true, false) // onBlur doesn't work when selecting an option
-                      setFieldValue("tenant", value, true)
-                    }}
-                    widget={
-                      <AdvancedSingleSelect
-                        fieldName="tenant"
-                        placeholder="Search for tenants…"
-                        value={values.tenant}
-                        overlayColumns={["Name", "Status"]}
-                        overlayRenderRow={TenantOverlayRow}
-                        filterDefs={tenantsFilters}
-                        objectType={Tenant}
-                        fields={Tenant.autocompleteQuery}
-                        valueKey="name"
-                        disabled={!isAdmin}
-                      />
-                    }
+                    humanValue={currentUser?.currentTenant?.name}
                   />
                 </Fieldset>
               </Form>
@@ -627,19 +579,15 @@ interface AccessTokensListProps {
 }
 
 const AccessTokensList = ({ pageDispatchers }: AccessTokensListProps) => {
-  const { currentUser, allTenants } = useContext(AppContext)
-  const isAdmin = currentUser?.isAdmin()
+  const { currentUser } = useContext(AppContext)
   const [stateSuccess, setStateSuccess] = useState(null)
   const [stateError, setStateError] = useState(null)
-  const [selectedTenant, setSelectedTenant] = useState(
-    isAdmin ? null : currentUser?.tenant
-  )
   const [showCreateAccessTokenDialog, setShowCreateAccessTokenDialog] =
     useState(false)
   const { loading, error, data, refetch } = API.useApiQuery(
     GQL_GET_ACCESS_TOKEN_LIST,
     {
-      tenantUuid: selectedTenant?.uuid
+      tenantUuid: currentUser?.currentTenant?.uuid
     }
   )
   const { done, result } = useBoilerplate({
@@ -654,13 +602,6 @@ const AccessTokensList = ({ pageDispatchers }: AccessTokensListProps) => {
     return result
   }
 
-  const tenantsFilters = {
-    allTenants: {
-      label: "All tenants",
-      list: allTenants
-    }
-  }
-
   return (
     <>
       <Fieldset
@@ -668,22 +609,6 @@ const AccessTokensList = ({ pageDispatchers }: AccessTokensListProps) => {
         title="Web Service Access Tokens"
         action={
           <div className="float-end d-flex flex-column align-items-start gap-3 flex-md-row flex-md-wrap align-items-md-center">
-            <div className="d-flex flex-column">
-              Filter by tenant:
-              <AdvancedSingleSelect
-                fieldName="tenant"
-                placeholder="Select a tenant to filter on"
-                value={selectedTenant}
-                overlayColumns={["Name", "Status"]}
-                overlayRenderRow={TenantOverlayRow}
-                filterDefs={tenantsFilters}
-                onChange={setSelectedTenant}
-                valueFunc={tenant => tenant?.name}
-                objectType={Tenant}
-                fields={Tenant.autocompleteQuery}
-                disabled={!isAdmin}
-              />
-            </div>
             <span className="align-self-end">
               <Button
                 variant="primary"
@@ -698,8 +623,6 @@ const AccessTokensList = ({ pageDispatchers }: AccessTokensListProps) => {
         <Messages success={stateSuccess} error={stateError} />
         <AccessTokensTable
           accessTokens={data?.accessTokenList}
-          selectedTenant={selectedTenant}
-          selectTenant={setSelectedTenant}
           onDelete={deleteAccessToken}
           onUpdate={updateAccessToken}
         />

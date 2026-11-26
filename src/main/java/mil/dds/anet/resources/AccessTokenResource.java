@@ -12,7 +12,6 @@ import mil.dds.anet.database.AccessTokenDao;
 import mil.dds.anet.database.AuditTrailDao;
 import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
-import mil.dds.anet.utils.Utils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -37,7 +36,7 @@ public class AccessTokenResource {
     if (accessToken == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Access token not found");
     }
-    if (!AuthUtils.isAdmin(user) && !AuthUtils.isFromSameTenant(user, accessToken)) {
+    if (!AuthUtils.isFromSameTenant(user, accessToken)) {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, AuthUtils.UNAUTH_MESSAGE);
     }
     return accessToken;
@@ -48,12 +47,7 @@ public class AccessTokenResource {
       @GraphQLArgument(name = "tenantUuid") String tenantUuid) {
     final Person user = DaoUtils.getUserFromContext(context);
     AuthUtils.assertTenantAdministrator(user);
-    if (AuthUtils.isAdmin(user)) {
-      return Utils.isEmptyOrNull(tenantUuid) ? accessTokenDao.getAll()
-          : accessTokenDao.getByTenant(tenantUuid);
-    } else {
-      return accessTokenDao.getByTenant(user.getTenantUuid());
-    }
+    return accessTokenDao.getByTenant(user.getCurrentTenantUuid());
   }
 
   @GraphQLMutation(name = "createAccessToken")
@@ -61,13 +55,8 @@ public class AccessTokenResource {
       @GraphQLArgument(name = "accessToken") AccessToken at) {
     final Person user = DaoUtils.getUserFromContext(context);
     AuthUtils.assertTenantAdministrator(user);
+    at.setTenantUuid(user.getCurrentTenantUuid());
     final AccessToken created = accessTokenDao.insert(at);
-
-    if (AuthUtils.isAdmin(user)) {
-      accessTokenDao.updateTenantForAccessToken(at.getTenantUuid(), at.getUuid());
-    } else {
-      accessTokenDao.updateTenantForAccessToken(user.getTenantUuid(), at.getUuid());
-    }
 
     // Log the change
     auditTrailDao.logCreate(user, AccessTokenDao.TABLE_NAME, created);
@@ -85,7 +74,7 @@ public class AccessTokenResource {
     }
 
     AuthUtils.assertTenantAdministrator(user);
-    if (!AuthUtils.isAdmin(user) && !AuthUtils.isFromSameTenant(user, existing)) {
+    if (!AuthUtils.isFromSameTenant(user, existing)) {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, AuthUtils.UNAUTH_MESSAGE);
     }
     DaoUtils.assertObjectIsFresh(at, existing, force);
@@ -94,11 +83,6 @@ public class AccessTokenResource {
     if (numRows == 0) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND,
           "Couldn't process access token update");
-    }
-
-    if (AuthUtils.isAdmin(user)) {
-      // Only admin can update tenant
-      accessTokenDao.updateTenantForAccessToken(at.getTenantUuid(), at.getUuid());
     }
 
     // Log the change
@@ -116,7 +100,7 @@ public class AccessTokenResource {
     }
 
     AuthUtils.assertTenantAdministrator(user);
-    if (!AuthUtils.isAdmin(user) && !AuthUtils.isFromSameTenant(user, existing)) {
+    if (!AuthUtils.isFromSameTenant(user, existing)) {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, AuthUtils.UNAUTH_MESSAGE);
     }
 

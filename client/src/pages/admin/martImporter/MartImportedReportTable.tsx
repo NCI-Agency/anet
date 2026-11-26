@@ -7,10 +7,7 @@ import { Icon } from "@blueprintjs/core"
 import { IconNames } from "@blueprintjs/icons"
 import { DEFAULT_PAGE_PROPS, DEFAULT_SEARCH_PROPS } from "actions"
 import API from "api"
-import {
-  PersonDetailedOverlayRow,
-  TenantOverlayRow
-} from "components/advancedSelectWidget/AdvancedSelectOverlayRow"
+import { PersonDetailedOverlayRow } from "components/advancedSelectWidget/AdvancedSelectOverlayRow"
 import AdvancedSingleSelect from "components/advancedSelectWidget/AdvancedSingleSelect"
 import AppContext from "components/AppContext"
 import Fieldset from "components/Fieldset"
@@ -23,7 +20,7 @@ import {
 } from "components/Page"
 import UltimatePaginationTopDown from "components/UltimatePaginationTopDown"
 import _isEmpty from "lodash/isEmpty"
-import { Person, Report, Tenant } from "models"
+import { Person, Report } from "models"
 import moment from "moment"
 import { useContext, useState } from "react"
 import { FormSelect, OverlayTrigger, Table, Tooltip } from "react-bootstrap"
@@ -92,23 +89,19 @@ const MartImportedReportTable = ({
   onSelectReport
 }: MartImportedReportTableProps) => {
   usePageTitle("MART reports imported")
-  const { currentUser, allTenants } = useContext(AppContext)
-  const isAdmin = currentUser?.isAdmin()
+  const { currentUser } = useContext(AppContext)
   const [pageNum, setPageNum] = useState(0)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGESIZE)
   const [sortBy, setSortBy] = useState("SEQUENCE")
   const [sortOrder, setSortOrder] = useState("DESC")
   const [selectedState, setSelectedState] = useState(undefined)
-  const [selectedTenant, setSelectedTenant] = useState(
-    isAdmin ? null : currentUser?.tenant
-  )
   const [selectedAuthor, setSelectedAuthor] = useState(null)
 
   const martImportedReportQuery = {
     pageNum,
     pageSize,
     state: selectedState,
-    tenantUuid: selectedTenant?.uuid,
+    tenantUuid: currentUser?.currentTenant?.uuid,
     personUuid: selectedAuthor?.uuid,
     reportUuid: selectedReportUuid,
     sortBy,
@@ -173,21 +166,9 @@ const MartImportedReportTable = ({
     setPageNum(0)
   }
 
-  const handleTenantChange = tenant => {
-    setSelectedTenant(tenant)
-    setPageNum(0)
-  }
-
   const handleAuthorChange = author => {
     setSelectedAuthor(author)
     setPageNum(0)
-  }
-
-  const tenantsFilters = {
-    allTenants: {
-      label: "All tenants",
-      list: allTenants
-    }
   }
 
   const peopleFilters = {
@@ -202,45 +183,27 @@ const MartImportedReportTable = ({
       action={
         <div className="float-end d-flex align-items-start gap-3 flex-md-row flex-md-wrap align-items-md-center">
           {!selectedReportUuid && (
-            <>
-              <div className="d-flex flex-column">
-                Filter by tenant:
-                <AdvancedSingleSelect
-                  fieldName="tenant"
-                  placeholder="Select a tenant to filter on"
-                  value={selectedTenant}
-                  overlayColumns={["Name", "Status"]}
-                  overlayRenderRow={TenantOverlayRow}
-                  filterDefs={tenantsFilters}
-                  onChange={handleTenantChange}
-                  valueFunc={tenant => tenant?.name}
-                  objectType={Tenant}
-                  fields={Tenant.autocompleteQuery}
-                  disabled={!isAdmin}
-                />
-              </div>
-              <div className="d-flex flex-column">
-                Filter by author:
-                <AdvancedSingleSelect
-                  fieldName="author"
-                  placeholder="Select an author to filter on"
-                  value={selectedAuthor}
-                  overlayColumns={[
-                    "Name",
-                    "Position",
-                    "Location",
-                    "Organization"
-                  ]}
-                  overlayRenderRow={PersonDetailedOverlayRow}
-                  filterDefs={peopleFilters}
-                  onChange={handleAuthorChange}
-                  objectType={Person}
-                  valueFunc={Person.fullName}
-                  fields={Person.autocompleteQuery}
-                  addon={PEOPLE_ICON}
-                />
-              </div>
-            </>
+            <div className="d-flex flex-column">
+              Filter by author:
+              <AdvancedSingleSelect
+                fieldName="author"
+                placeholder="Select an author to filter on"
+                value={selectedAuthor}
+                overlayColumns={[
+                  "Name",
+                  "Position",
+                  "Location",
+                  "Organization"
+                ]}
+                overlayRenderRow={PersonDetailedOverlayRow}
+                filterDefs={peopleFilters}
+                onChange={handleAuthorChange}
+                objectType={Person}
+                valueFunc={Person.fullName}
+                fields={Person.autocompleteQuery}
+                addon={PEOPLE_ICON}
+              />
+            </div>
           )}
           <div className="d-flex flex-column">
             Filter by state:
@@ -356,25 +319,7 @@ const MartImportedReportTable = ({
                 return (
                   <tr key={index}>
                     <td>{martImportedReport.sequence}</td>
-                    <td>
-                      {martImportedReport.tenant?.name}
-                      {!selectedTenant && martImportedReport.tenant && (
-                        <OverlayTrigger
-                          placement="top"
-                          overlay={
-                            <Tooltip>Filter all entries by this tenant</Tooltip>
-                          }
-                        >
-                          <Icon
-                            icon={IconNames.SEARCH}
-                            style={{ cursor: "pointer" }}
-                            onClick={() =>
-                              handleTenantChange(martImportedReport.tenant)
-                            }
-                          />
-                        </OverlayTrigger>
-                      )}
-                    </td>
+                    <td>{martImportedReport.tenant?.name}</td>
                     <td>
                       {moment(martImportedReport.submittedAt).format(
                         Settings.dateFormats.forms.displayLong.withTime

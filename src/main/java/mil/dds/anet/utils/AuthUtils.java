@@ -225,11 +225,11 @@ public class AuthUtils {
   }
 
   public static boolean isFromSameTenant(Person user, Tenant t) {
-    return Objects.equals(user.getTenantUuid(), t.getUuid());
+    return Objects.equals(user.getCurrentTenantUuid(), t.getUuid());
   }
 
   public static boolean isFromSameTenant(Person user, Person p) {
-    return Objects.equals(user.getTenantUuid(), p.getTenantUuid());
+    return Objects.equals(user.getCurrentTenantUuid(), p.getTenantUuid());
   }
 
   public static boolean isFromNoOrSameTenant(Person user, Person p) {
@@ -237,6 +237,6 @@ public class AuthUtils {
   }
 
   public static boolean isFromSameTenant(Person user, AccessToken at) {
-    return Objects.equals(user.getTenantUuid(), at.getTenantUuid());
+    return Objects.equals(user.getCurrentTenantUuid(), at.getTenantUuid());
   }
 }

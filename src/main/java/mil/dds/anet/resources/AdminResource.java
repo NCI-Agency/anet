@@ -190,7 +190,7 @@ public class AdminResource {
     final Cache<String, Person> domainUsersCache = personCache.getDomainUsersCache();
     for (final Cache.Entry<String, Person> entry : domainUsersCache) {
       final Person person = entry.getValue();
-      if (AuthUtils.isAdmin(user) || AuthUtils.isFromSameTenant(user, person)) {
+      if (AuthUtils.isFromSameTenant(user, person)) {
         final Deque<Activity> activities = person.getRecentActivities();
         if (!Utils.isEmptyOrNull(activities)) {
           byUser.add(new RecentUserActivity(person, activities.getFirst()));
@@ -213,9 +213,7 @@ public class AdminResource {
       @GraphQLArgument(name = "query") final UserActivitySearchQuery query) {
     final Person user = DaoUtils.getUserFromContext(context);
     AuthUtils.assertTenantAdministrator(user);
-    if (!AuthUtils.isAdmin(user)) {
-      query.setTenantUuid(user.getTenantUuid());
-    }
+    query.setTenantUuid(user.getCurrentTenantUuid());
     return userActivityDao.search(query);
   }
 

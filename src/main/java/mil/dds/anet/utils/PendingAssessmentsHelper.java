@@ -547,8 +547,7 @@ public class PendingAssessmentsHelper {
             if (!Boolean.TRUE.equals(advisor.getUser())) {
               return CompletableFuture.completedFuture(null);
             }
-            if (!Person.isSystemUser(user) && !AuthUtils.isAdmin(user)
-                && !AuthUtils.isFromSameTenant(user, advisor)) {
+            if (!Person.isSystemUser(user) && !AuthUtils.isFromSameTenant(user, advisor)) {
               return CompletableFuture.completedFuture(null);
             }
 
