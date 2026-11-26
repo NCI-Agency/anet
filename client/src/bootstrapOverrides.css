@@ -93,3 +93,15 @@ blockquote {
   font-size: 17.5px;
   border-left: 5px solid #eeeeee;
 }
+
+/* For aligning modal dialogs to the right of the screen */
+.modal-top-right {
+  @media (min-width: 576px) {
+    top: 0;
+    right: 0;
+    .modal-dialog {
+      margin-top: 3rem !important;
+      margin-right: 3rem !important;
+    }
+  }
+}

@@ -398,7 +398,10 @@ public class PersonResource {
     if (DaoUtils.isNewUser(user)) {
       return user; // New user tries to onboard!
     }
-    return dao.getByUuid(DaoUtils.getUuid(user));
+    final Person currentUser = dao.getByUuid(DaoUtils.getUuid(user));
+    // Set current tenant
+    currentUser.setCurrentTenantUuid(user.getCurrentTenantUuid());
+    return currentUser;
   }
 
   @GraphQLMutation(name = "updateMe")

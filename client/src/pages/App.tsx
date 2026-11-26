@@ -148,6 +148,9 @@ const GQL_GET_APP_DATA = gql`
       tenant {
         ${gqlEntityFieldsMap.Tenant}
       }
+      currentTenant {
+        ${gqlEntityFieldsMap.Tenant}
+      }
     }
 
     topLevelOrgs: organizationList(

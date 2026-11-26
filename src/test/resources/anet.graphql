@@ -1451,6 +1451,7 @@ type Person {
   code: String
   country: Location
   createdAt: Instant
+  currentTenant: Tenant
   customFields: String
   customSensitiveInformation: [CustomSensitiveInformation]
   emailAddresses(
@@ -2063,6 +2064,7 @@ type ReportPerson {
   code: String
   country: Location
   createdAt: Instant
+  currentTenant: Tenant
   customFields: String
   customSensitiveInformation: [CustomSensitiveInformation]
   emailAddresses(

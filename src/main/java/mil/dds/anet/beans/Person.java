@@ -103,6 +103,8 @@ public class Person extends AbstractEmailableAnetBean
   private Tenant tenantAccessRequest;
   // annotated below
   private ForeignObjectHolder<Tenant> tenant = new ForeignObjectHolder<>();
+  // annotated below
+  private ForeignObjectHolder<Tenant> currentTenant = new ForeignObjectHolder<>();
 
   // non-GraphQL
   private Deque<Activity> recentActivities;
@@ -543,6 +545,37 @@ public class Person extends AbstractEmailableAnetBean
 
   public Tenant getTenant() {
     return tenant.getForeignObject();
+  }
+
+  @GraphQLQuery(name = "currentTenant")
+  @AllowUnverifiedUsers
+  public CompletableFuture<Tenant> loadCurrentTenant(@GraphQLRootContext GraphQLContext context) {
+    if (currentTenant.hasForeignObject()) {
+      return CompletableFuture.completedFuture(currentTenant.getForeignObject());
+    }
+    return new UuidFetcher<Tenant>()
+        .load(context, IdDataLoaderKey.TENANTS, currentTenant.getForeignUuid()).thenApply(o -> {
+          currentTenant.setForeignObject(o);
+          return o;
+        });
+  }
+
+  @JsonIgnore
+  public void setCurrentTenantUuid(String tenantUuid) {
+    this.currentTenant = new ForeignObjectHolder<>(tenantUuid);
+  }
+
+  @JsonIgnore
+  public String getCurrentTenantUuid() {
+    return currentTenant.getForeignUuid();
+  }
+
+  public void setCurrentTenant(Tenant tenant) {
+    this.currentTenant = new ForeignObjectHolder<>(tenant);
+  }
+
+  public Tenant getCurrentTenant() {
+    return currentTenant.getForeignObject();
   }
 
   @Override

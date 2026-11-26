@@ -5,6 +5,7 @@ import io.leangen.graphql.annotations.GraphQLArgument;
 import io.leangen.graphql.annotations.GraphQLMutation;
 import io.leangen.graphql.annotations.GraphQLQuery;
 import io.leangen.graphql.annotations.GraphQLRootContext;
+import jakarta.servlet.http.HttpServletRequest;
 import java.io.IOException;
 import java.security.Principal;
 import java.time.Instant;
@@ -41,6 +42,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.server.ResponseStatusException;
@@ -94,6 +97,17 @@ public class AdminResource {
     // Log the change
     auditTrailDao.logUpdate(user, Instant.now(), "admin settings have been updated");
     return numRows;
+  }
+
+  @PutMapping(path = "/selectTenant/{uuid}")
+  public void selectTenant(final HttpServletRequest request, final Principal principal,
+      @PathVariable("uuid") String uuid) {
+    final Person user = SecurityUtils.getPersonFromPrincipal(principal);
+    AuthUtils.assertAdministrator(user);
+    if (uuid != null) {
+      // Update current tenant in session
+      SecurityUtils.setCurrentTenantUuid(request.getSession(true), uuid);
+    }
   }
 
   @GetMapping(path = DICTIONARY_PATH, produces = MediaType.APPLICATION_JSON_VALUE)
