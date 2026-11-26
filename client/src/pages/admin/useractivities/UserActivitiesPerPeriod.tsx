@@ -11,8 +11,6 @@ import {
   setUserActivitiesState
 } from "actions"
 import API from "api"
-import { TenantOverlayRow } from "components/advancedSelectWidget/AdvancedSelectOverlayRow"
-import AdvancedSingleSelect from "components/advancedSelectWidget/AdvancedSingleSelect"
 import AppContext from "components/AppContext"
 import BarChart from "components/BarChart"
 import ButtonToggleGroup from "components/ButtonToggleGroup"
@@ -28,7 +26,7 @@ import {
 } from "components/Page"
 import UltimatePagination from "components/UltimatePagination"
 import _escape from "lodash/escape"
-import { Person, Tenant } from "models"
+import { Person } from "models"
 import moment from "moment"
 import { WeekPeriodFormat } from "periodUtils"
 import pluralize from "pluralize"
@@ -107,8 +105,7 @@ const UserActivitiesPerPeriod = ({
   userActivitiesState,
   setUserActivitiesState
 }: UserActivitiesPerPeriodProps) => {
-  const { currentUser, allTenants } = useContext(AppContext)
-  const isAdmin = currentUser?.isAdmin()
+  const { currentUser } = useContext(AppContext)
   const { width, height, ref } = useResizeDetector()
   const [pageNum, setPageNum] = useState(0)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGESIZE)
@@ -124,9 +121,6 @@ const UserActivitiesPerPeriod = ({
         ? userActivitiesState?.startDatePerPeriod
         : startOfCurrentPeriod(aggregationPeriod)
   )
-  const [selectedTenant, setSelectedTenant] = useState(
-    isAdmin ? userActivitiesState?.selectedTenant : currentUser?.tenant
-  )
   const [searchType, setSearchType] = useState(
     userActivitiesState?.searchType ?? DEFAULT_SEARCH_TYPE
   )
@@ -138,7 +132,7 @@ const UserActivitiesPerPeriod = ({
     pageSize,
     startDate,
     endDate: moment.utc(startDate).endOf(aggregationPeriod),
-    tenantUuid: selectedTenant?.uuid,
+    tenantUuid: currentUser?.currentTenant?.uuid,
     searchType,
     aggregationType: "BY_OBJECT",
     showDeleted
@@ -161,13 +155,6 @@ const UserActivitiesPerPeriod = ({
   })
   if (done) {
     return result
-  }
-
-  const tenantsFilters = {
-    allTenants: {
-      label: "All tenants",
-      list: allTenants
-    }
   }
 
   const paginatedUserActivities = data.userActivityList
@@ -282,22 +269,6 @@ const UserActivitiesPerPeriod = ({
                   {showTodayLabel(aggregationPeriod)}
                 </Button>
                 <div className="d-flex align-items-start gap-3 flex-md-row flex-md-wrap align-items-md-center">
-                  <div className="d-flex flex-column">
-                    Filter by tenant:
-                    <AdvancedSingleSelect
-                      fieldName="tenant"
-                      placeholder="Select a tenant to filter on"
-                      value={selectedTenant}
-                      overlayColumns={["Name", "Status"]}
-                      overlayRenderRow={TenantOverlayRow}
-                      filterDefs={tenantsFilters}
-                      onChange={changeSelectedTenant}
-                      valueFunc={tenant => tenant?.name}
-                      objectType={Tenant}
-                      fields={Tenant.autocompleteQuery}
-                      disabled={!isAdmin}
-                    />
-                  </div>
                   <div className="d-flex align-self-end gap-1">
                     <FormSelect
                       defaultValue={searchType}
@@ -519,14 +490,6 @@ const UserActivitiesPerPeriod = ({
       showDeleted: !showDeleted
     })
     setShowDeleted(!showDeleted)
-  }
-
-  function changeSelectedTenant(newSelectedTenant) {
-    setUserActivitiesState({
-      ...userActivitiesState,
-      selectedTenant: newSelectedTenant
-    })
-    setSelectedTenant(newSelectedTenant)
   }
 
   function changeSearchType(newSearchType) {

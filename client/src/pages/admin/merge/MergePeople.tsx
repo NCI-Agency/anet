@@ -611,16 +611,13 @@ const PersonColumn = ({
   const otherSide = mergeState[getOtherSide(align)]
   const idForPerson = label.replace(/\s+/g, "")
 
-  const queryVars = currentUser?.isAdmin()
-    ? undefined
-    : {
-        hasTenant: false,
-        tenantUuid: currentUser?.tenant?.uuid
-      }
   const peopleFilters = {
     allPersons: {
       label: "All",
-      queryVars
+      queryVars: {
+        hasTenant: false,
+        tenantUuid: currentUser?.currentTenant?.uuid
+      }
     }
   }
 

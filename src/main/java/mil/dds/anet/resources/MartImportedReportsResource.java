@@ -28,9 +28,7 @@ public class MartImportedReportsResource {
     final Person user = DaoUtils.getUserFromContext(context);
     AuthUtils.assertTenantAdministrator(user);
     query.setPrincipal(user);
-    if (!AuthUtils.isAdmin(user)) {
-      query.setTenantUuid(user.getTenantUuid());
-    }
+    query.setTenantUuid(user.getCurrentTenantUuid());
     return martImportedReportDao.search(query);
   }
 
