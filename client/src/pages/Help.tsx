@@ -15,7 +15,7 @@ import {
 import PollingContext from "components/PollingContext"
 import RichTextEditor from "components/RichTextEditor"
 import { Position } from "models"
-import { useContext } from "react"
+import { useContext, useEffect } from "react"
 import { legacy_connect as connect } from "react-redux"
 import TOUR_SCREENSHOT from "resources/tour-screenshot.png"
 
@@ -33,7 +33,7 @@ const GQL_GET_SUPERUSERS_AND_ADMINS = gql`
     }
 
     me {
-      tenant {
+      currentTenant {
         ${gqlEntityFieldsMap.Tenant}
         administrativePositions {
           ${gqlEntityFieldsMap.Position}
@@ -107,24 +107,31 @@ const HelpFetchSuperusers = ({
   pageDispatchers
 }: HelpFetchSuperusersProps) => {
   // Retrieve superusers and admins
-  const orgQuery = API.useApiQuery(GQL_GET_SUPERUSERS_AND_ADMINS, {
-    uuid: orgUuid,
-    personQuery: {
-      pageSize: 0,
-      pendingVerification: false,
-      positionType: Position.TYPE.ADMINISTRATOR,
-      sortBy: "NAME",
-      sortOrder: "ASC",
-      status: Model.STATUS.ACTIVE
+  const { loading, error, data, refetch } = API.useApiQuery(
+    GQL_GET_SUPERUSERS_AND_ADMINS,
+    {
+      uuid: orgUuid,
+      personQuery: {
+        pageSize: 0,
+        pendingVerification: false,
+        positionType: Position.TYPE.ADMINISTRATOR,
+        sortBy: "NAME",
+        sortOrder: "ASC",
+        status: Model.STATUS.ACTIVE
+      }
     }
-  })
+  )
+  useEffect(() => {
+    refetch()
+  }, [refetch, currentUser?.currentTenant])
 
   return (
     <HelpConditional
       appSettings={appSettings}
-      currentUser={currentUser}
       pageDispatchers={pageDispatchers}
-      {...orgQuery}
+      loading={loading}
+      error={error}
+      data={data}
       orgUuid={orgUuid}
     />
   )
@@ -136,7 +143,6 @@ interface HelpConditionalProps {
   data?: any
   orgUuid?: string
   appSettings?: any
-  currentUser?: any
   pageDispatchers?: PageDispatchersPropType
 }
 
@@ -146,7 +152,6 @@ const HelpConditional = ({
   data,
   orgUuid,
   appSettings,
-  currentUser, // eslint-disable-line @typescript-eslint/no-unused-vars
   pageDispatchers
 }: HelpConditionalProps) => {
   const helpText = appSettings.HELP_TEXT
@@ -171,7 +176,7 @@ const HelpConditional = ({
       .filter(p => p.person)
       .map(p => p.person)
     tenantAdmins =
-      data.me.tenant?.administrativePositions
+      data.me.currentTenant?.administrativePositions
         ?.map(ap => ap.person)
         .filter(p => p?.status === Model.STATUS.ACTIVE) ?? []
     admins = data.personList?.list
