@@ -4,6 +4,7 @@ import {
 } from "constants/GraphQLDefinitions"
 import { gql } from "@apollo/client"
 import API from "api"
+import AppContext from "components/AppContext"
 import { BreadcrumbTrail } from "components/BreadcrumbTrail"
 import Fieldset from "components/Fieldset"
 import LinkTo from "components/LinkTo"
@@ -19,7 +20,7 @@ import {
   getNotifications,
   GRAPHQL_NOTIFICATIONS_ASSESSMENT_FIELDS
 } from "notificationsUtils"
-import { useState } from "react"
+import { useContext, useEffect, useMemo, useState } from "react"
 import { Table } from "react-bootstrap"
 import Settings from "settings"
 
@@ -81,11 +82,24 @@ const PendingAssessmentsByPosition = ({
   queryParams,
   style // eslint-disable-line @typescript-eslint/no-unused-vars
 }: PendingAssessmentsByPositionProps) => {
+  const { currentUser } = useContext(AppContext)
   const [pageNum, setPageNum] = useState(0)
-  const positionQuery = Object.assign({}, queryParams, { pageNum })
-  const { loading, error, data } = API.useApiQuery(GQL_GET_POSITION_LIST, {
-    positionQuery
-  })
+  const positionQuery = useMemo(
+    () => ({
+      ...queryParams,
+      pageNum
+    }),
+    [pageNum, queryParams]
+  )
+  const { loading, error, data, refetch } = API.useApiQuery(
+    GQL_GET_POSITION_LIST,
+    {
+      positionQuery
+    }
+  )
+  useEffect(() => {
+    refetch()
+  }, [refetch, currentUser?.currentTenant])
   usePageTitle("Pending Assessments by Position")
   const { done, result } = useBoilerplate({
     loading,

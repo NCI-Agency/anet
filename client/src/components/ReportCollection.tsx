@@ -1,4 +1,5 @@
 import { setPagination } from "actions"
+import AppContext from "components/AppContext"
 import ButtonToggleGroup from "components/ButtonToggleGroup"
 import {
   mapPageDispatchersToProps,
@@ -13,7 +14,7 @@ import ReportStatistics from "components/ReportStatistics"
 import ReportSummary from "components/ReportSummary"
 import ReportTable from "components/ReportTable"
 import pluralize from "pluralize"
-import { useState } from "react"
+import { useContext, useState } from "react"
 import * as React from "react"
 import { Button } from "react-bootstrap"
 import { legacy_connect as connect } from "react-redux"
@@ -62,10 +63,15 @@ const ReportCollection = ({
   marginBottom,
   event
 }: ReportCollectionProps) => {
+  const { currentUser } = useContext(AppContext)
   const [viewFormat, setViewFormat] = useState(viewFormats[0])
   const [calendarAttendeeType, setCalendarAttendeeType] = useState(
     Settings.calendarOptions.attendeesType
   )
+  const queryParamsWithTenant = {
+    ...queryParams,
+    tenantUuid: currentUser?.currentTenant?.uuid
+  }
   const showHeader = viewFormats.length > 1 || reportsFilter
   const idSuffix = mapId || paginationKey || "reports"
   return (
@@ -141,7 +147,7 @@ const ReportCollection = ({
           {viewFormat === FORMAT_CALENDAR && (
             <ReportCalendar
               pageDispatchers={pageDispatchers}
-              queryParams={pagination ? queryParams : null}
+              queryParams={pagination ? queryParamsWithTenant : null}
               setTotalCount={setTotalCount}
               attendeeType={calendarAttendeeType}
               event={event}
@@ -153,7 +159,7 @@ const ReportCollection = ({
               paginationKey={paginationKey || null}
               pagination={paginationKey ? pagination : null}
               setPagination={paginationKey ? setPagination : null}
-              queryParams={queryParams}
+              queryParams={queryParamsWithTenant}
               setTotalCount={setTotalCount}
             />
           )}
@@ -163,14 +169,14 @@ const ReportCollection = ({
               paginationKey={paginationKey || null}
               pagination={paginationKey ? pagination : null}
               setPagination={paginationKey ? setPagination : null}
-              queryParams={queryParams}
+              queryParams={queryParamsWithTenant}
               setTotalCount={setTotalCount}
             />
           )}
           {viewFormat === FORMAT_MAP && (
             <ReportMap
               pageDispatchers={pageDispatchers}
-              queryParams={queryParams}
+              queryParams={queryParamsWithTenant}
               setTotalCount={setTotalCount}
               mapId={mapId}
               width={width}
@@ -183,7 +189,7 @@ const ReportCollection = ({
               key="report-statistics-monthly"
               idSuffix={idSuffix}
               pageDispatchers={pageDispatchers}
-              queryParams={queryParams}
+              queryParams={queryParamsWithTenant}
               setTotalCount={setTotalCount}
             />
           )}
