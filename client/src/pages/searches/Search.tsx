@@ -294,8 +294,8 @@ const Search = ({
   const numResults = sum(numResultsThatCanBeExported, numAttachments)
   // Memo'ize the search query parameters we use to prevent unnecessary re-renders
   const searchQueryParams = useMemo(
-    () => getSearchQuery(searchQuery),
-    [searchQuery]
+    () => getSearchQuery(searchQuery, currentUser?.currentTenant?.uuid),
+    [searchQuery, currentUser?.currentTenant]
   )
   const withEmail = !!searchQueryParams.emailNetwork
   const genericSearchQueryParams = useMemo(
@@ -328,6 +328,7 @@ const Search = ({
     () => ({
       ...searchQueryParams,
       pageSize,
+      tenantUuid: currentUser?.currentTenant?.uuid,
       ...(sortOrder !== DEFAULT_SORT_ORDER
         ? {}
         : {
@@ -335,7 +336,7 @@ const Search = ({
             sortOrder: "DESC"
           })
     }),
-    [searchQueryParams, pageSize, sortOrder]
+    [searchQueryParams, pageSize, currentUser?.currentTenant, sortOrder]
   )
   const eventSearchQueryParams = useMemo(
     () => ({

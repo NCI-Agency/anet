@@ -171,10 +171,12 @@ const InsightsShow = ({
       }
   const insightDefaultQueryParams = {
     [NOT_APPROVED_REPORTS]: {
+      tenantUuid: currentUser?.currentTenant?.uuid,
       state: [Report.STATE.PENDING_APPROVAL],
       updatedAtEnd: defaultPastDates.referenceDate.endOf("day").toISOString()
     },
     [CANCELLED_REPORTS]: {
+      tenantUuid: currentUser?.currentTenant?.uuid,
       state: [Report.STATE.CANCELLED],
       cancelledReason: null,
       engagementDateStart: defaultPastDates.referenceDate
@@ -182,12 +184,14 @@ const InsightsShow = ({
         .toISOString()
     },
     [REPORTS_BY_TASK]: {
+      tenantUuid: currentUser?.currentTenant?.uuid,
       state: [Report.STATE.APPROVED, Report.STATE.PUBLISHED],
       engagementDateStart: defaultPastDates.referenceDate
         .startOf("day")
         .toISOString()
     },
     [REPORTS_BY_DAY_OF_WEEK]: {
+      tenantUuid: currentUser?.currentTenant?.uuid,
       state: [Report.STATE.APPROVED, Report.STATE.PUBLISHED],
       engagementDateStart: defaultPastDates.startDate
         .startOf("day")
@@ -196,6 +200,7 @@ const InsightsShow = ({
       includeEngagementDayOfWeek: true
     },
     [FUTURE_ENGAGEMENTS_BY_LOCATION]: {
+      tenantUuid: currentUser?.currentTenant?.uuid,
       engagementDateStart: defaultFutureDates.startDate
         .startOf("day")
         .toISOString(),
@@ -207,6 +212,7 @@ const InsightsShow = ({
     },
     [CADENCE_DASHBOARD]: {},
     [AGGREGATED_REPORTS_OVER_TIME]: {
+      tenantUuid: currentUser?.currentTenant?.uuid,
       state: [Report.STATE.PUBLISHED],
       releasedAtStart: getCurrentDateTime().startOf("year").toISOString(),
       releasedAtEnd: getCurrentDateTime().endOf("day").toISOString()
@@ -218,7 +224,7 @@ const InsightsShow = ({
     // insight search query
     queryParams = setInsightDefaultSearchQuery()
   } else {
-    queryParams = getSearchQuery(searchQuery)
+    queryParams = getSearchQuery(searchQuery, currentUser?.currentTenant?.uuid)
   }
   const insightConfig = INSIGHT_DETAILS[insight]
   const InsightComponent = insightConfig.component
