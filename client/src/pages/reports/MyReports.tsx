@@ -22,6 +22,7 @@ interface MyReportsProps {
 }
 
 const MyReports = ({ pageDispatchers, searchQuery }: MyReportsProps) => {
+  const { currentUser } = useContext(AppContext)
   // Make sure we have a navigation menu
   useBoilerplate({
     pageProps: DEFAULT_PAGE_PROPS,
@@ -101,7 +102,7 @@ const MyReports = ({ pageDispatchers, searchQuery }: MyReportsProps) => {
     const queryParams = Object.assign(
       {},
       sectionQueryParams[section],
-      getSearchQuery(searchQuery)
+      getSearchQuery(searchQuery, currentUser?.currentTenant?.uuid)
     )
     return (
       <Fieldset title={title} id={id}>

@@ -28,7 +28,6 @@ import mil.dds.anet.database.AuthorizationGroupDao;
 import mil.dds.anet.database.DatabaseHandler;
 import mil.dds.anet.database.ReportDao;
 import mil.dds.anet.search.AbstractSearchQueryBuilder.Comparison;
-import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.Utils;
 
@@ -304,17 +303,8 @@ public abstract class AbstractReportSearcher extends AbstractSearcher<Report, Re
       }
     }
 
-    if (!Utils.isEmptyOrNull(query.getTenantUuid())) {
-      qb.addFromClause(
-          "LEFT JOIN \"reportTenants\" reptens ON reptens.\"reportUuid\" = reports.uuid");
-      qb.addWhereClause(
-          "(reports.\"allTenants\" IS TRUE OR reptens.\"tenantUuid\" IN ( <tenantUuids> ))");
-      qb.addListArg("tenantUuids", query.getTenantUuid());
-    }
-
     // Apply a filter to restrict access to reports if necessary.
-    if (DaoUtils.isAccessToken(query.getPrincipal())
-        || !query.isSystemSearch() && !AuthUtils.isAdmin(query.getUser())) {
+    if (DaoUtils.isAccessToken(query.getPrincipal()) || !query.isSystemSearch()) {
       qb.addWhereClause(DaoUtils.getReportsWhereClause(query.getPrincipal(), "reports"));
       qb.addSqlArgs(DaoUtils.getReportsParamsMap(query.getPrincipal()));
     }

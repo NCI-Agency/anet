@@ -106,7 +106,7 @@ public class ReportSearchQuery extends SubscribableObjectSearchQuery<ReportSearc
   private String reportCommunityUuid;
   @GraphQLQuery
   @GraphQLInputField
-  private List<String> tenantUuid;
+  private String tenantUuid;
   // internal search parameter:
   @JsonIgnore
   private boolean systemSearch;
@@ -356,11 +356,11 @@ public class ReportSearchQuery extends SubscribableObjectSearchQuery<ReportSearc
     this.reportCommunityUuid = reportCommunityUuid;
   }
 
-  public List<String> getTenantUuid() {
+  public String getTenantUuid() {
     return tenantUuid;
   }
 
-  public void setTenantUuid(List<String> tenantUuid) {
+  public void setTenantUuid(String tenantUuid) {
     this.tenantUuid = tenantUuid;
   }
 
@@ -446,9 +446,6 @@ public class ReportSearchQuery extends SubscribableObjectSearchQuery<ReportSearc
     }
     if (notTaskUuid != null) {
       clone.setTaskUuid(new ArrayList<>(notTaskUuid));
-    }
-    if (tenantUuid != null) {
-      clone.setTenantUuid(new ArrayList<>(tenantUuid));
     }
     return clone;
   }

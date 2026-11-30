@@ -51,7 +51,6 @@ import mil.dds.anet.emails.ReportEmail;
 import mil.dds.anet.emails.ReportPublishedEmail;
 import mil.dds.anet.search.pg.PostgresqlReportSearcher;
 import mil.dds.anet.threads.AnetEmailWorker;
-import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.FkDataLoaderKey;
 import mil.dds.anet.utils.SqDataLoaderKey;
@@ -625,8 +624,8 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
   private void applyReportsFilter(Principal principal, String tableName, StringBuilder sql,
       Map<String, Object> sqlArgs) {
     // Apply a filter to restrict access to reports if necessary.
-    if (principal == null || DaoUtils.isAccessToken(principal) || principal instanceof Person user
-        && !Person.isSystemUser(user) && !AuthUtils.isAdmin(user)) {
+    if (principal == null || DaoUtils.isAccessToken(principal)
+        || principal instanceof Person user && !Person.isSystemUser(user)) {
       sql.append(" AND ");
       sql.append(DaoUtils.getReportsWhereClause(principal, tableName));
       sqlArgs.putAll(DaoUtils.getReportsParamsMap(principal));

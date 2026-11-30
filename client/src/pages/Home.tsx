@@ -83,10 +83,13 @@ const HomeTile = ({
   pageDispatchers
 }: HomeTileProps) => {
   const navigate = useNavigate()
-  const reportQuery = Object.assign({}, query.query, {
+  const { currentUser } = useContext(AppContext)
+  const reportQuery = {
+    ...query.query,
+    tenantUuid: currentUser?.currentTenant?.uuid,
     // we're only interested in the totalCount, so just get at most one report
     pageSize: 1
-  })
+  }
   const { loading, error, data } = API.useApiQuery(GQL_GET_REPORT_COUNT, {
     reportQuery
   })
@@ -382,6 +385,7 @@ const HiddenSearchResultsCounters = memo(function HiddenSearchResultsCounters({
   pageDispatchers,
   setSearchCount
 }: HiddenSearchResultsCountersProps) {
+  const { currentUser } = useContext(AppContext)
   return (
     <div style={{ display: "none" }}>
       {searches.map(search => {
@@ -390,7 +394,10 @@ const HiddenSearchResultsCounters = memo(function HiddenSearchResultsCounters({
           <SearchResults
             key={search.uuid}
             pageDispatchers={pageDispatchers}
-            searchQuery={getSearchQuery(savedQuery)}
+            searchQuery={getSearchQuery(
+              savedQuery,
+              currentUser?.currentTenant?.uuid
+            )}
             objectType={search.objectType}
             setSearchCount={count =>
               setSearchCount(prev => ({
@@ -416,6 +423,7 @@ const MySavedSearches = ({
   setSearchQuery
 }: MySavedSearchesProps) => {
   const navigate = useNavigate()
+  const { currentUser } = useContext(AppContext)
   const [savedQueries, setSavedQueries] = useState({})
   const [searchCount, setSearchCount] = useState({})
   const [collapsed, setCollapsed] = useState({})
@@ -572,7 +580,10 @@ const MySavedSearches = ({
                   <>
                     <SearchResults
                       pageDispatchers={pageDispatchers}
-                      searchQuery={getSearchQuery(savedQuery)}
+                      searchQuery={getSearchQuery(
+                        savedQuery,
+                        currentUser?.currentTenant?.uuid
+                      )}
                       objectType={search.objectType}
                       setSearchCount={() => {}}
                     />

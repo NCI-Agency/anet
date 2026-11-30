@@ -35,9 +35,6 @@ import SelectFilter, {
 import TaskFilter, {
   deserialize as deserializeTaskFilter
 } from "components/advancedSearch/TaskFilter"
-import TenantFilter, {
-  deserialize as deserializeTenantFilter
-} from "components/advancedSearch/TenantFilter"
 import {
   CountryOverlayRow,
   EventSeriesOverlayRow,
@@ -63,7 +60,7 @@ export interface SearchQueryPropType {
   objectType?: string
 }
 
-export const getSearchQuery = searchQuery => {
+export const getSearchQuery = (searchQuery, tenantUuid?: string) => {
   const query = {}
   if (!_isEmpty(searchQuery.text)) {
     query.text = searchQuery.text
@@ -81,6 +78,10 @@ export const getSearchQuery = searchQuery => {
       }
     })
   }
+  if (searchQuery.objectType === SEARCH_OBJECT_TYPES.REPORTS && tenantUuid) {
+    query.tenantUuid = tenantUuid
+  }
+
   return query
 }
 
@@ -305,14 +306,6 @@ export const searchFilters = function (
         isDefault: true,
         props: {
           queryKey: "state"
-        }
-      },
-      "Shared with Tenant": {
-        component: TenantFilter,
-        deserializer: deserializeTenantFilter,
-        isDefault: true,
-        props: {
-          queryKey: "tenantUuid"
         }
       }
     }

@@ -337,30 +337,29 @@ public class DaoUtils {
   }
 
   public static String getReportsWhereClause(Principal principal, String tableName) {
-    final String sql;
+    String sql;
     if (DaoUtils.isAccessToken(principal)) {
       // Access tokens only ever see non-draft/non-rejected reports within their tenant
       sql = "((%1$s.state NOT IN (:draftState, :rejectedState))"
           + " AND (%1$s.\"allTenants\" IS TRUE OR %1$s.uuid IN ("
           + " SELECT \"reportUuid\" FROM \"reportTenants\" WHERE \"tenantUuid\" = ("
           + " SELECT \"tenantUuid\" FROM \"accessTokens\" WHERE uuid = :accessTokenUuid))))";
-    } else if (principal instanceof Person user && AuthUtils.isTenantAdmin(user)) {
-      // Tenant administrators see all reports within their tenant
+    } else if (principal instanceof Person user) {
+      // Always restrict by current tenant
       sql = "(%1$s.\"allTenants\" IS TRUE OR %1$s.uuid IN ("
-          + " SELECT \"reportUuid\" FROM \"reportTenants\" WHERE \"tenantUuid\" = ("
-          + " SELECT \"tenantUuid\" FROM people where uuid = :userUuid)))";
+          + " SELECT \"reportUuid\" FROM \"reportTenants\" WHERE \"tenantUuid\" = :currentTenantUuid))";
+      if (!AuthUtils.isTenantAdmin(user)) {
+        // Users can see their own reports, or non-draft/non-rejected reports, or reports pending
+        // their approval
+        sql = "(" + sql + "AND ((%1$s.uuid IN (SELECT \"reportUuid\" FROM \"reportPeople\""
+            + " WHERE \"isAuthor\" = :isAuthor AND \"personUuid\" = :userUuid))"
+            + " OR (%1$s.state NOT IN (:draftState, :rejectedState))"
+            + " OR (%1$s.\"approvalStepUuid\" IN ("
+            + " SELECT \"approvalStepUuid\" FROM approvers WHERE \"positionUuid\" IN ("
+            + " SELECT uuid FROM positions WHERE \"currentPersonUuid\" = :userUuid)))))";
+      }
     } else {
-      // Users can see their own reports, other users only ever see non-draft/non-rejected reports
-      // within their tenant, and approvers also see reports pending their approval
-      sql = "((%1$s.uuid IN (SELECT \"reportUuid\" FROM \"reportPeople\""
-          + " WHERE \"isAuthor\" = :isAuthor AND \"personUuid\" = :userUuid))"
-          + " OR ((%1$s.state NOT IN (:draftState, :rejectedState))"
-          + " AND (%1$s.\"allTenants\" IS TRUE OR %1$s.uuid IN ("
-          + " SELECT \"reportUuid\" FROM \"reportTenants\" WHERE \"tenantUuid\" = ("
-          + " SELECT \"tenantUuid\" FROM people where uuid = :userUuid))))"
-          + " OR (%1$s.\"approvalStepUuid\" IN ("
-          + " SELECT \"approvalStepUuid\" FROM approvers WHERE \"positionUuid\" IN ("
-          + " SELECT uuid FROM positions WHERE \"currentPersonUuid\" = :userUuid))))";
+      sql = "FALSE";
     }
     return sql.formatted(tableName);
   }
@@ -371,13 +370,14 @@ public class DaoUtils {
       params.put("draftState", getEnumId(Report.ReportState.DRAFT));
       params.put("rejectedState", getEnumId(Report.ReportState.REJECTED));
       params.put("accessTokenUuid", accessToken.getUuid());
-    } else if (principal instanceof Person user && AuthUtils.isTenantAdmin(user)) {
-      params.put("userUuid", getUuid(user));
-    } else {
-      params.put("draftState", getEnumId(Report.ReportState.DRAFT));
-      params.put("rejectedState", getEnumId(Report.ReportState.REJECTED));
-      params.put("isAuthor", true);
-      params.put("userUuid", principal instanceof Person user ? getUuid(user) : null);
+    } else if (principal instanceof Person user) {
+      params.put("currentTenantUuid", user.getCurrentTenantUuid());
+      if (!AuthUtils.isTenantAdmin(user)) {
+        params.put("draftState", getEnumId(Report.ReportState.DRAFT));
+        params.put("rejectedState", getEnumId(Report.ReportState.REJECTED));
+        params.put("isAuthor", true);
+        params.put("userUuid", getUuid(user));
+      }
     }
     return params;
   }
