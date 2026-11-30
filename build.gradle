@@ -56,7 +56,7 @@ String TEST_DB = "testAnet"
 run.environment("VDR_FORMAT", run.environment["VDR_FORMAT"] ?: "cyclonedx-json")
 run.environment("KEYCLOAK_VERSION", run.environment["KEYCLOAK_VERSION"] ?: "latest")
 run.environment("DB_DRIVER", run.environment["DB_DRIVER"] ?: "postgresql")
-run.environment("DB_VERSION", run.environment["DB_VERSION"] ?: "latest")
+run.environment("DB_VERSION", run.environment["DB_VERSION"] ?: "18")
 run.environment("ANET_DB_SERVER", run.environment["ANET_DB_SERVER"] ?: "localhost")
 run.environment("ANET_DB_NAME", run.environment["ANET_DB_NAME"] ?: isTestEnv ? TEST_DB : DEV_DB)
 run.environment("ANET_DB_USERNAME", run.environment["ANET_DB_USERNAME"] ?: isTestEnv ? "anetTestUser" : "anetDevUser")

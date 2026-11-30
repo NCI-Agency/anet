@@ -13,7 +13,7 @@ Our code style conventions are automatically checked on both the Java server sid
 
 Before we merge any code into the main branch we verify that all tests run. You can run these yourself with:
 
-- Backend Unit Tests `export DB_DRIVER='sqlserver'; ./gradlew -PtestEnv test`
+- Backend Unit Tests (PostgreSQL 18) `./gradlew -PtestEnv test`
 - Front-end Integration Tests `./gradlew yarn_run_test-all`
 
 If you are adding any new features, please write test cases that cover your features.
