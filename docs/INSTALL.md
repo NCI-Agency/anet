@@ -7,15 +7,16 @@ This document covers the steps required to deploy ANET to a server environment.
 
 - **Hardware**: ANET does not have specific required hardware. Hardware recommendations are:
     - 1x RHEL (8 or newer) Application Server (50 GB HDD, 16 GB RAM, 4x CPU Cores)
-    - 1x Postgres (12 or greater) Database Server
+    - PostgreSQL can run on the Application Server; a dedicated Database Server is not required. Account for the database's storage, memory, and backup needs when sizing the host.
 - **Software**: Software requirements:
+    - PostgreSQL 17
     - Administration Privileges
     - Optional: A valid SSL certificate for the domain name of the application server
     - Users are required to have a modern web browser (Mozilla Firefox, Google Chrome, Microsoft Edge or other with good HTML5 support);
       IE11 is not supported
 - **Network Accessibility**
     - Users will access the Application Server over HTTPS (`443`)
-    - The Application Server will access the PostgreSQL server over port `5432` (or whatever port you have it configured to)
+    - The Application Server connects to PostgreSQL over port `5432` by default. When PostgreSQL runs on the same host, use a local connection; this port does not need to be exposed to the network.
     - The Application Server will need to access an Active Directory server for authentication
     - The Application Server will need to access an SMTP server for email sending
 
@@ -26,9 +27,7 @@ There is no software to install on client computers, only a modern web browser (
 You should have the following information on hand for the installation:
 
 - **A Build of ANET**. This comes in the form of a `anet-<version>.rpm` file. See [BUILD.md](BUILD.md) for details on how to create this file.
-- **PostgreSQL**:
-  - if you have just created a fresh postgres database, the migrations that are automatically run when starting the
-    server will also prepare the database
+- **PostgreSQL**. Make `uuid-ossp`, `unaccent`, and `pg_trgm` available on the database server. For a new database, ANET's migrations prepare the schema and create these extensions if the database user has permission. Otherwise, have a database administrator create them first.
 - **SMTP Server**
     - hostname
     - username / password (if necessary)
@@ -59,7 +58,7 @@ You should have the following information on hand for the installation:
 # ANET Upgrade Documentation
 On the ANET server:
 - Stop the anet with `sudo systemctl stop anet`.
-- Take a complete backup of your SQL database
+- Back up the ANET database. If it runs on an older PostgreSQL major version, [upgrade it to PostgreSQL 17](#upgrade-an-existing-postgresql-database-to-17) before starting the new ANET release.
 - install the new rpm with `sudo yum localinstall anet-<version>.rpm`
 - Make any required changes or upgrades to your `application.yml` file
 - Run `bin/anet check` to verify that anet is configured correctly
@@ -67,6 +66,25 @@ On the ANET server:
 - Run through verification testing to ensure there are no issues
 
 Alternatively, an experimental service update script is available in the `doc` folder.
+
+## Upgrade an existing PostgreSQL database to 17
+
+Use the latest minor release of PostgreSQL 17. Complete the PostgreSQL instance upgrade before starting ANET and running its Liquibase migrations, whether it runs on the ANET host or a separate server. Use a fresh PostgreSQL 17 cluster for a logical dump and restore, or upgrade the existing cluster with `pg_upgrade`. See the [PostgreSQL major upgrade guide](https://www.postgresql.org/docs/17/upgrading.html) and the [`pg_upgrade` instructions](https://www.postgresql.org/docs/17/pgupgrade.html).
+
+For a dump and restore from an older PostgreSQL server:
+
+1. Rehearse on a copy of the database. For the final backup, stop ANET and any other writers to the source database.
+1. Prepare the required roles and extension packages on PostgreSQL 17, including `uuid-ossp`, `unaccent`, and `pg_trgm`. Prepare any custom tablespaces and create an empty database with the same owner, encoding, and locale settings as the source. Reapply database-level grants and settings on the target.
+1. Use the PostgreSQL 17 client tools to dump and restore the ANET database. The connection strings below represent an account that can read the source database and an account that can restore ownership, privileges, and extensions on the target.
+
+   ```shell
+   pg_dump --format=custom --file=anet.dump "$ANET_SOURCE_DB_URI"
+   pg_restore --exit-on-error --dbname="$ANET_TARGET_DB_URI" anet.dump
+   vacuumdb --analyze-in-stages --dbname="$ANET_TARGET_DB_URI"
+   ```
+
+1. Compare data counts against the source and verify that the ANET database user can connect. Update the datasource settings to point to PostgreSQL 17 and start ANET so it can apply any pending migrations. Verify representative reads and writes, including attachment downloads, before reopening access.
+1. Keep the source cluster and backup until the upgrade is accepted. To roll back before reopening access, stop ANET and point the previous application version at the source database. Account for any writes made on PostgreSQL 17 before reverting after reopening access.
 
 # ANET Configuration
 ANET is configured primarily through the `application.yml` file. This is a Spring Boot configuration file. If you want to run ANET behind a reverse proxy, also read [Running ANET and Keycloak behind a reverse proxy](reverse-proxy.md). Here is a description of the configuration options custom to ANET:

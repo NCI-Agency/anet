@@ -6,13 +6,13 @@
 ### Overview
 ANET2 is comprised of three major components: the Database, an Application server, and the User Interface.
 
-- **DB**: ANET2 uses a Microsoft SQLServer database to store all data, keep backups, provide consistency of relationships, and perform advanced search.  ANET2 requires SQLServer 2014 or higher.  More details on the Schema of the Database is available in the Developer Documentation. 
+- **DB**: ANET uses PostgreSQL 17 to store data, maintain relationships, and perform advanced search. See the [installation guide](INSTALL.md) for database requirements and upgrade instructions.
 - **Application Server**: ANET2's primary server functions, business logic, and authorization is performed in a Web Application server written in Java on the Dropwizard Web-Application Framework.  This server receives requests from users, determines if they are authorized and valid, and then performs the necessary fetching or manipulation of data in the Database.  The application server runs over HTTP/HTTPS (port 80/443) and communicates with clients using standard JSON data formats.  More detail about the APIs exposed from the application server is avaiable in the Developer Documentation. The application server requires Java version 17 to run.
 
 - **User Interface**: ANET2's user interface is a website that users will access using any modern web browser (Recommended: Google Chrome version XXX or greater, Required: IE version 11 or greater, Firefox version XXX or greater).  There is no client software or special browser plugins that need to be installed to access and use the ANET2 platform.
 
 #### Software, Licenses, Skillsets/Roles
-ANET2 is built primarily using Open Source languages, frameworks, and libraries that are standard throughout the software industry.  The only proprietary software that ANET2 depends on is Microsoft SQLServer.  To successfully develop, build, run, and manage a deployment of ANET2, the following roles and skillsets are recommended: 
+ANET is built primarily using Open Source languages, frameworks, and libraries that are standard throughout the software industry, including PostgreSQL for its database. To successfully develop, build, run, and manage a deployment of ANET, the following roles and skillsets are recommended:
 
 1. **DBA**: Somebody needs to take care of your database, this role should be shared with other projects and does not need to dedicated to ANET2. Responsiblities include patching and upgrading the Database software, ensuring backups are taken and reliable, and advising on query performance/tuning. 
 2. **Full-stack Software Engineer**: This person/people will be the primary developer of new features on ANET2 and troubleshoot any bugs/issues that arise. This person should have a strong background in developing user-centric applications in an agile-development lifecycle and can react quickly to changing requirements.  As the lead developer, this individual will work closely with users to understand needs and issues. This person will also work closely with the ANET2 Administrator and the Product Owner to determine the correct solution, then implement, test, and iterate on that solution.  They should have a strong understanding, or willingness to learn, the following concepts/languages: 
@@ -35,7 +35,7 @@ ANET2 is built primarily using Open Source languages, frameworks, and libraries 
 
 - **Application Server**: The ANET2 Application Server can run on any Windows Server operating system.  Recommended system configuration is: 300 GB HDD, 64 GB RAM, and 8x CPU cores.  The Application server must be able to communicate with the Database server, the Windows Domain Controller for AD Authentication, and the SMTP server for outbound mail. 
 
-- **Database**: ANET2 Requires at least a Microsoft SQL Server 2014 Database. 
+- **Database**: ANET requires PostgreSQL 17, which can run on the application server; a dedicated database server is not required. The application server connects to it over port `5432` by default.
 
 - **Backup**: Backups should be taken daily from the SQL Database and transferred to a seperate file server for safe keeping. Database backups can be taken through any means that capture the full state of the database.  The `application.yml` configuration file and audit logs should be backed up from the Web-Application Server.
 
