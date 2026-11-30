@@ -186,22 +186,21 @@ class PositionMergeTest extends AnetApplicationTest {
         .withFamilyName("ReportAttendee Person 2").withStatus(Status.ACTIVE).build();
     final Person testPerson2 = withCredentials(adminUser,
         t -> mutationExecutor.createPerson(PERSON_FIELDS, testPersonInput2));
-    final PositionInput firstPositionInput2 = PositionInput.builder()
+    final PositionInput secondPositionInput = PositionInput.builder()
         .withName("ReportAttendee Second Position").withType(PositionType.REGULAR)
         .withRole(PositionRole.MEMBER).withOrganization(getOrganizationInput(orgs.getList().get(0)))
         .withStatus(Status.ACTIVE).build();
     final Position secondPosition = withCredentials(adminUser,
-        t -> mutationExecutor.createPosition(FIELDS, firstPositionInput));
+        t -> mutationExecutor.createPosition(FIELDS, secondPositionInput));
     withCredentials(adminUser, t -> mutationExecutor.putPersonInPosition("",
         getPersonInput(testPerson2), null, true, secondPosition.getUuid()));
     final Person updatedTestPerson2 = withCredentials(adminUser,
         t -> queryExecutor.person(PersonResourceTest.FIELDS, testPerson2.getUuid()));
 
     // Put these two people in a report
-    final ReportPerson reportAuthor = personToReportAuthor(getElizabethElizawell());
-    final ReportPerson reportAdvisor = personToPrimaryReportPerson(updatedTestPerson2, false);
-    final List<ReportPerson> reportPeople =
-        List.of(reportAdvisor, personToPrimaryReportAuthor(updatedTestPerson));
+    final ReportPerson reportAdvisor1 = personToPrimaryReportAuthor(updatedTestPerson);
+    final ReportPerson reportAdvisor2 = personToReportPerson(updatedTestPerson2, false);
+    final List<ReportPerson> reportPeople = List.of(reportAdvisor1, reportAdvisor2);
     final ReportInput rInput = ReportInput.builder().withEngagementDate(Instant.now())
         .withDuration(120).withReportPeople(getReportPeopleInput(reportPeople)).build();
     final Report created = withCredentials(adminUser,
@@ -211,7 +210,6 @@ class PositionMergeTest extends AnetApplicationTest {
     Integer nrDeleted = withCredentials(adminUser,
         t -> mutationExecutor.deletePersonFromPosition("", secondPosition.getUuid()));
     assertThat(nrDeleted).isEqualTo(1);
-
 
     final PersonPositionHistoryInput hist =
         PersonPositionHistoryInput.builder().withCreatedAt(Instant.now().minus(49, ChronoUnit.DAYS))
@@ -224,15 +222,12 @@ class PositionMergeTest extends AnetApplicationTest {
     final PositionInput mergedPositionInput = getPositionInput(firstPosition);
     mergedPositionInput.setPreviousPeople(historyList);
     mergedPositionInput.setPerson(getPersonInput(testPerson));
-    mergedPositionInput.setStatus(secondPosition.getStatus());
-    mergedPositionInput.setType(secondPosition.getType());
-
+    mergedPositionInput.setStatus(firstPosition.getStatus());
+    mergedPositionInput.setType(firstPosition.getType());
     // Merge the two positions
     withCredentials(adminUser, t -> mutationExecutor.mergePositions("", secondPosition.getUuid(),
-        false, mergedPositionInput));
-
-    // Check that the created report now has a reportPositionUUid = null for testPerson2, the non
-    // author
+        true, mergedPositionInput));
+    // Check that the created report now has a reportPositionUUid = null for testPerson2
     final Report updatedReport = withCredentials(adminUser,
         t -> queryExecutor.report(ReportResourceTest.FIELDS, created.getUuid()));
     final Optional<ReportPerson> nonAuthorPerson =
