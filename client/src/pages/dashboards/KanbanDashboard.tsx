@@ -68,7 +68,12 @@ const KanbanDashboard = ({ pageDispatchers }: KanbanDashboardProps) => {
   const [dashboardData, setDashboardData] = useState({})
   usePageTitle("Dashboard")
   useEffect(() => {
-    fetch(dashboardSettings.data)
+    const [authHeaderName, authHeaderValue] = API._getAuthHeader()
+    fetch(dashboardSettings.data, {
+      headers: {
+        [authHeaderName]: authHeaderValue
+      }
+    })
       .then(response => response.json())
       .then(setDashboardData)
       .catch(error =>
