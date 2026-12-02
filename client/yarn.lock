@@ -6869,7 +6869,6 @@ __metadata:
     core-js: "npm:3.51.0"
     countries-list: "npm:3.4.1"
     cross-fetch: "npm:4.1.0"
-    cross-spawn: "npm:7.1.0"
     css-loader: "npm:7.1.5"
     d3: "npm:7.9.2"
     dotenv: "npm:18.0.10"
@@ -8217,7 +8216,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"cross-spawn@npm:7.1.0, cross-spawn@npm:^7.0.3, cross-spawn@npm:^7.0.6":
+"cross-spawn@npm:^7.0.3, cross-spawn@npm:^7.0.6":
   version: 7.1.0
   resolution: "cross-spawn@npm:7.1.0"
   dependencies:
