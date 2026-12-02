@@ -90,9 +90,9 @@ const ResponsiveLayout = ({ pageProps }: ResponsiveLayoutProps) => {
 
   const sidebarClass = floatingMenu ? "nav-overlay" : "d-none d-sm-block"
 
-  // if this is a new user, redirect to onboarding
+  // if this is a new, unverified user, redirect to onboarding
   if (
-    currentUser.isPendingVerification() &&
+    currentUser.isUnverified() &&
     !location.pathname.startsWith("/onboarding")
   ) {
     return (
@@ -103,7 +103,7 @@ const ResponsiveLayout = ({ pageProps }: ResponsiveLayoutProps) => {
       />
     )
   } else if (
-    !currentUser.isPendingVerification() &&
+    !currentUser.isUnverified() &&
     location.pathname.startsWith("/onboarding")
   ) {
     // Replace with home if user account exists already.

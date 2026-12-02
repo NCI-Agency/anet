@@ -90,6 +90,7 @@ public class PersonResourceTest extends AnetApplicationTest {
         .withFamilyName("testCreatePerson Person").withStatus(Status.ACTIVE)
         // set user/users
         .withUser(true).withUsers(List.of(newUserInput))
+        .withTenant(getTenantInput(admin.getTenant()))
         // set HTML of biography
         .withBiography(UtilsTest.getCombinedHtmlTestCase().getInput())
         // set JSON of customFields
@@ -157,7 +158,8 @@ public class PersonResourceTest extends AnetApplicationTest {
     final UserInput newUser2Input =
         UserInput.builder().withDomainUsername("testcreateperson").build();
     final PersonInput newPerson2Input = PersonInput.builder().withFamilyName("Namey McNameface")
-        .withStatus(Status.ACTIVE).withUser(true).withUsers(List.of(newUser2Input)).build();
+        .withStatus(Status.ACTIVE).withUser(true).withUsers(List.of(newUser2Input))
+        .withTenant(getTenantInput(admin.getTenant())).build();
     final Person newPerson2 =
         withCredentials(adminUser, t -> mutationExecutor.createPerson(FIELDS, newPerson2Input));
     assertThat(newPerson2).isNotNull();
@@ -466,7 +468,8 @@ public class PersonResourceTest extends AnetApplicationTest {
     final UserInput newUserInput =
         UserInput.builder().withDomainUsername("namey_" + Instant.now().toEpochMilli()).build();
     final PersonInput newPersonInput = PersonInput.builder().withFamilyName("Namey McNameface")
-        .withStatus(Status.ACTIVE).withUser(true).withUsers(List.of(newUserInput)).build();
+        .withStatus(Status.ACTIVE).withUser(true).withUsers(List.of(newUserInput))
+        .withTenant(getTenantInput(admin.getTenant())).build();
     final Person newUserForTestInactivation =
         withCredentials(adminUser, t -> mutationExecutor.createPerson(FIELDS, newPersonInput));
     assertThat(newUserForTestInactivation).isNotNull();
@@ -519,9 +522,9 @@ public class PersonResourceTest extends AnetApplicationTest {
     // Now test with somebody who only has additional position
     final UserInput newUserInput2 =
         UserInput.builder().withDomainUsername("namey_" + Instant.now().toEpochMilli()).build();
-    final PersonInput newPersonInput2 =
-        PersonInput.builder().withFamilyName("McNameface II").withGivenName("Namey")
-            .withStatus(Status.ACTIVE).withUser(true).withUsers(List.of(newUserInput2)).build();
+    final PersonInput newPersonInput2 = PersonInput.builder().withFamilyName("McNameface II")
+        .withGivenName("Namey").withStatus(Status.ACTIVE).withUser(true)
+        .withUsers(List.of(newUserInput2)).withTenant(getTenantInput(admin.getTenant())).build();
     final Person newUserForTestInactivation2 =
         withCredentials(adminUser, t -> mutationExecutor.createPerson(FIELDS, newPersonInput2));
     nrUpdated = withCredentials(adminUser, t -> mutationExecutor.putPersonInPosition("",
@@ -629,7 +632,8 @@ public class PersonResourceTest extends AnetApplicationTest {
     final UserInput interlocutorUserInput =
         UserInput.builder().withDomainUsername("namey_" + Instant.now().toEpochMilli()).build();
     final PersonInput interlocutorInput = PersonInput.builder().withFamilyName("Namey McNameface")
-        .withStatus(Status.ACTIVE).withUser(true).withUsers(List.of(interlocutorUserInput)).build();
+        .withStatus(Status.ACTIVE).withUser(true).withUsers(List.of(interlocutorUserInput))
+        .withTenant(getTenantInput(admin.getTenant())).build();
 
     try {
       final Person p = withCredentials(getDomainUsername(user),
@@ -654,7 +658,8 @@ public class PersonResourceTest extends AnetApplicationTest {
         UserInput.builder().withDomainUsername("namey_" + Instant.now().toEpochMilli()).build();
     final PersonInput advisorNoPositionInput =
         PersonInput.builder().withFamilyName("Namey McNameface").withStatus(Status.ACTIVE)
-            .withUser(true).withUsers(List.of(advisorNoPositionUserInput)).build();
+            .withUser(true).withUsers(List.of(advisorNoPositionUserInput))
+            .withTenant(getTenantInput(admin.getTenant())).build();
 
     try {
       final Person anp = withCredentials(getDomainUsername(user),
@@ -679,7 +684,8 @@ public class PersonResourceTest extends AnetApplicationTest {
         UserInput.builder().withDomainUsername("namey_" + Instant.now().toEpochMilli()).build();
     final PersonInput advisorPositionInput =
         PersonInput.builder().withFamilyName("Namey McNameface").withStatus(Status.ACTIVE)
-            .withUser(true).withUsers(List.of(advisorPositionUserInput)).build();
+            .withUser(true).withUsers(List.of(advisorPositionUserInput))
+            .withTenant(getTenantInput(admin.getTenant())).build();
 
     final Person ap = assertCreatePerson(user, advisorPositionInput, isSuperuser);
     final PositionSearchQueryInput query = PositionSearchQueryInput.builder()
@@ -710,7 +716,8 @@ public class PersonResourceTest extends AnetApplicationTest {
         UserInput.builder().withDomainUsername("namey_" + Instant.now().toEpochMilli()).build();
     final PersonInput advisorPosition2Input =
         PersonInput.builder().withFamilyName("Namey McNameface").withStatus(Status.ACTIVE)
-            .withUser(true).withUsers(List.of(advisorPosition2UserInput)).build();
+            .withUser(true).withUsers(List.of(advisorPosition2UserInput))
+            .withTenant(getTenantInput(admin.getTenant())).build();
 
     final Person ap2 = assertCreatePerson(user, advisorPosition2Input, isSuperuser);
     final List<PositionType> positionTypes = new ArrayList<>();

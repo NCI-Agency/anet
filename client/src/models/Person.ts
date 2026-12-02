@@ -332,6 +332,10 @@ export default class Person extends Model {
     return Person.isPendingVerification(this)
   }
 
+  isUnverified() {
+    return this.isPendingVerification() || !this.tenant?.uuid
+  }
+
   isAdmin() {
     return this.position?.type === Position.TYPE.ADMINISTRATOR
   }
