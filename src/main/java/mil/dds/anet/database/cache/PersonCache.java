@@ -141,10 +141,6 @@ public class PersonCache {
     }
   }
 
-  public Person findInCache(Person person) {
-    return findInCacheByPersonUuid(DaoUtils.getUuid(person));
-  }
-
   private Person findInCacheByPersonUuid(String personUuid) {
     if (domainUsersCache != null && personUuid != null) {
       for (final Cache.Entry<String, Person> entry : domainUsersCache) {

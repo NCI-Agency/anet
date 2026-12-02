@@ -148,7 +148,7 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
           .bind("endOfTourDate", DaoUtils.asLocalDateTime(p.getEndOfTourDate()))
           .bind("status", DaoUtils.getEnumId(p.getStatus())).execute();
       // Evict original person as well as current person
-      personCache.evictFromCache(personCache.findInCache(p));
+      personCache.evictFromCacheByPersonUuid(p.getUuid());
       personCache.evictFromCache(p);
       // No need to update subscriptions, this is an internal change
       return nr;
@@ -175,7 +175,7 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
           .bind("endOfTourDate", DaoUtils.asLocalDateTime(p.getEndOfTourDate()))
           .bind("status", DaoUtils.getEnumId(p.getStatus())).execute();
       // Evict original person as well as current person
-      personCache.evictFromCache(personCache.findInCache(p));
+      personCache.evictFromCacheByPersonUuid(p.getUuid());
       personCache.evictFromCache(p);
       return nr;
     } finally {
@@ -437,8 +437,8 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
       }
 
       // E.g. positions may have been updated, so evict from the cache
-      personCache.evictFromCache(winner);
-      personCache.evictFromCache(loser);
+      personCache.evictFromCacheByPersonUuid(winner.getUuid());
+      personCache.evictFromCacheByPersonUuid(loser.getUuid());
       return nrDeleted;
     } finally {
       closeDbHandle(handle);
@@ -510,7 +510,7 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
               .bind("uuid", p.getUuid()).execute();
           AnetAuditLogger.log(AuditTrail.getUpdateInstance(null, TABLE_NAME, p,
               "has an empty html biography, set to null by the system"));
-          personCache.evictFromCache(p);
+          personCache.evictFromCacheByPersonUuid(p.getUuid());
         }
       }
     } finally {
