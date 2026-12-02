@@ -416,7 +416,7 @@ const routes = [
             element: (
               <ProtectedRoute
                 authorizationCallback={currentUser =>
-                  currentUser?.isPendingVerification()
+                  currentUser?.isUnverified()
                 }
               />
             ),

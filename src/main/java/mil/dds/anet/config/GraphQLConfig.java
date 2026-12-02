@@ -241,8 +241,12 @@ public class GraphQLConfig implements WebMvcConfigurer {
     private boolean denyUnverifiedUsers(AnnotatedElement delegate, Person currentUser) {
       final AllowUnverifiedUsers allowUnverifiedUsers =
           delegate.getAnnotation(AllowUnverifiedUsers.class);
-      return allowUnverifiedUsers == null
-          && Boolean.TRUE.equals(currentUser.getPendingVerification());
+      return allowUnverifiedUsers == null && isUnverified(currentUser);
+    }
+
+    private boolean isUnverified(Person currentUser) {
+      return Boolean.TRUE.equals(currentUser.getPendingVerification())
+          || currentUser.getTenantUuid() == null;
     }
 
     private boolean denyMutations(AnnotatedElement delegate) {

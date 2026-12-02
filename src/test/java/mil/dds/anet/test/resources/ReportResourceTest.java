@@ -161,8 +161,8 @@ public class ReportResourceTest extends AnetApplicationTest {
             .withAddress("testApprover1@example.com").build();
     final User user1 = User.builder().withDomainUsername("testapprover1").build();
     final Person approver1tpl = Person.builder().withUser(true).withUsers(List.of(user1))
-        .withEmailAddresses(List.of(emailAddress1)).withFamilyName("Test Approver 1")
-        .withStatus(Status.ACTIVE).build();
+        .withTenant(admin.getTenant()).withEmailAddresses(List.of(emailAddress1))
+        .withFamilyName("Test Approver 1").withStatus(Status.ACTIVE).build();
     final Person approver1 = findOrPutPersonInDb(getDomainUsername(approver1tpl), approver1tpl);
     if (Boolean.TRUE.equals(approver1.getPendingVerification())) {
       // Approve newly created user
@@ -175,8 +175,8 @@ public class ReportResourceTest extends AnetApplicationTest {
             .withAddress("testApprover2@example.com").build();
     final User user2 = User.builder().withDomainUsername("testapprover2").build();
     final Person approver2tpl = Person.builder().withUser(true).withUsers(List.of(user2))
-        .withEmailAddresses(List.of(emailAddress2)).withFamilyName("Test Approver 2")
-        .withStatus(Status.ACTIVE).build();
+        .withTenant(admin.getTenant()).withEmailAddresses(List.of(emailAddress2))
+        .withFamilyName("Test Approver 2").withStatus(Status.ACTIVE).build();
     final Person approver2 = findOrPutPersonInDb(getDomainUsername(approver2tpl), approver2tpl);
     if (Boolean.TRUE.equals(approver2.getPendingVerification())) {
       // Approve newly created user
@@ -586,16 +586,16 @@ public class ReportResourceTest extends AnetApplicationTest {
             .withAddress("testApprover1@example.com").build();
     final User user1 = User.builder().withDomainUsername("testapprover1").build();
     final Person approver1tpl = Person.builder().withUser(true).withUsers(List.of(user1))
-        .withEmailAddresses(List.of(emailAddress1)).withFamilyName("Test Approver 1")
-        .withStatus(Status.ACTIVE).build();
+        .withTenant(admin.getTenant()).withEmailAddresses(List.of(emailAddress1))
+        .withFamilyName("Test Approver 1").withStatus(Status.ACTIVE).build();
     final Person approver1 = findOrPutPersonInDb(getDomainUsername(approver1tpl), approver1tpl);
     final EmailAddress emailAddress2 =
         EmailAddress.builder().withNetwork(Utils.getEmailNetworkForNotifications())
             .withAddress("testApprover2@example.com").build();
     final User user2 = User.builder().withDomainUsername("testapprover2").build();
     final Person approver2tpl = Person.builder().withUser(true).withUsers(List.of(user2))
-        .withEmailAddresses(List.of(emailAddress2)).withFamilyName("Test Approver 2")
-        .withStatus(Status.ACTIVE).build();
+        .withTenant(admin.getTenant()).withEmailAddresses(List.of(emailAddress2))
+        .withFamilyName("Test Approver 2").withStatus(Status.ACTIVE).build();
     final Person approver2 = findOrPutPersonInDb(getDomainUsername(approver2tpl), approver2tpl);
 
     final PositionInput approver1PosInput = PositionInput.builder()
@@ -982,8 +982,9 @@ public class ReportResourceTest extends AnetApplicationTest {
             .withAddress("newguy@example.com").build();
     final UserInput userInput = UserInput.builder().withDomainUsername("newguy").build();
     final PersonInput authorInput =
-        PersonInput.builder().withFamilyName("A New Guy").withUser(true).withStatus(Status.ACTIVE)
-            .withUsers(List.of(userInput)).withEmailAddresses(List.of(emailAddressInput)).build();
+        PersonInput.builder().withFamilyName("A New Guy").withStatus(Status.ACTIVE).withUser(true)
+            .withUsers(List.of(userInput)).withTenant(getTenantInput(admin.getTenant()))
+            .withEmailAddresses(List.of(emailAddressInput)).build();
     final Person author =
         withCredentials(adminUser, t -> mutationExecutor.createPerson(PERSON_FIELDS, authorInput));
     assertThat(author).isNotNull();
