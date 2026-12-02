@@ -4,7 +4,9 @@ import {
 } from "constants/GraphQLDefinitions"
 import { gql } from "@apollo/client"
 import API from "api"
+import GeoLocation from "components/GeoLocation"
 import LinkTo from "components/LinkTo"
+import { convertLatLngToMGRS, parseCoordinate } from "geoUtils"
 import {
   Control,
   CRS,
@@ -32,10 +34,7 @@ import "leaflet-geosearch/assets/css/leaflet.css"
 import { GestureHandling } from "leaflet-gesture-handling"
 import "leaflet-gesture-handling/dist/leaflet-gesture-handling.css"
 import { MarkerClusterGroup } from "leaflet.markercluster"
-import "leaflet.markercluster/dist/MarkerCluster.css"
 import "leaflet.markercluster/dist/MarkerCluster.Default.css"
-import GeoLocation from "components/GeoLocation"
-import { convertLatLngToMGRS, parseCoordinate } from "geoUtils"
 import _isEmpty from "lodash/isEmpty"
 import { Location } from "models"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
