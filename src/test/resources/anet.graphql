@@ -1932,6 +1932,7 @@ type Report {
   isSubscribed: Boolean
   keyOutcomes: String
   location: Location
+  martFields: String
   nextSteps: String
   notes: [Note]
   primaryAdvisor: ReportPerson
@@ -1994,6 +1995,7 @@ input ReportInput {
   interlocutorOrg: OrganizationInput
   keyOutcomes: String
   location: LocationInput
+  martFields: String
   nextSteps: String
   releasedAt: Instant
   reportCommunities: [AuthorizationGroupInput]

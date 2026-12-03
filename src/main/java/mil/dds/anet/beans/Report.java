@@ -96,6 +96,9 @@ public class Report extends AbstractCustomizableAnetBean
   @GraphQLQuery
   @GraphQLInputField
   private String classification;
+  @GraphQLQuery
+  @GraphQLInputField
+  private String martFields;
   // annotated below
   private List<ReportPerson> reportPeople;
   // annotated below
@@ -208,6 +211,14 @@ public class Report extends AbstractCustomizableAnetBean
 
   public void setClassification(final String classification) {
     this.classification = classification;
+  }
+
+  public String getMartFields() {
+    return martFields;
+  }
+
+  public void setMartFields(String martFields) {
+    this.martFields = martFields;
   }
 
   @GraphQLQuery(name = "location")
