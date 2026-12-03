@@ -79,8 +79,8 @@ import CreateNewLocation from "pages/locations/CreateNewLocation"
 import LocationModal from "pages/locations/LocationModal"
 import { RECURRENCE_TYPE } from "periodUtils"
 import pluralize from "pluralize"
-import { useContext, useEffect, useRef, useState } from "react"
 import * as React from "react"
+import { useContext, useEffect, useRef, useState } from "react"
 import { Button, Collapse, Form as FormBS, FormCheck } from "react-bootstrap"
 import { legacy_connect as connect } from "react-redux"
 import { useNavigate } from "react-router"
@@ -395,6 +395,15 @@ const ReportForm = ({
         resetForm,
         setSubmitting
       }) => {
+        if (currentUser.currentTenant) {
+          // Always add user's current tenant to the report
+          const hasCurrentTenant = values.tenants?.some(
+            t => t?.uuid === currentUser.currentTenant?.uuid
+          )
+          if (!hasCurrentTenant) {
+            values.tenants = [currentUser.currentTenant, ...values.tenants]
+          }
+        }
         // need up-to-date copies of these in the autosave handler
         Object.assign(autoSaveSettings.current, { dirty, values, touched })
         if (autoSaveActive.current && !autoSaveSettings.current.timeoutId) {
@@ -536,10 +545,6 @@ const ReportForm = ({
         }
 
         const tenantsFilters = {
-          myTenants: {
-            label: "My Tenant",
-            list: currentUser?.tenant ? [currentUser.tenant] : []
-          },
           allTenants: {
             label: "All Tenants",
             list: allTenants
@@ -963,9 +968,16 @@ const ReportForm = ({
                           fieldName="tenants"
                           placeholder="Search for tenants…"
                           value={values.tenants}
+                          valueKey="uuid"
+                          disabledValue={
+                            currentUser?.currentTenant
+                              ? [currentUser.currentTenant]
+                              : undefined
+                          }
                           renderSelected={
                             <TenantTable
                               tenants={values.tenants}
+                              disabledTenants={[currentUser?.currentTenant]}
                               showStatus
                               showDelete
                               noTenantsMessage="No tenants selected; click in the box above to select any"
