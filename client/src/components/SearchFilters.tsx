@@ -60,7 +60,7 @@ export interface SearchQueryPropType {
   objectType?: string
 }
 
-export const getSearchQuery = searchQuery => {
+export const getSearchQuery = (searchQuery, tenantUuid?: string) => {
   const query = {}
   if (!_isEmpty(searchQuery.text)) {
     query.text = searchQuery.text
@@ -78,6 +78,10 @@ export const getSearchQuery = searchQuery => {
       }
     })
   }
+  if (searchQuery.objectType === SEARCH_OBJECT_TYPES.REPORTS && tenantUuid) {
+    query.tenantUuid = tenantUuid
+  }
+
   return query
 }
 
@@ -437,11 +441,13 @@ export const searchFilters = function (
           options: [
             Position.TYPE.REGULAR,
             Position.TYPE.SUPERUSER,
+            Position.TYPE.TENANT_ADMINISTRATOR,
             Position.TYPE.ADMINISTRATOR
           ],
           labels: [
             Settings.fields.regular.position.name,
             Settings.fields.superuser.position.name,
+            Settings.fields.tenantAdministrator.position.name,
             Settings.fields.administrator.position.name
           ]
         }
@@ -521,11 +527,13 @@ export const searchFilters = function (
           options: [
             Position.TYPE.REGULAR,
             Position.TYPE.SUPERUSER,
+            Position.TYPE.TENANT_ADMINISTRATOR,
             Position.TYPE.ADMINISTRATOR
           ],
           labels: [
             Settings.fields.regular.position.name,
             Settings.fields.superuser.position.name,
+            Settings.fields.tenantAdministrator.position.name,
             Settings.fields.administrator.position.name
           ]
         }

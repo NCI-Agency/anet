@@ -10,6 +10,7 @@ import {
   setSearchQuery
 } from "actions"
 import API from "api"
+import AppContext from "components/AppContext"
 import ButtonToggleGroup from "components/ButtonToggleGroup"
 import DailyRollupChart from "components/DailyRollupChart"
 import Fieldset from "components/Fieldset"
@@ -36,7 +37,7 @@ import _isEmpty from "lodash/isEmpty"
 import { Report, RollupGraph } from "models"
 import moment from "moment"
 import pluralize from "pluralize"
-import { useMemo, useState } from "react"
+import { useContext, useMemo, useState } from "react"
 import { Button } from "react-bootstrap"
 import { legacy_connect as connect } from "react-redux"
 import { useResizeDetector } from "react-resize-detector"
@@ -317,6 +318,7 @@ const RollupShow = ({
   searchQuery,
   setSearchQuery
 }: RollupShowProps) => {
+  const { currentUser } = useContext(AppContext)
   const [period, setPeriod] = useState(ROLLUP_PERIODS[0])
   const [orgType, setOrgType] = useState(RollupGraph.TYPE.ADVISOR)
   let queryParams
@@ -325,7 +327,7 @@ const RollupShow = ({
     // rollup search query
     queryParams = setRollupDefaultSearchQuery()
   } else {
-    queryParams = getSearchQuery(searchQuery)
+    queryParams = getSearchQuery(searchQuery, currentUser?.currentTenant?.uuid)
   }
   useBoilerplate({
     pageProps: DEFAULT_PAGE_PROPS,

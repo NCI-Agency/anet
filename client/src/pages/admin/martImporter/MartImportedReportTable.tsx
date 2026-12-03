@@ -9,6 +9,7 @@ import { DEFAULT_PAGE_PROPS, DEFAULT_SEARCH_PROPS } from "actions"
 import API from "api"
 import { PersonDetailedOverlayRow } from "components/advancedSelectWidget/AdvancedSelectOverlayRow"
 import AdvancedSingleSelect from "components/advancedSelectWidget/AdvancedSingleSelect"
+import AppContext from "components/AppContext"
 import Fieldset from "components/Fieldset"
 import LinkTo from "components/LinkTo"
 import {
@@ -21,7 +22,7 @@ import UltimatePaginationTopDown from "components/UltimatePaginationTopDown"
 import _isEmpty from "lodash/isEmpty"
 import { Person, Report } from "models"
 import moment from "moment"
-import { useState } from "react"
+import { useContext, useState } from "react"
 import { FormSelect, OverlayTrigger, Table, Tooltip } from "react-bootstrap"
 import { legacy_connect as connect } from "react-redux"
 import PEOPLE_ICON from "resources/people.png"
@@ -33,6 +34,9 @@ const GQL_GET_MART_REPORTS_IMPORTED = gql`
     martImportedReportList(query: $martImportedReportQuery) {
       ${gqlPaginationFields}
       list {
+        tenant {
+          ${gqlEntityFieldsMap.Tenant}
+        }
         person {
           ${gqlEntityFieldsMap.Person}
         }
@@ -85,6 +89,7 @@ const MartImportedReportTable = ({
   onSelectReport
 }: MartImportedReportTableProps) => {
   usePageTitle("MART reports imported")
+  const { currentUser } = useContext(AppContext)
   const [pageNum, setPageNum] = useState(0)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGESIZE)
   const [sortBy, setSortBy] = useState("SEQUENCE")
@@ -96,6 +101,7 @@ const MartImportedReportTable = ({
     pageNum,
     pageSize,
     state: selectedState,
+    tenantUuid: currentUser?.currentTenant?.uuid,
     personUuid: selectedAuthor?.uuid,
     reportUuid: selectedReportUuid,
     sortBy,
@@ -175,7 +181,7 @@ const MartImportedReportTable = ({
     <Fieldset
       title="MART reports imported"
       action={
-        <div className="float-end d-flex flex-column align-items-start gap-3 flex-md-row flex-md-wrap align-items-md-center">
+        <div className="float-end d-flex align-items-start gap-3 flex-md-row flex-md-wrap align-items-md-center">
           {!selectedReportUuid && (
             <div className="d-flex flex-column">
               Filter by author:
@@ -199,7 +205,7 @@ const MartImportedReportTable = ({
               />
             </div>
           )}
-          <div>
+          <div className="d-flex flex-column">
             Filter by state:
             <FormSelect
               value={selectedState}
@@ -212,7 +218,7 @@ const MartImportedReportTable = ({
               ))}
             </FormSelect>
           </div>
-          <div>
+          <div className="d-flex flex-column">
             Sort by:
             <FormSelect
               value={sortBy}
@@ -223,7 +229,7 @@ const MartImportedReportTable = ({
               <option value="RECEIVED_AT">Received Date</option>
             </FormSelect>
           </div>
-          <div>
+          <div className="d-flex flex-column">
             Order:
             <FormSelect
               value={sortOrder}
@@ -233,7 +239,7 @@ const MartImportedReportTable = ({
               <option value="DESC">Descending</option>
             </FormSelect>
           </div>
-          <div>
+          <div className="d-flex flex-column">
             Number per page:
             <FormSelect
               defaultValue={pageSize}
@@ -298,6 +304,7 @@ const MartImportedReportTable = ({
             <thead>
               <tr>
                 <th>Sequence</th>
+                <th>Tenant</th>
                 <th>Sent by MART</th>
                 <th>Received by ANET</th>
                 <th>Received</th>
@@ -312,6 +319,7 @@ const MartImportedReportTable = ({
                 return (
                   <tr key={index}>
                     <td>{martImportedReport.sequence}</td>
+                    <td>{martImportedReport.tenant?.name}</td>
                     <td>
                       {moment(martImportedReport.submittedAt).format(
                         Settings.dateFormats.forms.displayLong.withTime

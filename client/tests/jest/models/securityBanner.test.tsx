@@ -5,9 +5,11 @@ import PollingContext from "../../../src/components/PollingContext"
 import SecurityBanner from "../../../src/components/SecurityBanner"
 
 const Wrapper = connection => {
-  const currentUser = {}
-  currentUser.name = "unit_test"
-  currentUser.uuid = "unit_test_uuid"
+  const currentUser = {
+    uuid: "unit_test_uuid",
+    name: "unit_test",
+    isAdmin: () => false
+  }
 
   return (
     <BrowserRouter>

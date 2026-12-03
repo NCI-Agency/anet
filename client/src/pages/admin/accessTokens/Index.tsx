@@ -1,9 +1,13 @@
-import { gqlAllAccessTokenFields } from "constants/GraphQLDefinitions"
+import {
+  gqlAllAccessTokenFields,
+  gqlEntityFieldsMap
+} from "constants/GraphQLDefinitions"
 import { gql } from "@apollo/client"
 import { Icon, Intent } from "@blueprintjs/core"
 import { IconNames } from "@blueprintjs/icons"
 import { DEFAULT_PAGE_PROPS, DEFAULT_SEARCH_PROPS } from "actions"
 import API from "api"
+import AppContext from "components/AppContext"
 import ConfirmDestructive from "components/ConfirmDestructive"
 import CustomDateInput from "components/CustomDateInput"
 import * as FieldHelper from "components/FieldHelper"
@@ -17,10 +21,11 @@ import {
   useBoilerplate,
   usePageTitle
 } from "components/Page"
-import { FastField, Form, Formik } from "formik"
+import { FastField, Field, Form, Formik } from "formik"
 import _get from "lodash/get"
+import { Tenant } from "models"
 import moment from "moment"
-import { useState } from "react"
+import { useContext, useState } from "react"
 import {
   Button,
   Col,
@@ -35,9 +40,12 @@ import Settings from "settings"
 import * as yup from "yup"
 
 const GQL_GET_ACCESS_TOKEN_LIST = gql`
-  query {
-    accessTokenList {
+  query ($tenantUuid: String) {
+    accessTokenList(tenantUuid: $tenantUuid) {
       ${gqlAllAccessTokenFields}
+      tenant {
+        ${gqlEntityFieldsMap.Tenant}
+      }
       accessTokenActivities {
         visitedAt
         remoteAddress
@@ -80,7 +88,12 @@ const yupSchema = yup.object().shape({
   scope: yup
     .string()
     .required("You must give a web service access token a scope")
-    .default("")
+    .default(""),
+  tenant: yup
+    .object()
+    .nullable()
+    .required("A web service access token must be a member of a tenant")
+    .default(null)
 })
 
 const tokenScopeButtons = [
@@ -189,6 +202,7 @@ const AccessTokensTable = ({
             <th>Scope</th>
             <th>Created</th>
             <th>Expires</th>
+            <th>Tenant</th>
             <th>Last used</th>
             <th>From</th>
             <th />
@@ -223,6 +237,7 @@ const AccessTokensTable = ({
                   Settings.dateFormats.forms.displayShort.withTime
                 )}
               </td>
+              <td>{at.tenant?.name}</td>
               <td>
                 {!at?.accessTokenActivities?.[0]?.visitedAt ? (
                   <em>never</em>
@@ -356,6 +371,7 @@ const AccessTokenModal = ({
   setShow,
   onConfirm
 }: AccessTokenModalProps) => {
+  const { currentUser } = useContext(AppContext)
   const [error, setError] = useState(null)
   if (isNew) {
     accessToken = {
@@ -364,7 +380,8 @@ const AccessTokenModal = ({
       pointOfContact: null,
       description: null,
       expiresAt: null,
-      tokenValue: b64(getRandomBytes(24))
+      tokenValue: b64(getRandomBytes(24)),
+      tenant: currentUser?.currentTenant
     }
   }
 
@@ -494,6 +511,13 @@ const AccessTokenModal = ({
                       }
                     />
                   )}
+                  <Field
+                    name="tenant"
+                    label="Tenant"
+                    component={FieldHelper.ReadonlyField}
+                    extraColElem={null}
+                    humanValue={currentUser?.currentTenant?.name}
+                  />
                 </Fieldset>
               </Form>
             </div>
@@ -555,12 +579,16 @@ interface AccessTokensListProps {
 }
 
 const AccessTokensList = ({ pageDispatchers }: AccessTokensListProps) => {
+  const { currentUser } = useContext(AppContext)
   const [stateSuccess, setStateSuccess] = useState(null)
   const [stateError, setStateError] = useState(null)
   const [showCreateAccessTokenDialog, setShowCreateAccessTokenDialog] =
     useState(false)
   const { loading, error, data, refetch } = API.useApiQuery(
-    GQL_GET_ACCESS_TOKEN_LIST
+    GQL_GET_ACCESS_TOKEN_LIST,
+    {
+      tenantUuid: currentUser?.currentTenant?.uuid
+    }
   )
   const { done, result } = useBoilerplate({
     loading,
@@ -573,18 +601,23 @@ const AccessTokensList = ({ pageDispatchers }: AccessTokensListProps) => {
   if (done) {
     return result
   }
+
   return (
     <>
       <Fieldset
         id="accessTokens"
         title="Web Service Access Tokens"
         action={
-          <Button
-            variant="primary"
-            onClick={() => setShowCreateAccessTokenDialog(true)}
-          >
-            New web service access token
-          </Button>
+          <div className="float-end d-flex flex-column align-items-start gap-3 flex-md-row flex-md-wrap align-items-md-center">
+            <span className="align-self-end">
+              <Button
+                variant="primary"
+                onClick={() => setShowCreateAccessTokenDialog(true)}
+              >
+                New web service access token
+              </Button>
+            </span>
+          </div>
         }
       >
         <Messages success={stateSuccess} error={stateError} />
@@ -620,6 +653,7 @@ const AccessTokensList = ({ pageDispatchers }: AccessTokensListProps) => {
       .then(async digest => {
         delete accessToken.tokenValue
         accessToken.tokenHash = b64(digest)
+        accessToken.tenant = Tenant.filterClientSideFields(accessToken.tenant)
         return API.mutation(GQL_CREATE_ACCESS_TOKEN, { accessToken })
           .then(() => {
             setSuccess("Web service access token successfully created")
@@ -650,6 +684,7 @@ const AccessTokensList = ({ pageDispatchers }: AccessTokensListProps) => {
   }
 
   async function updateAccessToken(accessToken, force) {
+    accessToken.tenant = Tenant.filterClientSideFields(accessToken.tenant)
     return API.mutation(GQL_UPDATE_ACCESS_TOKEN, {
       accessToken: Object.without(accessToken, "accessTokenActivities"),
       force

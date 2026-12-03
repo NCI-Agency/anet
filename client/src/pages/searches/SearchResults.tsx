@@ -1,4 +1,5 @@
 import { SEARCH_OBJECT_LABELS, SEARCH_OBJECT_TYPES } from "actions"
+import AppContext from "components/AppContext"
 import { PageDispatchersPropType } from "components/Page"
 import ReportCollection from "components/ReportCollection"
 import AttachmentSearchResults from "components/search/AttachmentSearchResults"
@@ -10,7 +11,7 @@ import OrganizationSearchResults from "components/search/OrganizationSearchResul
 import PeopleSearchResults from "components/search/PeopleSearchResults"
 import PositionSearchResults from "components/search/PositionSearchResults"
 import TaskSearchResults from "components/search/TaskSearchResults"
-import { useEffect, useMemo, useState } from "react"
+import { useContext, useEffect, useMemo, useState } from "react"
 import { Badge } from "react-bootstrap"
 
 const DEFAULT_PAGESIZE = 10
@@ -45,6 +46,7 @@ const SearchResultsSection = ({
   setObjectTypeResultCount,
   pageSize
 }: SearchResultsSectionProps) => {
+  const { currentUser } = useContext(AppContext)
   const [totalCount, setTotalCount] = useState(0)
   const TableComponent = SEARCH_COMPONENTS[objectType]
   if (!TableComponent) {
@@ -53,6 +55,9 @@ const SearchResultsSection = ({
 
   const queryParams = {
     ...searchQuery,
+    ...(objectType === SEARCH_OBJECT_TYPES.REPORTS
+      ? { tenantUuid: currentUser?.currentTenant?.uuid }
+      : {}),
     pageSize: pageSize ?? DEFAULT_PAGESIZE
   }
 

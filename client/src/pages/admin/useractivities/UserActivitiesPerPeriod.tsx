@@ -11,6 +11,7 @@ import {
   setUserActivitiesState
 } from "actions"
 import API from "api"
+import AppContext from "components/AppContext"
 import BarChart from "components/BarChart"
 import ButtonToggleGroup from "components/ButtonToggleGroup"
 import Checkbox from "components/Checkbox"
@@ -29,7 +30,7 @@ import { Person } from "models"
 import moment from "moment"
 import { WeekPeriodFormat } from "periodUtils"
 import pluralize from "pluralize"
-import { useState } from "react"
+import { useContext, useState } from "react"
 import { Button, FormSelect, Table } from "react-bootstrap"
 import { legacy_connect as connect } from "react-redux"
 import { useResizeDetector } from "react-resize-detector"
@@ -104,6 +105,7 @@ const UserActivitiesPerPeriod = ({
   userActivitiesState,
   setUserActivitiesState
 }: UserActivitiesPerPeriodProps) => {
+  const { currentUser } = useContext(AppContext)
   const { width, height, ref } = useResizeDetector()
   const [pageNum, setPageNum] = useState(0)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGESIZE)
@@ -130,6 +132,7 @@ const UserActivitiesPerPeriod = ({
     pageSize,
     startDate,
     endDate: moment.utc(startDate).endOf(aggregationPeriod),
+    tenantUuid: currentUser?.currentTenant?.uuid,
     searchType,
     aggregationType: "BY_OBJECT",
     showDeleted
@@ -265,25 +268,28 @@ const UserActivitiesPerPeriod = ({
                 >
                   {showTodayLabel(aggregationPeriod)}
                 </Button>
-                <div className="d-flex align-items-center">
-                  <FormSelect
-                    className="me-1"
-                    defaultValue={searchType}
-                    onChange={e =>
-                      changeSearchType(e.target.value || DEFAULT_SEARCH_TYPE)
-                    }
-                  >
-                    {Object.values(SEARCH_TYPES).map(st => (
-                      <option key={st} value={st}>
-                        Show activities by {utils.noCase(st)}
-                      </option>
-                    ))}
-                  </FormSelect>
-                  <Checkbox
-                    checked={showDeleted}
-                    onChange={toggleShowDeleted}
-                    label={showDeletedLabel}
-                  />
+                <div className="d-flex align-items-start gap-3 flex-md-row flex-md-wrap align-items-md-center">
+                  <div className="d-flex align-self-end gap-1">
+                    <FormSelect
+                      defaultValue={searchType}
+                      onChange={e =>
+                        changeSearchType(e.target.value || DEFAULT_SEARCH_TYPE)
+                      }
+                    >
+                      {Object.values(SEARCH_TYPES).map(st => (
+                        <option key={st} value={st}>
+                          Show activities by {utils.noCase(st)}
+                        </option>
+                      ))}
+                    </FormSelect>
+                    <span className="align-self-center">
+                      <Checkbox
+                        checked={showDeleted}
+                        onChange={toggleShowDeleted}
+                        label={showDeletedLabel}
+                      />
+                    </span>
+                  </div>
                 </div>
               </div>
               <div className="float-end">

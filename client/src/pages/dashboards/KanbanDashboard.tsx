@@ -5,6 +5,7 @@ import {
 import { gql } from "@apollo/client"
 import { DEFAULT_PAGE_PROPS, DEFAULT_SEARCH_PROPS } from "actions"
 import API from "api"
+import AppContext from "components/AppContext"
 import Kanban from "components/Kanban"
 import Model from "components/Model"
 import {
@@ -14,13 +15,18 @@ import {
   usePageTitle
 } from "components/Page"
 import { LAST_MONTH } from "dateUtils"
-import { useEffect, useState } from "react"
+import { useContext, useEffect, useState } from "react"
 import { legacy_connect as connect } from "react-redux"
 import { useParams } from "react-router"
 import Settings from "settings"
 
 const GQL_GET_TASK_LIST = gql`
-  query($taskQuery: TaskSearchQueryInput) {
+  query(
+    $taskQuery: TaskSearchQueryInput
+    $allReportsQuery: ReportSearchQueryInput
+    $lastMonthReportsQuery: ReportSearchQueryInput
+    $preLastMonthReportsQuery: ReportSearchQueryInput
+  ) {
     taskList(query: $taskQuery) {
       list {
         ${gqlAllTaskFields}
@@ -36,21 +42,13 @@ const GQL_GET_TASK_LIST = gql`
             ${gqlEntityFieldsMap.Task}
           }
         }
-        allReports: reports {
+        allReports: reports(query: $allReportsQuery) {
           uuid
         }
-        lastMonthReports: reports(query: {
-          pageSize:0,
-          engagementDateStart: ${LAST_MONTH},
-          engagementDateEnd: 0
-        }) {
+        lastMonthReports: reports(query: $lastMonthReportsQuery) {
           uuid
         }
-        preLastMonthReports: reports(query: {
-          pageSize:0,
-          engagementDateStart: ${2 * LAST_MONTH},
-          engagementDateEnd: ${LAST_MONTH}
-        }) {
+        preLastMonthReports: reports(query: $preLastMonthReportsQuery) {
           uuid
         }
       }
@@ -105,13 +103,31 @@ const KanbanDashboardImpl = ({
   pageDispatchers,
   dashboardData
 }: KanbanDashboardImplProps) => {
+  const { currentUser } = useContext(AppContext)
   const taskQuery = {
     pageNum: 0,
     pageSize: 0,
     status: Model.STATUS.ACTIVE
   }
+  const allReportsQuery = {
+    pageSize: 0,
+    tenantUuid: currentUser?.currentTenant?.uuid
+  }
+  const lastMonthReportsQuery = {
+    ...allReportsQuery,
+    engagementDateStart: LAST_MONTH,
+    engagementDateEnd: 0
+  }
+  const preLastMonthReportsQuery = {
+    ...allReportsQuery,
+    engagementDateStart: 2 * LAST_MONTH,
+    engagementDateEnd: LAST_MONTH
+  }
   const { loading, error, data } = API.useApiQuery(GQL_GET_TASK_LIST, {
-    taskQuery
+    taskQuery,
+    allReportsQuery,
+    lastMonthReportsQuery,
+    preLastMonthReportsQuery
   })
   const { done, result } = useBoilerplate({
     loading,

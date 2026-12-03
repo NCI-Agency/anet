@@ -2,7 +2,9 @@ import { PopoverInteractionKind } from "@blueprintjs/core"
 import EntityAvatarDisplay from "components/avatar/EntityAvatarDisplay"
 import Model, { OBJECT_TYPE_TO_MODEL } from "components/Model"
 import ModelTooltip from "components/ModelTooltip"
-import ModelPreview from "components/previews/ModelPreview"
+import ModelPreview, {
+  getPreviewComponent
+} from "components/previews/ModelPreview"
 import _isEmpty from "lodash/isEmpty"
 import * as Models from "models"
 import { Attachment } from "models"
@@ -30,28 +32,31 @@ const LinkToWithOptionalPreview = ({
   modelType,
   targetProps,
   showPreview
-}: LinkToWithOptionalPreviewProps) => (
-  <LinkToContext.Provider value={{ level: level + 1 }}>
-    {showPreview ? (
-      <ModelTooltip
-        tooltipContent={
-          <ModelPreview modelType={modelType} uuid={modelInstance.uuid} />
-        }
-        targetProps={targetProps}
-        popoverClassName="bp6-dark"
-        hoverCloseDelay={400}
-        hoverOpenDelay={HOVER_OPEN_DELAY}
-        portalClassName="linkto-model-preview-portal"
-        interactionKind={PopoverInteractionKind.HOVER}
-        boundary="viewport"
-      >
-        {linkComponent}
-      </ModelTooltip>
-    ) : (
-      linkComponent
-    )}
-  </LinkToContext.Provider>
-)
+}: LinkToWithOptionalPreviewProps) => {
+  const PreviewComponent = getPreviewComponent(modelType)
+  return (
+    <LinkToContext.Provider value={{ level: level + 1 }}>
+      {showPreview && PreviewComponent ? (
+        <ModelTooltip
+          tooltipContent={
+            <ModelPreview modelType={modelType} uuid={modelInstance.uuid} />
+          }
+          targetProps={targetProps}
+          popoverClassName="bp6-dark"
+          hoverCloseDelay={400}
+          hoverOpenDelay={HOVER_OPEN_DELAY}
+          portalClassName="linkto-model-preview-portal"
+          interactionKind={PopoverInteractionKind.HOVER}
+          boundary="viewport"
+        >
+          {linkComponent}
+        </ModelTooltip>
+      ) : (
+        linkComponent
+      )}
+    </LinkToContext.Provider>
+  )
+}
 
 interface LinkToProps {
   as?: React.ReactNode
