@@ -10,6 +10,7 @@ import utils from "utils"
 interface TenantTableProps {
   id?: string
   tenants?: any[]
+  disabledTenants?: any[]
   showLink?: boolean
   showStatus?: boolean
   showAccessRequestsCount?: boolean
@@ -22,6 +23,7 @@ interface TenantTableProps {
 const TenantTable = ({
   id,
   tenants,
+  disabledTenants,
   showLink = false,
   showStatus = false,
   showAccessRequestsCount = false,
@@ -82,14 +84,17 @@ const TenantTable = ({
                         ` (active: ${nrActiveTenants})`}
                     </td>
                   )}
-                  {showDelete && (
-                    <td id={"tenantDelete_" + tenant.uuid}>
-                      <RemoveButton
-                        title="Remove tenant"
-                        onClick={() => onDelete(tenant)}
-                      />
-                    </td>
-                  )}
+                  {showDelete &&
+                    (disabledTenants?.some(t => t?.uuid === tenant.uuid) ? (
+                      <td />
+                    ) : (
+                      <td id={"tenantDelete_" + tenant.uuid}>
+                        <RemoveButton
+                          title="Remove tenant"
+                          onClick={() => onDelete(tenant)}
+                        />
+                      </td>
+                    ))}
                 </tr>
               )
             })}

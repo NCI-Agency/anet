@@ -12,11 +12,11 @@ import {
   runGQL
 } from "../simutils"
 
-const getRandomPerson = async function () {
+const getRandomPerson = async function (isUser) {
   return await getRandomObject(
     "people",
-    { positionType: Object.values(Position.TYPE) },
-    "uuid familyName givenName position {uuid name} additionalPositions {uuid name} previousPositions {startTime endTime primary position {uuid name}}"
+    { positionType: Object.values(Position.TYPE), isUser },
+    "uuid familyName givenName position {uuid name} additionalPositions {uuid name} previousPositions {startTime endTime primary position {uuid name}} tenant {uuid name}"
   )
 }
 
@@ -89,8 +89,19 @@ async function populateReport(report, args) {
 
   async function getAttendees(engagementDate) {
     let reportPeople = []
-    const nbOfAdvisors = faker.number.int({ min: 1, max: 5 })
-    for (let i = 0; i < nbOfAdvisors; i++) {
+    const author = await getRandomPerson(true)
+    if (author) {
+      reportPeople.push({
+        ...author,
+        primary: true,
+        attendee: true,
+        interlocutor: false,
+        author: true,
+        reportPosition: getReportPosition(author, engagementDate)
+      })
+    }
+    const nbOfAdditionalAdvisors = faker.number.int({ min: 0, max: 4 })
+    for (let i = 0; i < nbOfAdditionalAdvisors; i++) {
       const advisor = await getRandomPerson()
       if (advisor) {
         reportPeople.push({
@@ -130,20 +141,10 @@ async function populateReport(report, args) {
       }
     })
 
-    // Make sure we have primaries and an author
-    const firstAdvisor = reportPeople.find(a => !a.interlocutor)
-    if (firstAdvisor) {
-      firstAdvisor.primary = true
-      firstAdvisor.author = true
-    }
+    // Make sure we have a primary interlocutor
     const firstInterlocutor = reportPeople.find(a => a.interlocutor)
     if (firstInterlocutor) {
       firstInterlocutor.primary = true
-      if (!firstAdvisor) {
-        // Make this an author and advisor
-        firstInterlocutor.author = true
-        firstInterlocutor.interlocutor = false
-      }
     }
     return reportPeople
   }
@@ -181,8 +182,20 @@ async function populateReport(report, args) {
           "CANCELLED_DUE_TO_ROUTES",
           "CANCELLED_DUE_TO_THREAT"
         ])
-  const allTenants = faker.datatype.boolean()
-  const tenants = allTenants ? [] : [await getRandomObject("tenants")]
+  const allTenants = faker.datatype.boolean(0.05)
+  const tenants = []
+  if (!allTenants) {
+    const authorTenant = reportPeople.find(a => a.author)?.tenant
+    if (authorTenant) {
+      tenants.push(authorTenant)
+    }
+    if (faker.datatype.boolean(0.1)) {
+      const randomTenant = await getRandomObject("tenants")
+      if (randomTenant && randomTenant.uuid !== authorTenant?.uuid) {
+        tenants.push(randomTenant)
+      }
+    }
+  }
 
   const template = {
     intent: () => faker.lorem.paragraph(),

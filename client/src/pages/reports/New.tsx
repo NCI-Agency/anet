@@ -113,9 +113,6 @@ const ReportNewConditional = ({
     reportPerson.interlocutor = false
     reportPerson.reportPosition = currentUser.position
     report.reportPeople.push(reportPerson)
-    report.tenants = currentUser?.currentTenant
-      ? [currentUser.currentTenant]
-      : []
   }
   const reportInitialValues = Object.assign(
     report,
