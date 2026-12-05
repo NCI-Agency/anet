@@ -5,9 +5,11 @@ import CustomDateInput from "components/CustomDateInput"
 import LinkAnetEntity from "components/editor/LinkAnetEntity"
 import * as FieldHelper from "components/FieldHelper"
 import Fieldset from "components/Fieldset"
-import GeoLocation, { GEO_LOCATION_DISPLAY_TYPE } from "components/GeoLocation"
+import {
+  GeoLocationField,
+  ReadonlyGeoLocationField
+} from "components/GeoLocationField"
 import LikertScale from "components/graphs/LikertScale"
-import Leaflet from "components/Leaflet"
 import Model, {
   createYupObjectShape,
   CUSTOM_FIELD_TYPE,
@@ -20,7 +22,6 @@ import Model, {
 import RemoveButton from "components/RemoveButton"
 import RichTextEditor from "components/RichTextEditor"
 import { FastField, FieldArray } from "formik"
-import { convertLatLngToMGRS, parseCoordinate } from "geoUtils"
 import { JSONPath } from "jsonpath-plus"
 import _cloneDeep from "lodash/cloneDeep"
 import _get from "lodash/get"
@@ -28,7 +29,6 @@ import _isEmpty from "lodash/isEmpty"
 import _isEqual from "lodash/isEqual"
 import _set from "lodash/set"
 import _upperFirst from "lodash/upperFirst"
-import { Location } from "models"
 import moment from "moment"
 import { useEffect, useMemo } from "react"
 import * as React from "react"
@@ -304,154 +304,6 @@ const ReadonlyJsonField = ({
       labelColumnWidth={labelColumnWidth}
       className={className}
       {...otherProps}
-    />
-  )
-}
-
-interface GeoLocationFieldProps {
-  name: string
-  editable?: boolean
-  isCompact?: boolean
-}
-
-const GeoLocationField = ({
-  editable = true,
-  isCompact,
-  ...fieldProps
-}: GeoLocationFieldProps) => {
-  const { name, label, formikProps, ...otherFieldProps } = fieldProps
-  const [setFieldTouched, setFieldValue] = useMemo(
-    () => [formikProps.setFieldTouched, formikProps.setFieldValue],
-    [formikProps.setFieldTouched, formikProps.setFieldValue]
-  )
-  const fieldValue = useMemo(
-    () => Object.get(formikProps.values, name) || {},
-    [formikProps.values, name]
-  )
-  const coordinates = useMemo(
-    () => ({
-      lat: fieldValue?.lat,
-      lng: fieldValue?.lng,
-      displayedCoordinate:
-        fieldValue?.displayedCoordinate ||
-        convertLatLngToMGRS(fieldValue?.lat, fieldValue?.lng)
-    }),
-    [fieldValue]
-  )
-  const labels = {
-    [Location.LOCATION_FORMATS.LAT_LON]: `${label} (Lat/Lon)`,
-    [Location.LOCATION_FORMATS.MGRS]: `${label} (MGRS)`
-  }
-
-  const markers = useMemo(() => {
-    const marker = {}
-    if (editable) {
-      Object.assign(marker, {
-        draggable: true,
-        autoPan: true,
-        onMove: (event, map) =>
-          updateCoordinateFields(
-            map.wrapLatLng(event.target.getLatLng()),
-            name,
-            setFieldTouched,
-            setFieldValue
-          )
-      })
-    }
-    if (Location.hasCoordinates(coordinates)) {
-      Object.assign(marker, {
-        lat: Number(coordinates.lat),
-        lng: Number(coordinates.lng)
-      })
-    }
-    return [marker]
-  }, [editable, coordinates, name, setFieldTouched, setFieldValue])
-
-  const leafletProps = useMemo(() => {
-    const leafletProps = {}
-    if (editable) {
-      Object.assign(leafletProps, {
-        onMapClick: (event, map) =>
-          updateCoordinateFields(
-            map.wrapLatLng(event.latlng),
-            name,
-            setFieldTouched,
-            setFieldValue
-          ),
-        onSelectAnetLocation: (loc: any) =>
-          updateCoordinateFields(
-            { lat: loc.lat, lng: loc.lng },
-            name,
-            setFieldTouched,
-            setFieldValue
-          )
-      })
-    }
-    return leafletProps
-  }, [editable, name, setFieldTouched, setFieldValue])
-
-  return (
-    <>
-      {!isCompact ? (
-        <GeoLocation
-          name={name}
-          labels={labels}
-          coordinates={coordinates}
-          displayType={GEO_LOCATION_DISPLAY_TYPE.FORM_FIELD}
-          editable={editable}
-          {...formikProps}
-          {...otherFieldProps}
-        />
-      ) : (
-        <FieldHelper.ReadonlyField
-          field={{ name, value: fieldValue || null }}
-          label={label}
-          isCompact={isCompact}
-          humanValue={<CompactGeoLocation coordinates={coordinates} />}
-          {...Object.without(otherFieldProps, "style")}
-        />
-      )}
-      {!isCompact && (editable || Location.hasCoordinates(coordinates)) && (
-        <Row style={{ marginTop: "-1rem" }}>
-          <Col sm={2} />
-          <Col sm={7}>
-            <Leaflet markers={markers} mapId={name} {...leafletProps} />
-          </Col>
-        </Row>
-      )}
-    </>
-  )
-}
-
-function updateCoordinateFields(latLng, name, setFieldTouched, setFieldValue) {
-  const parsedLat = parseCoordinate(latLng.lat)
-  const parsedLng = parseCoordinate(latLng.lng)
-  const parsedMgrs = convertLatLngToMGRS(parsedLat, parsedLng)
-  setFieldTouched(`${name}.lat`, false, false)
-  setFieldTouched(`${name}.lng`, false, false)
-  setFieldTouched(`${name}.displayedCoordinate`, false, false)
-  setFieldValue(`${name}.lat`, parsedLat)
-  setFieldValue(`${name}.lng`, parsedLng)
-  setFieldValue(`${name}.displayedCoordinate`, parsedMgrs)
-}
-
-interface ReadonlyGeoLocationFieldProps {
-  name: string
-  values: any
-  isCompact?: boolean
-}
-
-const ReadonlyGeoLocationField = (
-  fieldProps: ReadonlyGeoLocationFieldProps
-) => {
-  const { name, values, isCompact, ...otherFieldProps } = fieldProps
-  return (
-    <GeoLocationField
-      name={name}
-      editable={false}
-      isCompact={isCompact}
-      formikProps={{ values }}
-      {...otherFieldProps}
     />
   )
 }
@@ -1011,18 +863,6 @@ const CompactLikertScale = ({
       )}
     </>
   )
-}
-
-interface CompactGeoLocationProps {
-  coordinates: object
-}
-
-const CompactGeoLocation = ({ coordinates }: CompactGeoLocationProps) => {
-  const coords =
-    `${utils.isNumeric(coordinates.lat) ? coordinates.lat : "?"}, ` +
-    `${utils.isNumeric(coordinates.lng) ? coordinates.lng : "?"} - ` +
-    `${coordinates.displayedCoordinate || "?"}`
-  return <>{coords}</>
 }
 
 const FIELD_COMPONENTS = {

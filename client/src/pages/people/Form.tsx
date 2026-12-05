@@ -89,6 +89,8 @@ interface PersonFormProps {
   forOnboarding?: boolean
   saveText?: string
   notesComponent?: React.ReactNode
+  afterSaveActions?: (...args: unknown[]) => unknown
+  afterCancelActions?: (...args: unknown[]) => unknown
 }
 
 const PersonForm = ({
@@ -97,7 +99,9 @@ const PersonForm = ({
   title = "",
   saveText = "Save Person",
   initialValues,
-  notesComponent
+  notesComponent,
+  afterSaveActions,
+  afterCancelActions
 }: PersonFormProps) => {
   const routerLocation = useLocation()
   const { loadAppData, currentUser } = useContext(AppContext)
@@ -847,7 +851,13 @@ const PersonForm = ({
   )
 
   function onCancel() {
-    navigate(-1)
+    if (afterCancelActions) {
+      // Whatever logic the calling component implements
+      afterCancelActions()
+    } else {
+      // Default behaviour, navigate back
+      navigate(-1)
+    }
   }
 
   function onSubmit(values, form, force) {
@@ -873,6 +883,7 @@ const PersonForm = ({
       const updateOperation = forOnboarding ? "updateMe" : "updatePerson"
       const operation = edit ? updateOperation : "createPerson"
       const person = new Person({
+        ...values,
         uuid: response[operation].uuid
           ? response[operation].uuid
           : initialValues.uuid
@@ -880,18 +891,24 @@ const PersonForm = ({
       if (Person.isEqual(currentUser, values)) {
         await loadAppData()
       }
-      if (forOnboarding && !Settings.automaticallyAllowAllNewUsers) {
-        navigate("/onboarding/show", {
-          state: { success: "Your profile was updated" }
-        })
+      if (afterSaveActions) {
+        // Whatever logic the calling component defines
+        afterSaveActions(person)
       } else {
-        if (!edit) {
-          navigate(Person.pathForEdit(person), { replace: true })
+        if (forOnboarding && !Settings.automaticallyAllowAllNewUsers) {
+          navigate("/onboarding/show", {
+            state: { success: "Your profile was updated" }
+          })
+        } else {
+          if (!edit) {
+            navigate(Person.pathForEdit(person), { replace: true })
+          }
+          const nextUrl =
+            routerLocation.state?.nextUrl || Person.pathFor(person)
+          navigate(nextUrl, {
+            state: { success: "Person saved" }
+          })
         }
-        const nextUrl = routerLocation.state?.nextUrl || Person.pathFor(person)
-        navigate(nextUrl, {
-          state: { success: "Person saved" }
-        })
       }
     }
   }

@@ -129,8 +129,14 @@ export interface AdvancedSelectProps {
   showDismiss?: boolean
   handleAddItem?: (...args: unknown[]) => unknown
   handleRemoveItem?: (...args: unknown[]) => unknown
-  createEntityComponent?: (...args: unknown[]) => React.ReactNode
+  createEntityComponent?: (
+    value: string | Record<string, any>,
+    setDoReset: (value: boolean) => void
+  ) => React.ReactNode
+  createEntityType?: string
+  createEntityValue?: string | Record<string, any>
   autoComplete?: string
+  externalSearchText?: string
 }
 
 const AdvancedSelect = ({
@@ -164,7 +170,10 @@ const AdvancedSelect = ({
   handleAddItem,
   handleRemoveItem,
   createEntityComponent,
-  autoComplete
+  createEntityType,
+  createEntityValue,
+  autoComplete,
+  externalSearchText
 }: AdvancedSelectProps) => {
   const firstFilter = Object.keys(filterDefs)[0]
 
@@ -322,6 +331,17 @@ const AdvancedSelect = ({
     }
   }, [doReset, firstFilter, selectedValueAsString, keepSearchText])
 
+  useEffect(() => {
+    if (!externalSearchText || externalSearchText.trigger === 0) {
+      return
+    }
+
+    setSearchTerms(externalSearchText.text)
+    setPageNum(0)
+    setShowOverlay(true)
+    fetchResultsDebounced(externalSearchText.text)
+  }, [externalSearchText?.trigger])
+
   const computedDisabledItems = useMemo(() => {
     if (!disableCheckboxIfNullPath) {
       return disabledValue
@@ -384,7 +404,10 @@ const AdvancedSelect = ({
                     <Row id={`${fieldName}-popover`} className="border-between">
                       {(showCreateEntityComponent && (
                         <Col md="12">
-                          {createEntityComponent(searchTerms, setDoReset)}
+                          {createEntityComponent(
+                            createEntityValue ?? searchTerms,
+                            setDoReset
+                          )}
                         </Col>
                       )) || (
                         <>
@@ -429,7 +452,7 @@ const AdvancedSelect = ({
                                           setShowCreateEntityComponent(true)
                                         }
                                       >
-                                        Create a new {fieldName}
+                                        Create a new {createEntityType}
                                       </Button>
                                     </div>
                                   )}

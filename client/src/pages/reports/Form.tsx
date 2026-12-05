@@ -40,6 +40,7 @@ import DictionaryField from "components/DictionaryField"
 import * as FieldHelper from "components/FieldHelper"
 import Fieldset from "components/Fieldset"
 import { LeafletWithSelection } from "components/Leaflet"
+import MartFields from "components/MartFields"
 import { MessagesWithConflict } from "components/Messages"
 import Model, {
   ASSESSMENTS_RELATED_OBJECT_TYPE,
@@ -74,16 +75,18 @@ import {
 import moment from "moment"
 import CreateNewLocation from "pages/locations/CreateNewLocation"
 import LocationModal from "pages/locations/LocationModal"
+import CreateNewPerson from "pages/people/CreateNewPerson"
 import { RECURRENCE_TYPE } from "periodUtils"
 import pluralize from "pluralize"
 import { useContext, useEffect, useRef, useState } from "react"
 import * as React from "react"
-import { Button, Collapse, Form as FormBS } from "react-bootstrap"
+import { Button, Collapse, Form as FormBS, ListGroup } from "react-bootstrap"
 import { legacy_connect as connect } from "react-redux"
 import { useNavigate } from "react-router"
 import { toast } from "react-toastify"
 import COMMUNITIES_ICON from "resources/communities.png"
 import EVENTS_ICON from "resources/events.png"
+import MARKER_ICON_AMBER from "resources/leaflet/marker-icon-amber.png"
 import LOCATIONS_ICON from "resources/locations.png"
 import PEOPLE_ICON from "resources/people.png"
 import TASKS_ICON from "resources/tasks.png"
@@ -251,6 +254,17 @@ const ReportForm = ({
 
   const [showCreateLocationModal, setShowCreateLocationModal] = useState(false)
   const [newLocationCoords, setNewLocationCoords] = useState(null)
+  const [newLocationName, setNewLocationName] = useState(null)
+  const [martLocationSearchRequest, setMartLocationSearchRequest] = useState({
+    text: "",
+    trigger: 0
+  })
+  const [martPersonSearchRequest, setMartPersonSearchRequest] = useState({
+    text: "",
+    trigger: 0
+  })
+  const [newMartPerson, setNewMartPerson] = useState(null)
+
   // some autosave settings
   const defaultTimeout = moment.duration(AUTOSAVE_TIMEOUT, "seconds")
   const autoSaveSettings = useRef({
@@ -343,6 +357,8 @@ const ReportForm = ({
     (!Settings.fields.attachment.restrictToAdmins || currentUser.isAdmin())
   const canCreateLocation =
     Settings.regularUsersCanCreateLocations || currentUser.isSuperuser()
+  const canCreatePeople =
+    Settings.regularUsersCanCreatePeople || currentUser.isSuperuser()
   const classificationButtons = utils.getConfidentialityLabelChoices()
 
   let recents = []
@@ -562,6 +578,23 @@ const ReportForm = ({
         const hasAssessments = values.engagementDate && !isFutureEngagement
         const relatedObject = hasAssessments ? values : {}
 
+        const parsedMartFields = values.martFields
+        const martLocationName = parsedMartFields?.martLocationName
+        const martAttendees = parsedMartFields?.martAttendees ?? []
+
+        const gridLocation = parsedMartFields?.martGridLocation
+
+        const martGridLocation =
+          gridLocation?.lat != null && gridLocation?.lng != null
+            ? {
+                lat: Number(gridLocation.lat),
+                lng: Number(gridLocation.lng),
+                displayedCoordinate: gridLocation.displayedCoordinate
+              }
+            : null
+
+        const showMartFields = Boolean(parsedMartFields)
+
         return (
           <AttachmentContext.Provider value={values}>
             <div className="report-form">
@@ -582,6 +615,7 @@ const ReportForm = ({
                   setNewLocationCoords(null)
                 }}
                 coords={newLocationCoords}
+                name={newLocationName}
                 setFieldTouched={setFieldTouched}
                 setFieldValue={setFieldValue}
               />
@@ -764,6 +798,7 @@ const ReportForm = ({
                         valueKey="name"
                         addon={LOCATIONS_ICON}
                         pageSize={0}
+                        createEntityType="location"
                         createEntityComponent={
                           !canCreateLocation
                             ? null
@@ -776,6 +811,7 @@ const ReportForm = ({
                                 />
                               )
                         }
+                        externalSearchText={martLocationSearchRequest}
                       />
                     }
                     extraWidgets={
@@ -789,10 +825,13 @@ const ReportForm = ({
                             setLocationUuid(loc.uuid)
                           }}
                           allowCreateLocation={canCreateLocation}
-                          onCreateLocation={({ lat, lng }) => {
+                          onCreateLocation={({ lat, lng, name }) => {
                             setNewLocationCoords({ lat, lng })
+                            setNewLocationName(name ?? "")
                             setShowCreateLocationModal(true)
                           }}
+                          selectedGridLocation={martGridLocation}
+                          selectedGridName={martLocationName}
                         />
                       </div>
                     }
@@ -810,6 +849,57 @@ const ReportForm = ({
                             engagement date due to a visit ban!
                           </Button>
                         ) : undefined}
+                        {martLocationName ? (
+                          <>
+                            <ListGroup>
+                              <ListGroup.Item key={martLocationName}>
+                                <div
+                                  id="fg-mart-location-name"
+                                  style={{
+                                    display: "flex",
+                                    alignItems: "center",
+                                    gap: "8px"
+                                  }}
+                                >
+                                  <Button
+                                    id="fg-mart-location-search"
+                                    variant="secondary"
+                                    size="sm"
+                                    onClick={() =>
+                                      setMartLocationSearchRequest(prev => ({
+                                        text: martLocationName,
+                                        gridLocation: martGridLocation,
+                                        trigger: prev.trigger + 1
+                                      }))
+                                    }
+                                  >
+                                    <Icon icon={IconNames.SEARCH} />
+                                  </Button>
+                                  Location name in MART:{" "}
+                                  <strong>{martLocationName}</strong>
+                                </div>
+                              </ListGroup.Item>
+                            </ListGroup>
+                          </>
+                        ) : undefined}
+
+                        {martGridLocation && (
+                          <div
+                            id="fg-mart-location-on-map"
+                            className="d-flex align-items-center mt-2"
+                          >
+                            <img
+                              src={MARKER_ICON_AMBER}
+                              alt="MART location marker"
+                              style={{
+                                width: "18px",
+                                height: "30px",
+                                marginRight: "8px"
+                              }}
+                            />
+                            <small>MART location shown on map</small>
+                          </div>
+                        )}
                         <FieldHelper.FieldShortcuts
                           title="Recent Locations"
                           shortcuts={
@@ -971,10 +1061,46 @@ const ReportForm = ({
                         objectType={Person}
                         fields={reportPeopleAutocompleteQuery}
                         addon={PEOPLE_ICON}
+                        externalSearchText={martPersonSearchRequest}
+                        createEntityValue={newMartPerson}
+                        createEntityType="person"
+                        createEntityComponent={
+                          !canCreatePeople
+                            ? null
+                            : (newMartPerson, setDoReset) => (
+                                <CreateNewPerson
+                                  newPerson={newMartPerson}
+                                  reportPeople={reportPeople}
+                                  updateReportPeople={updateReportPeople}
+                                  setFieldTouched={setFieldTouched}
+                                  setFieldValue={setFieldValue}
+                                  setDoReset={setDoReset}
+                                />
+                              )
+                        }
                       />
                     }
                     extraColElem={
                       <>
+                        <FieldHelper.MartAttendeeShortcuts
+                          attendees={martAttendees}
+                          onSelect={attendee => {
+                            const fullName = [
+                              attendee.givenName,
+                              attendee.familyName
+                            ]
+                              .filter(Boolean)
+                              .join(" ")
+
+                            setNewMartPerson(attendee)
+
+                            setMartPersonSearchRequest(prev => ({
+                              text: fullName,
+                              trigger: prev.trigger + 1
+                            }))
+                          }}
+                        />
+
                         <FieldHelper.FieldShortcuts
                           title="Recent attendees"
                           shortcuts={recents.persons.filter(
@@ -1316,6 +1442,12 @@ const ReportForm = ({
                     )}
                   </Collapse>
                 </Fieldset>
+
+                {showMartFields && (
+                  <Fieldset title="MART information" id="mart-fields">
+                    <MartFields values={values.martFields} />
+                  </Fieldset>
+                )}
 
                 {showCustomFields && (
                   <Fieldset title="Engagement information" id="custom-fields">

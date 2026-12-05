@@ -131,6 +131,8 @@ public class TestData {
 
     // Custom fields
     reportDto.setCustomFields("{\"attitude\":\"Positive\", \"contacts\":\"Contacts\"}");
+    reportDto.setMartFields(
+        "{\"martLocationName\":\"MoD\",\"martGridLocation\":{\"displayedCoordinate\":\"42SWD1431519837\",\"lng\":69.15597,\"lat\":34.5201},\"martAttendees\":[{\"givenName\":\"John\",\"familyName\":\"Smith\",\"nationality\":\"Spanish\",\"rank\":\"CIV\",\"role\":\"Training Officer\"},{\"givenName\":\"Jack\",\"familyName\":\"Jackson\",\"nationality\":\"British\",\"rank\":\"OF-9\",\"role\":\"Operations Officer\"},{\"givenName\":\"Maria\",\"familyName\":\"Garcia\",\"nationality\":\"French\",\"rank\":\"OF-4\",\"role\":\"Liaison Officer\"}]}");
 
     // Tasks
     final Map<String, String> tasks = new HashMap<>();

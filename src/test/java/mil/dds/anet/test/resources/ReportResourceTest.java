@@ -114,7 +114,7 @@ public class ReportResourceTest extends AnetApplicationTest {
   private static final String REPORT_FIELDS =
       "uuid intent exsum state cancelledReason atmosphere atmosphereDetails"
           + " engagementDate duration engagementDayOfWeek keyOutcomes nextSteps reportText"
-          + " createdAt updatedAt releasedAt customFields classification";
+          + " createdAt updatedAt releasedAt customFields classification martFields";
   private static final String _TASK_FIELDS = "uuid shortName longName category";
   private static final String TASK_FIELDS =
       String.format("{ %1$s parentTask { %1$s } }", _TASK_FIELDS);
