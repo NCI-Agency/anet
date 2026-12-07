@@ -25,7 +25,9 @@ import mil.dds.anet.emails.ReportEditedEmail;
 import mil.dds.anet.emails.ReportEmail;
 import mil.dds.anet.emails.ReportPublishedEmail;
 import mil.dds.anet.emails.ReportRejectionEmail;
+import mil.dds.anet.pdf.ReportPdfRenderer;
 import mil.dds.anet.test.AnetApplicationTest;
+import mil.dds.anet.test.integration.utils.EmailResponse;
 import mil.dds.anet.test.integration.utils.FakeSmtpServer;
 import mil.dds.anet.test.resources.ReportResourceTest;
 import mil.dds.anet.threads.AnetEmailWorker;
@@ -60,7 +62,8 @@ class EmailTemplateTest extends AnetApplicationTest {
       fail("'ANET_SMTP_DISABLE' system environment variable must have value 'false' to run test.");
     }
 
-    emailWorker = new AnetEmailWorker(config, dict, jobHistoryDao, emailDao, attachmentDao);
+    emailWorker = new AnetEmailWorker(config, dict, jobHistoryDao, emailDao, attachmentDao,
+        new ReportPdfRenderer());
     emailServer = new FakeSmtpServer(config.getSmtp());
 
     // Flush all emails from previous tests
@@ -151,6 +154,24 @@ class EmailTemplateTest extends AnetApplicationTest {
     action.setSender(person);
     action.setComment("Test report email");
     assertActionCanBeSent(action);
+  }
+
+  @Test
+  void testReportArchiveTemplateHasPdfAttachment() throws IOException, InterruptedException {
+    final Report report = getTestReport();
+    final ReportEmail plain = new ReportEmail();
+    plain.setReport(report);
+    assertActionCanBeSent(plain);
+    final int plainAttachments = emailServer.requestAllEmailsFromServer().getFirst().attachments;
+
+    final ReportEmail archive = new ReportEmail();
+    archive.setReport(report);
+    archive.setAttachPdf(true);
+    assertActionCanBeSent(archive);
+    final EmailResponse archived = emailServer.requestAllEmailsFromServer().getFirst();
+    // Same mail content, plus the PDF
+    assertThat(archived.subject).startsWith("ANET report: ");
+    assertThat(archived.attachments).isEqualTo(plainAttachments + 1);
   }
 
   @Test

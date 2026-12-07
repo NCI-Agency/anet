@@ -1,20 +1,15 @@
 package mil.dds.anet.threads;
 
-import freemarker.template.Configuration;
-import freemarker.template.DefaultObjectWrapper;
-import freemarker.template.Template;
 import graphql.GraphQLContext;
 import jakarta.mail.Authenticator;
 import jakarta.mail.Message.RecipientType;
 import jakarta.mail.PasswordAuthentication;
 import jakarta.mail.Session;
 import jakarta.mail.util.ByteArrayDataSource;
-import java.io.StringWriter;
 import java.lang.invoke.MethodHandles;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.Collection;
-import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -24,7 +19,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import mil.dds.anet.beans.AnetEmail;
 import mil.dds.anet.beans.Attachment;
-import mil.dds.anet.beans.ConfidentialityRecord;
 import mil.dds.anet.beans.JobHistory;
 import mil.dds.anet.config.AnetConfig;
 import mil.dds.anet.config.AnetConfig.SmtpConfiguration;
@@ -33,6 +27,8 @@ import mil.dds.anet.database.AttachmentDao;
 import mil.dds.anet.database.EmailDao;
 import mil.dds.anet.database.JobHistoryDao;
 import mil.dds.anet.database.mappers.MapperUtils;
+import mil.dds.anet.emails.EmailTemplateRenderer;
+import mil.dds.anet.pdf.ReportPdfRenderer;
 import mil.dds.anet.utils.Utils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.simplejavamail.api.email.Email;
@@ -46,6 +42,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -61,14 +58,16 @@ public class AnetEmailWorker extends AbstractWorker {
   private final AnetConfig config;
   private final EmailDao dao;
   private final AttachmentDao attachmentDao;
+  private final ReportPdfRenderer pdfRenderer;
   private final ObjectMapper mapper;
 
   public AnetEmailWorker(AnetConfig config, AnetDictionary dict, JobHistoryDao jobHistoryDao,
-      EmailDao dao, AttachmentDao attachmentDao) {
+      EmailDao dao, AttachmentDao attachmentDao, ReportPdfRenderer pdfRenderer) {
     super(dict, jobHistoryDao, "AnetEmailWorker waking up to send emails!");
     this.config = config;
     this.dao = dao;
     this.attachmentDao = attachmentDao;
+    this.pdfRenderer = pdfRenderer;
     this.mapper = MapperUtils.getDefaultMapper();
 
     setInstance(this);
@@ -144,29 +143,7 @@ public class AnetEmailWorker extends AbstractWorker {
 
   private Map<String, Object> buildTemplateContext(final GraphQLContext context,
       final AnetEmail email) {
-    final Map<String, Object> emailContext = new HashMap<>();
-    emailContext.put("context", context);
-    emailContext.put("serverUrl", config.getServerUrl());
-    final var siteClassification = ConfidentialityRecord.getConfidentialityLabelForChoice(dict,
-        (String) dict.getDictionaryEntry("siteClassification"));
-    emailContext.put("SECURITY_BANNER_CLASSIFICATION",
-        ConfidentialityRecord.create(siteClassification).toString());
-    emailContext.put("SECURITY_BANNER_COLOR", siteClassification.get("color"));
-    emailContext.put("SUPPORT_EMAIL_ADDR", dict.getDictionaryEntry("SUPPORT_EMAIL_ADDR"));
-    emailContext.put("dateFormatter", Utils.getDateFormatter(dict, "dateFormats.email.date"));
-    emailContext.put("dateTimeFormatter",
-        Utils.getDateTimeFormatter(dict, "dateFormats.email.withTime"));
-    final boolean engagementsIncludeTimeAndDuration =
-        Boolean.TRUE.equals(dict.getDictionaryEntry("engagementsIncludeTimeAndDuration"));
-    emailContext.put("engagementsIncludeTimeAndDuration", engagementsIncludeTimeAndDuration);
-    emailContext.put("engagementDateFormatter", Utils.getEngagementDateFormatter(dict,
-        engagementsIncludeTimeAndDuration, "dateFormats.email.withTime", "dateFormats.email.date"));
-    @SuppressWarnings("unchecked")
-    final Map<String, Object> fields = (Map<String, Object>) dict.getDictionaryEntry("fields");
-    emailContext.put("fields", fields);
-    emailContext.put("dict", dict);
-
-    return email.getAction().buildContext(emailContext);
+    return EmailTemplateRenderer.buildTemplateContext(config, dict, context, email.getAction());
   }
 
   private String getEmailSubject(AnetEmail email, Map<String, Object> emailContext) {
@@ -191,13 +168,7 @@ public class AnetEmailWorker extends AbstractWorker {
       return;
     }
 
-    final StringWriter writer = new StringWriter();
-    final Configuration freemarkerConfig = Utils.getFreemarkerConfig(this.getClass());
-    final Template temp = freemarkerConfig.getTemplate(email.getAction().getTemplateName());
-    emailContext.put("statics",
-        ((DefaultObjectWrapper) freemarkerConfig.getObjectWrapper()).getStaticModels());
-    // scan:ignore — false positive, we know which template we are processing
-    temp.process(emailContext, writer);
+    final String html = EmailTemplateRenderer.renderHtml(email.getAction(), emailContext);
 
     final Session session = Session.getInstance(smtpProps, smtpAuth);
     final Collection<Recipient> recipients = new RecipientsBuilder()
@@ -205,8 +176,9 @@ public class AnetEmailWorker extends AbstractWorker {
         .buildRecipients();
     final EmailPopulatingBuilder builder =
         EmailBuilder.startingBlank().from(config.getEmailFromAddr()).withRecipients(recipients)
-            .withSubject(getEmailSubject(email, emailContext)).withHTMLText(writer.toString());
+            .withSubject(getEmailSubject(email, emailContext)).withHTMLText(html);
     addAttachments(emailContext, builder);
+    addPdfAttachment(email, emailContext, builder);
     final Email mail = builder.buildEmail();
 
     try {
@@ -239,6 +211,28 @@ public class AnetEmailWorker extends AbstractWorker {
               attachment.getCaption());
         }
       });
+    }
+  }
+
+  private void addPdfAttachment(AnetEmail email, Map<String, Object> emailContext,
+      EmailPopulatingBuilder builder) {
+    final String fileName = email.getAction().getPdfAttachmentFileName(emailContext);
+    if (fileName == null) {
+      return;
+    }
+    try {
+      // The PDF is the same mail template as the email body, rendered for print
+      final String html = EmailTemplateRenderer.renderPdfHtml(email.getAction(), emailContext);
+      @SuppressWarnings("unchecked")
+      final List<Attachment> attachments = (List<Attachment>) emailContext.get("attachments");
+      final byte[] pdf = pdfRenderer.renderEmail(html, attachments,
+          ReportPdfRenderer.contentLoader(attachmentDao));
+      builder.withAttachment(fileName, pdf, MediaType.APPLICATION_PDF_VALUE);
+    } catch (Exception e) {
+      // A PDF conversion failure is deterministic, so retrying would block the email forever;
+      // the email body still contains the full report, so send it without the PDF.
+      logger.error("Could not create PDF attachment {} for email #{}; sending without it", fileName,
+          email.getId(), e);
     }
   }
 

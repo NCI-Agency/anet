@@ -19,6 +19,16 @@ public interface AnetEmailAction {
   @JsonIgnore
   String getSubject(Map<String, Object> context);
 
+  /**
+   * Tells whether a PDF rendition of this email should be attached to it.
+   *
+   * @return the file name of the PDF to attach, or {@code null} when no PDF should be attached
+   */
+  @JsonIgnore
+  default String getPdfAttachmentFileName(Map<String, Object> context) {
+    return null;
+  }
+
   @JsonIgnore
   default String getReportLabel(Report r) {
     return Utils.getReportLabel(ApplicationContextProvider.getDictionary(), r);
