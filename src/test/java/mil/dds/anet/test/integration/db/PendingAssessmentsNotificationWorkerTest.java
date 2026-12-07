@@ -20,6 +20,7 @@ import mil.dds.anet.database.JobHistoryDao;
 import mil.dds.anet.database.PositionDao;
 import mil.dds.anet.database.TaskDao;
 import mil.dds.anet.emails.PendingAssessmentsNotificationEmail;
+import mil.dds.anet.pdf.ReportPdfRenderer;
 import mil.dds.anet.test.AnetApplicationTest;
 import mil.dds.anet.test.integration.config.AnetTestConfiguration;
 import mil.dds.anet.test.integration.utils.FakeSmtpServer;
@@ -77,7 +78,8 @@ class PendingAssessmentsNotificationWorkerTest extends AnetApplicationTest {
 
     pendingAssessmentsNotificationWorker =
         new PendingAssessmentsNotificationWorker(dict, jobHistoryDao);
-    emailWorker = new AnetEmailWorker(config, dict, jobHistoryDao, emailDao, attachmentDao);
+    emailWorker = new AnetEmailWorker(config, dict, jobHistoryDao, emailDao, attachmentDao,
+        new ReportPdfRenderer());
     emailServer = new FakeSmtpServer(config.getSmtp());
 
     // Flush all assessment notifications
