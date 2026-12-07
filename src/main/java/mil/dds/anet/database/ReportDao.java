@@ -759,6 +759,9 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
           (List<String>) dict().getDictionaryEntry("emailArchive.addresses");
       final ReportEmail action = new ReportEmail();
       action.setReport(r);
+      // Optionally, the archive gets a PDF of the report as an attachment, next to the report in
+      // the body
+      action.setAttachPdf(Boolean.TRUE.equals(dict().getDictionaryEntry("emailArchive.attachPdf")));
       sendEmailToAddresses(action, emailArchiveAddresses);
     }
   }

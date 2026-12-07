@@ -449,6 +449,20 @@
   <br>
 </#if>
 
+<#if forPdf!false>
+  <#-- Only in the PDF rendition of this email: the engagement title of the GUI's printable view -->
+  <#assign primaryInterlocutor = (report.loadPrimaryInterlocutor(context).get())!>
+  <#assign primaryAdvisor = (report.loadPrimaryAdvisor(context).get())!>
+  <#assign titleLocation = (report.loadLocation(context).get())!>
+  <div class="pdf-title">
+    Engagement<#if primaryInterlocutor.uuid??> of <a href="${serverUrl}/people/${primaryInterlocutor.uuid}">${(primaryInterlocutor.objectLabel)!}</a></#if>
+    by <#if primaryAdvisor.uuid??><a href="${serverUrl}/people/${primaryAdvisor.uuid}">${(primaryAdvisor.objectLabel)!}</a></#if>
+    <br>
+    on <@fd.formatDate dateFormatter=engagementDateFormatter timestamp=report.engagementDate />
+    at <#if titleLocation.uuid??><a href="${serverUrl}/locations/${titleLocation.uuid}">${(titleLocation.objectLabel)!}</a></#if>
+  </div>
+</#if>
+
 <div class="form-horizontal">
 
   <div>
