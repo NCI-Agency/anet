@@ -64,8 +64,7 @@ public class ResourceUtils {
     // Sort by start time
     personPositionHistory.sort(Comparator.comparing(PersonPositionHistory::getStartTime,
         Comparator.nullsFirst(Comparator.naturalOrder())));
-    int countCurrentPrimary = 0;
-    String latestEntityInHistoryUuid = null;
+    int countCurrent = 0;
     for (int i = 0; i < personPositionHistory.size(); i++) {
       PersonPositionHistory current = personPositionHistory.get(i);
       Instant start = current.getStartTime();
@@ -88,28 +87,35 @@ public class ResourceUtils {
               "History entries should not overlap.");
         }
       }
-      // Keep track of primary entries
-      if (Boolean.TRUE.equals(current.getPrimary())) {
-        if (current.getEndTime() == null) {
-          countCurrentPrimary++;
-        }
+
+      if (end == null) {
         if (isCheckingPersonHistory) {
-          latestEntityInHistoryUuid = current.getPosition().getUuid();
+          // Keep track of primary entries
+          if (Boolean.TRUE.equals(current.getPrimary())) {
+            countCurrent++;
+            if (!Objects.equals(current.getPositionUuid(), currentEntityInHistoryUuid)) {
+              throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                  "Last primary position history entry must be identical to person's current primary position.");
+            }
+          }
+        } else {
+          countCurrent++;
+          if (!Objects.equals(current.getPersonUuid(), currentEntityInHistoryUuid)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                "Last position history entry must be identical to person holding the position.");
+          }
         }
       }
     }
 
-    if (countCurrentPrimary > 1) {
+    if (countCurrent > 1) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-          "There cannot be more than one primary history entry without an end time.");
-    }
-    if (latestEntityInHistoryUuid != null && currentEntityInHistoryUuid != null
-        && !latestEntityInHistoryUuid.equals(currentEntityInHistoryUuid)) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-          "Last primary position history entry must be identical to person's current primary position.");
+          "There cannot be more than one%s history entry without an end time."
+              .formatted(isCheckingPersonHistory ? " primary" : ""));
     }
 
-    if (countCurrentPrimary > 0 && currentEntityInHistoryUuid == null) {
+    if (countCurrent > 0 && currentEntityInHistoryUuid == null
+        || !isCheckingPersonHistory && countCurrent == 0 && currentEntityInHistoryUuid != null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
           "There has to be a current entity based on the history.");
     }
@@ -123,7 +129,7 @@ public class ResourceUtils {
     }
     boolean bothPrimary =
         Boolean.TRUE.equals(a.getPrimary()) && Boolean.TRUE.equals(b.getPrimary());
-    boolean samePosition = Objects.equals(a.getPosition().getUuid(), b.getPosition().getUuid());
+    boolean samePosition = Objects.equals(a.getPositionUuid(), b.getPositionUuid());
 
     return !(bothPrimary || samePosition);
   }

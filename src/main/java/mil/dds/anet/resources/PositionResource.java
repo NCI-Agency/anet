@@ -355,9 +355,17 @@ public class PositionResource {
           "A Position must belong to an organization");
     }
 
-    final String winnerPersonUuid = DaoUtils.getUuid(winnerPosition.getPerson());
-    ResourceUtils.validateHistoryInput(winnerPosition.getUuid(), winnerPosition.getPreviousPeople(),
-        false, winnerPersonUuid);
+    // Check position history from database
+    final String winnerPersonUuid = winnerPosition.getPersonUuid();
+    if (useWinnerPersonHistory) {
+      final Position existingWinnerPosition = dao.getByUuid(winnerPosition.getUuid());
+      ResourceUtils.validateHistoryInput(winnerPosition.getUuid(),
+          existingWinnerPosition.loadPreviousPeople(engine.getContext()).join(), false,
+          winnerPersonUuid);
+    } else {
+      ResourceUtils.validateHistoryInput(winnerPosition.getUuid(),
+          loserPosition.loadPreviousPeople(engine.getContext()).join(), false, winnerPersonUuid);
+    }
 
     // Check that given two position can be merged
     arePositionsMergeable(winnerPosition, loserPosition);
