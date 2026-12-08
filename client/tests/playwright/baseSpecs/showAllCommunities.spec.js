@@ -19,7 +19,9 @@ test.describe("Show All Communities Page", () => {
     const communities = new ShowAllCommunities(page)
     await communities.open()
     // Seven expected names and the original seven-row upper bound imply exactly seven rows.
-    await expect(communities.communities).toHaveCount(COMMUNITIES_NAMES.length)
+    await expect
+      .poll(() => communities.communities.count())
+      .toEqual(COMMUNITIES_NAMES.length)
     await expect
       .poll(() => communities.communityNames.allInnerTexts())
       .toEqual(expect.arrayContaining(COMMUNITIES_NAMES))
