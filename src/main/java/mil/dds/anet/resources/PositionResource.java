@@ -75,10 +75,14 @@ public class PositionResource {
 
   private void validatePosition(Person user, Position pos) {
     if (pos.getName() == null || pos.getName().trim().isEmpty()) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Position Name must not be null");
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Position name must not be null");
     }
     if (pos.getType() == null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Position type must be defined");
+    }
+    if (pos.getOrganizationUuid() == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "Position must belong to an organization");
     }
     // only admins can make superuser positions
     if (!AuthUtils.isAdmin(user) && (pos.getType() == PositionType.SUPERUSER)) {
@@ -347,18 +351,31 @@ public class PositionResource {
           defaultValue = "true") boolean useWinnerPersonHistory)
       throws ResponseStatusException {
     final Person user = DaoUtils.getUserFromContext(context);
-    final Position loserPosition = dao.getByUuid(loserUuid);
     AuthUtils.assertAdministrator(user);
 
-    if (winnerPosition.getOrganizationUuid() == null) {
+    final String winnerPositionUuid = DaoUtils.getUuid(winnerPosition);
+    if (loserUuid.equals(winnerPositionUuid)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-          "A Position must belong to an organization");
+          "You selected the same position twice");
     }
+
+    final Position existingWinnerPosition = dao.getByUuid(winnerPosition.getUuid());
+    if (existingWinnerPosition == null) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Winner not found");
+    }
+
+    final Position loserPosition = dao.getByUuid(loserUuid);
+    if (loserPosition == null) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Loser not found");
+    }
+
+    // Check that given two position can be merged
+    arePositionsMergeable(existingWinnerPosition, loserPosition, winnerPosition);
+    validatePosition(user, winnerPosition);
 
     // Check position history from database
     final String winnerPersonUuid = winnerPosition.getPersonUuid();
     if (useWinnerPersonHistory) {
-      final Position existingWinnerPosition = dao.getByUuid(winnerPosition.getUuid());
       ResourceUtils.validateHistoryInput(winnerPosition.getUuid(),
           existingWinnerPosition.loadPreviousPeople(engine.getContext()).join(), false,
           winnerPersonUuid);
@@ -366,10 +383,6 @@ public class PositionResource {
       ResourceUtils.validateHistoryInput(winnerPosition.getUuid(),
           loserPosition.loadPreviousPeople(engine.getContext()).join(), false, winnerPersonUuid);
     }
-
-    // Check that given two position can be merged
-    arePositionsMergeable(winnerPosition, loserPosition);
-    validatePosition(user, winnerPosition);
 
     int numRows = dao.mergePositions(winnerPosition, loserPosition, useWinnerPersonHistory);
     if (numRows == 0) {
@@ -388,26 +401,25 @@ public class PositionResource {
     return numRows;
   }
 
-  private void arePositionsMergeable(Position winnerPos, Position loserPos) {
-    if (loserPos.getUuid().equals(winnerPos.getUuid())) {
-      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-          "Cannot merge identical positions.");
-    }
-
-    if (Objects.nonNull(loserPos.getPersonUuid()) && Objects.nonNull(winnerPos.getPersonUuid())) {
+  private void arePositionsMergeable(Position existingWinnerPos, Position loserPos,
+      Position winnerPos) {
+    if (Objects.nonNull(loserPos.getPersonUuid())
+        && Objects.nonNull(existingWinnerPos.getPersonUuid())) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
           "Cannot merge positions when both have assigned person.");
     }
 
-    if (!loserPos.getOrganizationUuid().equals(winnerPos.getOrganizationUuid())) {
+    if (!loserPos.getOrganizationUuid().equals(existingWinnerPos.getOrganizationUuid())) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
           "Cannot merge positions from different organizations.");
     }
 
-    if (Objects.nonNull(loserPos.getPersonUuid()) && Objects.isNull(winnerPos.getPersonUuid())) {
+    if ((Objects.nonNull(loserPos.getPersonUuid())
+        || Objects.nonNull(existingWinnerPos.getPersonUuid()))
+        && Objects.isNull(winnerPos.getPersonUuid())) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-          "If There is a person assigned to one of the combined Positions, "
-              + "This person must be in the position which is merged");
+          "If there is a person assigned to one of the positions, "
+              + "this person must be in the merged position.");
     }
   }
 
