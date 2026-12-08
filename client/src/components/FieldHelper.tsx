@@ -24,6 +24,7 @@ import {
   ToggleButton,
   ToggleButtonGroup
 } from "react-bootstrap"
+import Settings from "settings"
 import utils from "utils"
 
 const getFieldId = field => field.id || field.name // name property is required
@@ -846,4 +847,45 @@ export const PreviewField = ({
       </>
     )
   }
+}
+interface MartAttendeeShortcutsProps {
+  attendees: any[]
+  onSelect: (attendee: any) => void
+}
+
+export const MartAttendeeShortcuts = ({
+  attendees,
+  onSelect
+}: MartAttendeeShortcutsProps) => {
+  return (
+    attendees &&
+    attendees.length > 0 && (
+      <div id="fg-mart-attendees" className="shortcut-list">
+        <h5>MART attendees</h5>
+        <ListGroup>
+          {attendees.map((attendee, index) => {
+            const fullName = [attendee.givenName, attendee.familyName]
+              .filter(Boolean)
+              .join(" ")
+
+            return (
+              <ListGroup.Item key={index}>
+                <Button
+                  id={`fg-mart-attendee-search-${index}`}
+                  onClick={() => onSelect(attendee)}
+                  variant="secondary"
+                  size="sm"
+                >
+                  <Icon icon={IconNames.SEARCH} />
+                </Button>
+
+                {attendee.rank ? `${attendee.rank} ` : ""}
+                {fullName}
+              </ListGroup.Item>
+            )
+          })}
+        </ListGroup>
+      </div>
+    )
+  )
 }

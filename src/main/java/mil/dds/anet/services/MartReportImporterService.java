@@ -316,6 +316,9 @@ public class MartReportImporterService implements IMartReportImporterService {
     // Add dictionary-defined customFields
     addDictionaryCustomFields(anetReport, martImportCustomFields);
 
+    // Add MART custom fields
+    anetReport.setMartFields(JsonSanitizer.sanitize(martReport.getMartFields()));
+
     // Insert report
     try {
       anetReport = reportDao.insertWithExistingUuid(anetReport);

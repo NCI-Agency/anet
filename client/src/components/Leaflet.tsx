@@ -242,6 +242,12 @@ interface LeafletProps {
   onSelectAnetLocation?: (loc: any) => void
   allowCreateLocation?: boolean
   onCreateLocation?: (coords: { lat: number; lng: number }) => void
+  selectedGridLocation?: {
+    lat: number
+    lng: number
+    displayedCoordinate?: string | null
+  } | null
+  selectedGridName?: string
 }
 
 const GET_ANET_LOCATIONS_GQL = gql`
@@ -282,7 +288,9 @@ const Leaflet = ({
   onMapClick,
   onSelectAnetLocation,
   allowCreateLocation,
-  onCreateLocation
+  onCreateLocation,
+  selectedGridLocation,
+  selectedGridName
 }: LeafletProps) => {
   const mapId = "map-" + (initialMapId || "default")
   const style = Object.assign({}, css, {
@@ -315,6 +323,8 @@ const Leaflet = ({
   const createLocationMarkerRef = useRef<Marker | null>(null)
   const [createLocationMarkerPopup, setCreateLocationMarkerPopup] =
     useState<MarkerPopupProps>({})
+
+  const martLocationMarkerRef = useRef<Marker | null>(null)
 
   const updateMarkerLayer = useCallback(
     (newMarkers = [], maxZoom = 15) => {
@@ -724,6 +734,46 @@ const Leaflet = ({
     }
   }, [shapes, map, markerLayer])
 
+  useEffect(() => {
+    if (!map || !selectedGridLocation) return
+
+    const { lat, lng } = selectedGridLocation
+
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return
+
+    let marker = martLocationMarkerRef.current
+
+    if (!marker) {
+      marker = createMarker(
+        { lat, lng },
+        {
+          icon: ICON_TYPES.AMBER,
+          contents: { lat, lng, name: selectedGridName },
+          autoPan: true
+        },
+        setCreateLocationMarkerPopup,
+        map
+      )
+
+      marker.addTo(map)
+      martLocationMarkerRef.current = marker
+    } else {
+      marker.setLatLng([lat, lng])
+      marker.setIcon(ICON_TYPES.AMBER)
+    }
+
+    map.setView([lat, lng], 14)
+  }, [map, selectedGridLocation, selectedGridName])
+
+  useEffect(() => {
+    return () => {
+      if (martLocationMarkerRef.current) {
+        martLocationMarkerRef.current.remove()
+        martLocationMarkerRef.current = null
+      }
+    }
+  }, [])
+
   return (
     <>
       <div id={mapId} style={style} />
@@ -762,6 +812,12 @@ const Leaflet = ({
   function renderCreateLocationMarkerPopupContents(location) {
     return (
       <div className="d-flex flex-column justify-content-center">
+        {location.name && (
+          <div className="mb-2">
+            <strong>{location.name}</strong>
+          </div>
+        )}
+
         <div className="mb-2">
           {Location.LOCATION_FORMAT_LABELS[Location.locationFormat]}:
           <GeoLocation
@@ -806,7 +862,17 @@ interface LeafletWithSelectionProps {
   location?: any
   onSelectAnetLocation: (loc: any) => void
   allowCreateLocation?: boolean
-  onCreateLocation?: (coords: { lat: number; lng: number }) => void
+  onCreateLocation?: (newLocation: {
+    lat: number
+    lng: number
+    name: string
+  }) => void
+  selectedGridLocation?: {
+    lat: number
+    lng: number
+    displayedCoordinate?: string | null
+  } | null
+  selectedGridName?: string
 }
 
 export const LeafletWithSelection = ({
@@ -814,7 +880,9 @@ export const LeafletWithSelection = ({
   location,
   onSelectAnetLocation,
   allowCreateLocation,
-  onCreateLocation
+  onCreateLocation,
+  selectedGridLocation,
+  selectedGridName
 }: LeafletWithSelectionProps) => {
   const [markerPopup, setMarkerPopup] = useState<MarkerPopupProps>({})
   const markers = useMemo(
@@ -840,6 +908,8 @@ export const LeafletWithSelection = ({
         setMarkerPopup={setMarkerPopup}
         allowCreateLocation={allowCreateLocation}
         onCreateLocation={onCreateLocation}
+        selectedGridLocation={selectedGridLocation}
+        selectedGridName={selectedGridName}
       />
       {markerPopup.container &&
         createPortal(

@@ -34,6 +34,7 @@ import Fieldset from "components/Fieldset"
 import FindObjectsButton from "components/FindObjectsButton"
 import LinkTo from "components/LinkTo"
 import ListItems from "components/ListItems"
+import MartFields from "components/MartFields"
 import Messages from "components/Messages"
 import { DEFAULT_CUSTOM_FIELDS_PARENT } from "components/Model"
 import NoPaginationTaskTable from "components/NoPaginationTaskTable"
@@ -335,6 +336,9 @@ const ReportShow = ({ setSearchQuery, pageDispatchers }: ReportShowProps) => {
   // Anybody can email a report as long as it's not in draft.
   const canEmail = !report.isDraft()
   const attachmentsEnabled = !Settings.fields.attachment.featureDisabled
+
+  const parsedMartFields = report.martFields
+  const showMartFields = Boolean(parsedMartFields)
 
   return (
     <Formik
@@ -725,6 +729,11 @@ const ReportShow = ({ setSearchQuery, pageDispatchers }: ReportShowProps) => {
                       title="Authorized Members"
                       relatedObjects={report.authorizedMembers}
                     />
+                  </Fieldset>
+                )}
+                {showMartFields && (
+                  <Fieldset title="MART information" id="mart-fields">
+                    <MartFields values={values.martFields} />
                   </Fieldset>
                 )}
                 {showCustomFields && (

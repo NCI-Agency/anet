@@ -39,6 +39,7 @@ const AdvancedSingleSelect = ({
           <RemoveButton title="Clear selection" onClick={handleRemoveItem} />
         ) : null
       }
+      externalSearchText={props.externalSearchText}
     />
   )
 
