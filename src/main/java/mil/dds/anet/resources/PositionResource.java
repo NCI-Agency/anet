@@ -354,6 +354,10 @@ public class PositionResource {
     AuthUtils.assertAdministrator(user);
 
     final String winnerPositionUuid = DaoUtils.getUuid(winnerPosition);
+    if (loserUuid == null || winnerPositionUuid == null) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "You must select two positions to merge");
+    }
     if (loserUuid.equals(winnerPositionUuid)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
           "You selected the same position twice");
@@ -409,7 +413,8 @@ public class PositionResource {
           "Cannot merge positions when both have assigned person.");
     }
 
-    if (!loserPos.getOrganizationUuid().equals(existingWinnerPos.getOrganizationUuid())) {
+    if (!loserPos.getOrganizationUuid().equals(existingWinnerPos.getOrganizationUuid())
+        || !loserPos.getOrganizationUuid().equals(winnerPos.getOrganizationUuid())) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
           "Cannot merge positions from different organizations.");
     }

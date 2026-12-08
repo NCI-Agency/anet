@@ -5,6 +5,7 @@ import static mil.dds.anet.test.resources.PositionResourceTest.ORGANIZATION_FIEL
 import static mil.dds.anet.test.resources.PositionResourceTest.PERSON_FIELDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 
 import java.time.Instant;
@@ -16,6 +17,7 @@ import mil.dds.anet.test.AnetApplicationTest;
 import mil.dds.anet.test.client.AnetBeanList_Organization;
 import mil.dds.anet.test.client.AttachmentInput;
 import mil.dds.anet.test.client.GenericRelatedObjectInput;
+import mil.dds.anet.test.client.Organization;
 import mil.dds.anet.test.client.OrganizationSearchQueryInput;
 import mil.dds.anet.test.client.Person;
 import mil.dds.anet.test.client.PersonInput;
@@ -150,6 +152,64 @@ class PositionMergeTest extends AnetApplicationTest {
     // And unsubscribe
     deleteSubscription(subscribeToWinner, loserSubscriptionUuid);
     deleteSubscription(false, winnerSubscriptionUuid);
+  }
+
+  @Test
+  void testMergeCannotMoveToOtherOrganization() {
+    final OrganizationSearchQueryInput queryOrgs =
+        OrganizationSearchQueryInput.builder().withText("Ministry").build();
+    final AnetBeanList_Organization orgs = withCredentials(adminUser,
+        t -> queryExecutor.organizationList(getListFields(ORGANIZATION_FIELDS), queryOrgs));
+    assertThat(orgs.getList()).hasSizeGreaterThanOrEqualTo(2);
+    final Organization org1 = orgs.getList().get(0);
+    final Organization org2 = orgs.getList().get(1);
+    assertThat(org2.getUuid()).isNotEqualTo(org1.getUuid());
+
+    // Two positions, both in org1
+    final Position winner = createPosition("MergeOrgTest Winner", org1);
+    final Position loser = createPosition("MergeOrgTest Loser", org1);
+
+    // Try to merge them, but put the merged position in org2
+    final PositionInput mergedPositionInput = getPositionInput(winner);
+    mergedPositionInput.setOrganization(getOrganizationInput(org2));
+    assertThatThrownBy(() -> withCredentials(adminUser,
+        t -> mutationExecutor.mergePositions("", loser.getUuid(), true, mergedPositionInput)))
+        .hasMessageContaining("400 Bad Request");
+
+    // Nothing should have changed
+    final Position winnerAfter =
+        withCredentials(adminUser, t -> queryExecutor.position(FIELDS, winner.getUuid()));
+    assertThat(winnerAfter.getOrganization().getUuid()).isEqualTo(org1.getUuid());
+    final Position loserAfter =
+        withCredentials(adminUser, t -> queryExecutor.position(FIELDS, loser.getUuid()));
+    assertThat(loserAfter).isNotNull();
+  }
+
+  @Test
+  void testMergeWithoutLoser() {
+    final OrganizationSearchQueryInput queryOrgs =
+        OrganizationSearchQueryInput.builder().withText("Ministry").build();
+    final AnetBeanList_Organization orgs = withCredentials(adminUser,
+        t -> queryExecutor.organizationList(getListFields(ORGANIZATION_FIELDS), queryOrgs));
+    assertThat(orgs.getList()).isNotEmpty();
+    final Position winner = createPosition("MergeNullLoserTest Winner", orgs.getList().get(0));
+
+    // A missing loserUuid should be rejected as a bad request, not as an internal error
+    final PositionInput mergedPositionInput = getPositionInput(winner);
+    assertThatThrownBy(() -> withCredentials(adminUser,
+        t -> mutationExecutor.mergePositions("", null, true, mergedPositionInput)))
+        .hasMessageContaining("400 Bad Request");
+  }
+
+  private Position createPosition(final String name, final Organization org) {
+    final PositionInput positionInput = PositionInput.builder().withName(name)
+        .withType(PositionType.REGULAR).withRole(PositionRole.MEMBER)
+        .withOrganization(getOrganizationInput(org)).withStatus(Status.ACTIVE).build();
+    final Position position =
+        withCredentials(adminUser, t -> mutationExecutor.createPosition(FIELDS, positionInput));
+    assertThat(position).isNotNull();
+    assertThat(position.getUuid()).isNotNull();
+    return position;
   }
 
   @Test

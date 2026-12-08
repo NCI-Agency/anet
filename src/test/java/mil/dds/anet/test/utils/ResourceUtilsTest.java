@@ -76,6 +76,8 @@ class ResourceUtilsTest extends AnetApplicationTest {
         {"no history but with relation", false, false, "uuid", "relUuid"},
         {"current relation without a history entry", false, false, "uuid", "relUuid", // -
             "pphUuid", "2004-02-27T00:00:00.000Z", "2004-02-27T01:00:00.000Z", true},
+        {"current relation with only an ended entry for it", false, false, "uuid", "relUuid", // -
+            "relUuid", "2004-02-27T00:00:00.000Z", "2004-02-27T01:00:00.000Z", true},
 
         {"overlap 1", false, false, "uuid", null, // -
             "pphUuid", "2004-02-27T00:00:00.000Z", "2004-02-27T02:00:00.000Z", true, // -
