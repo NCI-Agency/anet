@@ -4,11 +4,10 @@ import static mil.dds.anet.test.resources.PositionResourceTest.FIELDS;
 import static mil.dds.anet.test.resources.PositionResourceTest.ORGANIZATION_FIELDS;
 import static mil.dds.anet.test.resources.PositionResourceTest.PERSON_FIELDS;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.fail;
 
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import mil.dds.anet.database.PositionDao;
@@ -20,7 +19,6 @@ import mil.dds.anet.test.client.GenericRelatedObjectInput;
 import mil.dds.anet.test.client.OrganizationSearchQueryInput;
 import mil.dds.anet.test.client.Person;
 import mil.dds.anet.test.client.PersonInput;
-import mil.dds.anet.test.client.PersonPositionHistoryInput;
 import mil.dds.anet.test.client.Position;
 import mil.dds.anet.test.client.PositionInput;
 import mil.dds.anet.test.client.PositionRole;
@@ -117,23 +115,20 @@ class PositionMergeTest extends AnetApplicationTest {
         addSubscription(subscribeToLoser, objectType, secondPosition.getUuid(),
             t -> mutationExecutor.updatePosition("", false, getPositionInput(secondPosition)));
 
-    final PersonPositionHistoryInput hist =
-        PersonPositionHistoryInput.builder().withCreatedAt(Instant.now().minus(49, ChronoUnit.DAYS))
-            .withStartTime(Instant.now().minus(49, ChronoUnit.DAYS)).withEndTime(null)
-            .withPrimary(true).withPerson(getPersonInput(testPerson))
-            .withPosition(getPositionInput(secondPosition)).build();
-
-    final List<PersonPositionHistoryInput> historyList = new ArrayList<>();
-    historyList.add(hist);
     final PositionInput mergedPositionInput = getPositionInput(firstPosition);
-    mergedPositionInput.setPreviousPeople(historyList);
     mergedPositionInput.setPerson(getPersonInput(testPerson));
     mergedPositionInput.setStatus(secondPosition.getStatus());
     mergedPositionInput.setType(secondPosition.getType());
 
+    // Try to pick the empty position history of the loser position
+    assertThatCode(() -> {
+      withCredentials(adminUser, t -> mutationExecutor.mergePositions("", secondPosition.getUuid(),
+          false, mergedPositionInput));
+    }).withFailMessage("Expected an Exception").isInstanceOf(Exception.class);
+
     // Merge the two positions
     final int nrUpdated = withCredentials(adminUser, t -> mutationExecutor.mergePositions("",
-        secondPosition.getUuid(), false, mergedPositionInput));
+        secondPosition.getUuid(), true, mergedPositionInput));
     assertThat(nrUpdated).isOne();
 
     // Assert that loser is gone.
@@ -211,22 +206,21 @@ class PositionMergeTest extends AnetApplicationTest {
         t -> mutationExecutor.deletePersonFromPosition("", secondPosition.getUuid()));
     assertThat(nrDeleted).isEqualTo(1);
 
-    final PersonPositionHistoryInput hist =
-        PersonPositionHistoryInput.builder().withCreatedAt(Instant.now().minus(49, ChronoUnit.DAYS))
-            .withStartTime(Instant.now().minus(49, ChronoUnit.DAYS)).withEndTime(null)
-            .withPrimary(true).withPerson(getPersonInput(testPerson))
-            .withPosition(getPositionInput(secondPosition)).build();
-    final List<PersonPositionHistoryInput> historyList = new ArrayList<>();
-    historyList.add(hist);
-
     final PositionInput mergedPositionInput = getPositionInput(firstPosition);
-    mergedPositionInput.setPreviousPeople(historyList);
     mergedPositionInput.setPerson(getPersonInput(testPerson));
     mergedPositionInput.setStatus(firstPosition.getStatus());
     mergedPositionInput.setType(firstPosition.getType());
+
+    // Try to pick the position history of the loser position
+    assertThatCode(() -> {
+      withCredentials(adminUser, t -> mutationExecutor.mergePositions("", secondPosition.getUuid(),
+          false, mergedPositionInput));
+    }).withFailMessage("Expected an Exception").isInstanceOf(Exception.class);
+
     // Merge the two positions
     withCredentials(adminUser, t -> mutationExecutor.mergePositions("", secondPosition.getUuid(),
         true, mergedPositionInput));
+
     // Check that the created report now has a reportPositionUUid = null for testPerson2
     final Report updatedReport = withCredentials(adminUser,
         t -> queryExecutor.report(ReportResourceTest.FIELDS, created.getUuid()));

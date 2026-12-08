@@ -12,9 +12,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.PersonPositionHistory;
-import mil.dds.anet.beans.Position;
 import mil.dds.anet.test.AnetApplicationTest;
 import mil.dds.anet.utils.ResourceUtils;
 import org.junit.jupiter.api.Test;
@@ -67,8 +65,8 @@ class ResourceUtilsTest extends AnetApplicationTest {
         {"null endTime without current relation", false, false, "uuid", null, // -
             "pphUuid", "2004-02-27T00:00:00.000Z", null, true},
 
-        {"null endTime with wrong person relation", false, true, "uuid", "relUuid", "pphUuid",
-            "2004-02-27T00:00:00.000Z", null, true},
+        {"null endTime with wrong relation", false, false, "uuid", "relUuid", // -
+            "pphUuid", "2004-02-27T00:00:00.000Z", null, true},
 
         {"endTime before startTime 1", false, false, "uuid", null, // -
             "pphUuid", "2004-02-27T00:00:00.000Z", "2004-02-26T23:59:59.999Z", true},
@@ -132,10 +130,10 @@ class ResourceUtilsTest extends AnetApplicationTest {
         {"valid history 8", true, true, "uuid", "relUuid", // -
             "pphUuid", "2004-02-27T00:00:00.000Z", "2004-02-27T01:00:00.000Z", false, // -
             "relUuid", "2004-02-27T01:00:00.000Z", null, false},
-        {"valid history 9", true, true, "uuid", null, // -
+        {"valid history 9", true, true, "uuid", "relUuid", // -
             "pphUuid", "2004-02-27T00:00:00.000Z", "2004-02-27T01:00:00.000Z", true, // -
             "relUuid", "2004-02-27T01:00:00.000Z", null, false},
-        {"valid history 10 only for position", false, true, "uuid", "relUuid", // -
+        {"valid history 10 only for person", true, false, "uuid", null, // -
             "pphUuid", "2004-02-27T00:00:00.000Z", "2004-02-27T01:00:00.000Z", true, // -
             "relUuid", "2004-02-27T01:00:00.000Z", null, false},
         // - very long history
@@ -191,18 +189,12 @@ class ResourceUtilsTest extends AnetApplicationTest {
       int i = 5;
       while (i < testItem.length) {
         final PersonPositionHistory pph = new PersonPositionHistory();
-        final Person person = new Person();
-        pph.setPerson(person);
-
-        final Position position = new Position();
-        pph.setPosition(position);
         final String pphUuid = (String) testItem[i++];
         if (checkPerson) {
-          position.setUuid(pphUuid);
+          pph.setPositionUuid(pphUuid);
         } else {
-          person.setUuid(pphUuid);
+          pph.setPersonUuid(pphUuid);
         }
-
         pph.setStartTime(toInstant(testItem[i++]));
         pph.setEndTime(toInstant(testItem[i++]));
         pph.setPrimary((boolean) testItem[i++]);
