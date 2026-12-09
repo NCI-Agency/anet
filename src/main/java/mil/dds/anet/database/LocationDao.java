@@ -26,8 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class LocationDao extends AnetSubscribableObjectDao<Location, LocationSearchQuery> {
 
-  private static final String[] fields = {"uuid", "name", "status", "lat", "lng", "type", "digram",
-      "trigram", "description", "createdAt", "updatedAt", "customFields", "geoJson"};
+  private static final String[] fields =
+      {"uuid", "name", "status", "lat", "lng", "type", "digram", "trigram", "description",
+          "createdAt", "updatedAt", "customFields", "geoJson", "ownerTenantUuid"};
   public static final String TABLE_NAME = "locations";
   public static final String LOCATION_FIELDS = DaoUtils.buildFieldAliases(TABLE_NAME, fields, true);
 
@@ -59,8 +60,8 @@ public class LocationDao extends AnetSubscribableObjectDao<Location, LocationSea
     final Handle handle = getDbHandle();
     try {
       handle.createUpdate(
-          "/* locationInsert */ INSERT INTO locations (uuid, name, type, description, status, lat, lng, digram, trigram, "
-              + "\"createdAt\", \"updatedAt\", \"customFields\") VALUES (:uuid, :name, :type, :description, :status, "
+          "/* locationInsert */ INSERT INTO locations (uuid, \"ownerTenantUuid\", name, type, description, status, lat, lng, digram, trigram, "
+              + "\"createdAt\", \"updatedAt\", \"customFields\") VALUES (:uuid, :ownerTenantUuid, :name, :type, :description, :status, "
               + ":lat, :lng, :digram, :trigram, :createdAt, :updatedAt, :customFields)")
           .bindBean(l).bind("createdAt", DaoUtils.asLocalDateTime(l.getCreatedAt()))
           .bind("updatedAt", DaoUtils.asLocalDateTime(l.getUpdatedAt()))

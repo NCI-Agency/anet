@@ -34,6 +34,7 @@ import mil.dds.anet.graphql.AllowUnverifiedUsers;
 import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.ResourceUtils;
+import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.utils.Utils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -107,6 +108,7 @@ public class PersonResource {
 
     p.setBiography(
         Utils.isEmptyHtml(p.getBiography()) ? null : Utils.sanitizeHtml(p.getBiography()));
+    p.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
     final Person created = dao.insert(p);
 
     if (AuthUtils.isTenantAdmin(user)) {

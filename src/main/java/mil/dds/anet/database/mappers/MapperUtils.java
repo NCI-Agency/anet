@@ -6,6 +6,7 @@ import java.sql.ResultSetMetaData;
 import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import mil.dds.anet.beans.WithOwnerTenant;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.Utils;
 import mil.dds.anet.views.AbstractAnetBean;
@@ -43,6 +44,16 @@ public class MapperUtils {
 
     // Only present when batch searching
     bean.setBatchUuid(getOptionalString(rs, "batchUuid"));
+
+    if (bean instanceof WithOwnerTenant owned) {
+      setOwnerTenantField(owned, rs, tableName);
+    }
+  }
+
+  public static void setOwnerTenantField(WithOwnerTenant bean, ResultSet rs, String tableName)
+      throws SQLException {
+    bean.setOwnerTenantUuid(
+        getOptionalString(rs, getQualifiedFieldName(tableName, "ownerTenantUuid")));
   }
 
   public static void setCustomizableBeanFields(AbstractCustomizableAnetBean bean, ResultSet rs,

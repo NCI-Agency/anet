@@ -62,6 +62,7 @@ import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.JsonUtils;
 import mil.dds.anet.utils.ResourceUtils;
+import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.utils.Utils;
 import mil.dds.anet.views.AbstractCustomizableAnetBean;
 import mil.dds.anet.ws.security.AccessTokenPrincipal;
@@ -183,6 +184,7 @@ public class ReportResource {
     r.setReportText(
         Utils.isEmptyHtml(r.getReportText()) ? null : Utils.sanitizeHtml(r.getReportText()));
 
+    r.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
     final Report created = reportDao.insert(r, author);
 
     DaoUtils.saveCustomSensitiveInformation(author, ReportDao.TABLE_NAME, created.getUuid(),
@@ -828,6 +830,8 @@ public class ReportResource {
           checkAssessmentPermission(assessmentDao, user, authorizationGroupUuids, newAssessment,
               UpdateType.CREATE);
           newAssessment.setAuthorUuid(authorUuid);
+          // TP-34: an instant assessment is owned by the report's tenant
+          newAssessment.setOwnerTenantUuid(r.getOwnerTenantUuid());
           assessmentDao.insert(newAssessment);
         },
         // Delete old assessments:

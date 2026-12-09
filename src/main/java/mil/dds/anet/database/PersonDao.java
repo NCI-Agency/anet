@@ -48,10 +48,10 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
 
   // Must always retrieve these e.g. for ORDER BY
   public static final String[] minimalFields =
-      {"uuid", "familyName", "givenName", "rank", "createdAt"};
-  public static final String[] additionalFields = {"status", "user", "phoneNumber", "biography",
-      "obsoleteCountry", "countryUuid", "gender", "endOfTourDate", "pendingVerification", "code",
-      "updatedAt", "tenantUuid", "customFields"};
+      {"uuid", "familyName", "givenName", "rank", "createdAt", "ownerTenantUuid"};
+  public static final String[] additionalFields =
+      {"status", "user", "phoneNumber", "biography", "obsoleteCountry", "countryUuid", "gender",
+          "endOfTourDate", "pendingVerification", "code", "updatedAt", "customFields"};
   public static final String[] allFields =
       ObjectArrays.concat(minimalFields, additionalFields, String.class);
   public static final String TABLE_NAME = "people";
@@ -119,10 +119,10 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
     final Handle handle = getDbHandle();
     try {
       final String sql = "/* personInsert */ INSERT INTO people "
-          + "(uuid, \"familyName\", \"givenName\", status, \"user\", \"phoneNumber\", rank, "
+          + "(uuid, \"ownerTenantUuid\", \"familyName\", \"givenName\", status, \"user\", \"phoneNumber\", rank, "
           + "\"pendingVerification\", gender, \"countryUuid\", code, \"endOfTourDate\", biography, "
           + "\"createdAt\", \"updatedAt\", \"customFields\") "
-          + "VALUES (:uuid, :familyName, :givenName, :status, :user, :phoneNumber, :rank, "
+          + "VALUES (:uuid, :ownerTenantUuid, :familyName, :givenName, :status, :user, :phoneNumber, :rank, "
           + ":pendingVerification, :gender, :countryUuid, :code, :endOfTourDate, :biography, "
           + ":createdAt, :updatedAt, :customFields)";
       handle.createUpdate(sql).bindBean(p)
@@ -616,7 +616,11 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
   }
 
   public interface PersonBatch {
-    @SqlUpdate("UPDATE people SET \"tenantUuid\" = :tenantUuid WHERE uuid = :personUuid")
+    // A user's person record is owned by their membership tenant; it keeps its last owner
+    // when the membership is removed
+    // A user's membership tenant is their owner; other people keep theirs
+    @SqlUpdate("/* updateTenantForPerson */ UPDATE people SET \"ownerTenantUuid\" = :tenantUuid"
+        + " WHERE uuid = :personUuid AND \"user\" IS TRUE")
     void updateTenantForPerson(@Bind("personUuid") String personUuid,
         @Bind("tenantUuid") String tenantUuid);
 

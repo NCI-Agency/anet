@@ -185,7 +185,7 @@ class MartReportImporterWorkerTest extends AnetApplicationTest {
     assertThat(person1.getPosition().getName()).isEqualTo(goodReport.getPositionName());
     assertThat(person1.getCountry()).isNotNull();
     assertThat(person1.getCountry().getName()).isEqualTo("Spain");
-    assertTenant(person1.getTenant());
+    assertTenant(person1.getOwnerTenant());
     // The OF-5, came with country name = Spain
     queryPerson.setRank("OF-5");
     searchResults = withCredentials("arthur",
@@ -194,7 +194,7 @@ class MartReportImporterWorkerTest extends AnetApplicationTest {
     Person person2 = searchResults.getList().getFirst();
     assertThat(person2.getCountry()).isNotNull();
     assertThat(person2.getCountry().getName()).isEqualTo("Spain");
-    assertTenant(person2.getTenant());
+    assertTenant(person2.getOwnerTenant());
     // The OF-4, missing country
     queryPerson.setRank("OF-4");
     searchResults = withCredentials("arthur",
@@ -202,7 +202,7 @@ class MartReportImporterWorkerTest extends AnetApplicationTest {
     assertThat(searchResults.getTotalCount()).isPositive();
     Person person3 = searchResults.getList().getFirst();
     assertThat(person3.getCountry()).isNull();
-    assertTenant(person3.getTenant());
+    assertTenant(person3.getOwnerTenant());
     // The OF-3, his position was created, must be there
     queryPerson.setRank("OF-3");
     searchResults = withCredentials("arthur",
@@ -210,7 +210,7 @@ class MartReportImporterWorkerTest extends AnetApplicationTest {
     assertThat(searchResults.getTotalCount()).isPositive();
     Person person4 = searchResults.getList().getFirst();
     assertThat(person4.getPosition().getName()).isEqualTo(goodReport.getPositionName());
-    assertTenant(person4.getTenant());
+    assertTenant(person4.getOwnerTenant());
 
     // We imported goodReport and everything was fine
     final mil.dds.anet.test.client.Report createdGoodReport = withCredentials("arthur",

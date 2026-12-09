@@ -36,11 +36,11 @@ import org.springframework.transaction.annotation.Transactional;
 public class OrganizationDao
     extends AnetSubscribableObjectDao<Organization, OrganizationSearchQuery> {
 
-  private static final String[] fields =
-      {"uuid", "shortName", "longName", "status", "identificationCode", "profile", "app6context",
-          "app6standardIdentity", "app6symbolSet", "app6hq", "app6amplifier", "app6entity",
-          "app6entityType", "app6entitySubtype", "app6sectorOneModifier", "app6sectorTwoModifier",
-          "createdAt", "updatedAt", "parentOrgUuid", "locationUuid", "customFields"};
+  private static final String[] fields = {"uuid", "shortName", "longName", "status",
+      "identificationCode", "profile", "app6context", "app6standardIdentity", "app6symbolSet",
+      "app6hq", "app6amplifier", "app6entity", "app6entityType", "app6entitySubtype",
+      "app6sectorOneModifier", "app6sectorTwoModifier", "createdAt", "updatedAt", "parentOrgUuid",
+      "locationUuid", "customFields", "ownerTenantUuid"};
   public static final String TABLE_NAME = "organizations";
   public static final String ORGANIZATION_FIELDS =
       DaoUtils.buildFieldAliases(TABLE_NAME, fields, true);
@@ -115,13 +115,13 @@ public class OrganizationDao
     final Handle handle = getDbHandle();
     try {
       handle.createUpdate(
-          "/* insertOrg */ INSERT INTO organizations (uuid, \"shortName\", \"longName\", status, "
+          "/* insertOrg */ INSERT INTO organizations (uuid, \"ownerTenantUuid\", \"shortName\", \"longName\", status, "
               + "\"identificationCode\", profile, app6context, \"app6standardIdentity\", "
               + "\"app6symbolSet\", app6hq, app6amplifier, app6entity, \"app6entityType\", "
               + "\"app6entitySubtype\", \"app6sectorOneModifier\", \"app6sectorTwoModifier\", "
               + "\"createdAt\", \"updatedAt\", \"parentOrgUuid\", \"locationUuid\", "
               + "\"customFields\") "
-              + "VALUES (:uuid, :shortName, :longName, :status, :identificationCode, :profile, "
+              + "VALUES (:uuid, :ownerTenantUuid, :shortName, :longName, :status, :identificationCode, :profile, "
               + ":app6context, :app6standardIdentity, :app6symbolSet, :app6hq, :app6amplifier, "
               + ":app6entity, :app6entityType, :app6entitySubtype, :app6sectorOneModifier, "
               + ":app6sectorTwoModifier, :createdAt, :updatedAt, :parentOrgUuid, "

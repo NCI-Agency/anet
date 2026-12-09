@@ -90,11 +90,14 @@ public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
   }
 
   public interface TenantBatch {
-    @SqlBatch("UPDATE people SET \"tenantUuid\" = :tenantUuid WHERE uuid IN ( <personUuids> )")
+    @SqlBatch("/* insertTenantPeople */ UPDATE people SET \"ownerTenantUuid\" = :tenantUuid"
+        + " WHERE uuid IN ( <personUuids> ) AND \"user\" IS TRUE")
     void insertTenantPeople(@Bind("tenantUuid") String tenantUuid,
         @BindList(value = "personUuids", onEmpty = NULL_STRING) List<String> personUuids);
 
-    @SqlUpdate("UPDATE people SET \"tenantUuid\" = :tenantUuid WHERE uuid = :personUuid")
+    // A user's membership tenant is their owner; without a membership they have no owner
+    @SqlUpdate("/* updateMemberOfTenant */ UPDATE people SET \"ownerTenantUuid\" = :tenantUuid"
+        + " WHERE uuid = :personUuid AND \"user\" IS TRUE")
     void updateMemberOfTenant(@Bind("personUuid") String personUuid,
         @Bind("tenantUuid") String tenantUuid);
 
@@ -228,12 +231,12 @@ public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
   class MembersBatcher extends ForeignKeyBatcher<Person> {
     private static final String SQL =
         "/* batch.getMembersForTenant */ SELECT " + PersonDao.PERSON_FIELDS + " FROM people "
-            + "WHERE people.\"tenantUuid\" IN ( <foreignKeys> ) "
+            + "WHERE people.\"user\" IS TRUE AND people.\"ownerTenantUuid\" IN ( <foreignKeys> ) "
             + "ORDER BY people.\"familyName\", people.\"givenName\", people.uuid";
 
     public MembersBatcher() {
       super(TenantDao.this.databaseHandler, SQL, "foreignKeys", new PersonMapper(),
-          "people_tenantUuid");
+          "people_ownerTenantUuid");
     }
   }
 
@@ -275,12 +278,13 @@ public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
 
   class TenantAdministrativePositionsBatcher extends ForeignKeyBatcher<Position> {
     private static final String SQL = "/* batch.getTenantAdministrativePositions */"
-        + " SELECT people.\"tenantUuid\"," + PositionDao.POSITION_FIELDS + " FROM positions"
+        + " SELECT people.\"ownerTenantUuid\" AS \"tenantUuid\"," + PositionDao.POSITION_FIELDS
+        + " FROM positions"
         + " INNER JOIN \"peoplePositions\" ON \"peoplePositions\".\"positionUuid\" = positions.uuid"
         + " INNER JOIN people ON people.uuid = \"peoplePositions\".\"personUuid\""
         + " WHERE positions.type = :tenantAdminType"
         + " AND \"peoplePositions\".primary IS TRUE AND \"peoplePositions\".\"endedAt\" IS NULL"
-        + " AND people.\"tenantUuid\" IN ( <foreignKeys> )"
+        + " AND people.\"user\" IS TRUE AND people.\"ownerTenantUuid\" IN ( <foreignKeys> )"
         + " ORDER BY positions.name, positions.uuid";
     private static final Map<String, Object> additionalParams = new HashMap<>();
 
@@ -311,7 +315,8 @@ public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
     try {
       final String sql = "/* getTenantsAdministratedByPosition */ SELECT positions.uuid, "
           + TENANT_FIELDS + " FROM " + TABLE_NAME
-          + " INNER JOIN people ON people.\"tenantUuid\" = tenants.uuid"
+          + " INNER JOIN people ON people.\"ownerTenantUuid\" = tenants.uuid"
+          + " AND people.\"user\" IS TRUE"
           + " INNER JOIN \"peoplePositions\" ON \"peoplePositions\".\"personUuid\" = people.uuid"
           + " INNER JOIN positions ON positions.uuid = \"peoplePositions\".\"positionUuid\""
           + " WHERE positions.uuid = :positionUuid AND positions.type = :tenantAdminType"

@@ -26,6 +26,7 @@ import mil.dds.anet.database.TaskDao;
 import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.ResponseUtils;
+import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.utils.Utils;
 import org.jdbi.v3.core.statement.UnableToExecuteStatementException;
 import org.slf4j.Logger;
@@ -110,6 +111,7 @@ public class TaskResource {
     }
 
     final Task created;
+    t.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
     try {
       created = dao.insert(t);
     } catch (UnableToExecuteStatementException e) {

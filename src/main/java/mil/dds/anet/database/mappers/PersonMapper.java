@@ -62,7 +62,8 @@ public class PersonMapper implements RowMapper<Person> {
     a.setRank(MapperUtils.getOptionalString(rs, "people_rank"));
     a.setBiography(MapperUtils.getOptionalString(rs, "people_biography"));
     a.setPendingVerification(MapperUtils.getOptionalBoolean(rs, "people_pendingVerification"));
-    a.setTenantUuid(MapperUtils.getOptionalString(rs, "people_tenantUuid"));
+    // A user's membership tenant is their owner; other people are no member of a tenant
+    a.setTenantUuid(Boolean.TRUE.equals(a.getUser()) ? a.getOwnerTenantUuid() : null);
 
     return a;
   }

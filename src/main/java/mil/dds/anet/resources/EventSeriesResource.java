@@ -15,6 +15,7 @@ import mil.dds.anet.database.AuditTrailDao;
 import mil.dds.anet.database.EventSeriesDao;
 import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
+import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.utils.Utils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -72,6 +73,7 @@ public class EventSeriesResource {
     eventSeries.setDescription(Utils.isEmptyHtml(eventSeries.getDescription()) ? null
         : Utils.sanitizeHtml(eventSeries.getDescription()));
 
+    eventSeries.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
     final EventSeries created = dao.insert(eventSeries);
 
     // Log the change

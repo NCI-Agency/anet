@@ -17,6 +17,7 @@ import mil.dds.anet.database.AuditTrailDao;
 import mil.dds.anet.database.AuthorizationGroupDao;
 import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
+import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.utils.Utils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -57,6 +58,7 @@ public class AuthorizationGroupResource {
     if (a.getName() == null || a.getName().trim().isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Community name must not be empty");
     }
+    a.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
     a = dao.insert(a);
 
     // Add administrative positions

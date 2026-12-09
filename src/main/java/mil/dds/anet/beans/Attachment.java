@@ -12,7 +12,7 @@ import mil.dds.anet.utils.IdDataLoaderKey;
 import mil.dds.anet.views.AbstractAnetBean;
 import mil.dds.anet.views.UuidFetcher;
 
-public class Attachment extends AbstractAnetBean implements RelatableObject {
+public class Attachment extends AbstractAnetBean implements WithOwnerTenant, RelatableObject {
 
   @GraphQLQuery
   @GraphQLInputField
@@ -43,6 +43,8 @@ public class Attachment extends AbstractAnetBean implements RelatableObject {
 
   // annotated below
   private List<GenericRelatedObject> attachmentRelatedObjects;
+  // annotated below; non-GraphQL input, assigned by the server
+  private ForeignObjectHolder<Tenant> ownerTenant = new ForeignObjectHolder<>();
 
   public String getMimeType() {
     return mimeType;
@@ -142,6 +144,29 @@ public class Attachment extends AbstractAnetBean implements RelatableObject {
   @GraphQLInputField(name = "attachmentRelatedObjects")
   public void setAttachmentRelatedObjects(List<GenericRelatedObject> attachmentRelatedObjects) {
     this.attachmentRelatedObjects = attachmentRelatedObjects;
+  }
+
+  @Override
+  @GraphQLQuery(name = "ownerTenant")
+  public CompletableFuture<Tenant> loadOwnerTenant(@GraphQLRootContext GraphQLContext context) {
+    return WithOwnerTenant.load(context, ownerTenant);
+  }
+
+  @Override
+  @JsonIgnore
+  public void setOwnerTenantUuid(String ownerTenantUuid) {
+    this.ownerTenant = new ForeignObjectHolder<>(ownerTenantUuid);
+  }
+
+  @Override
+  @JsonIgnore
+  public String getOwnerTenantUuid() {
+    return ownerTenant.getForeignUuid();
+  }
+
+  @JsonIgnore
+  public Tenant getOwnerTenant() {
+    return ownerTenant.getForeignObject();
   }
 
   @Override

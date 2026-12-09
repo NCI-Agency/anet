@@ -30,7 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class EventSeriesDao extends AnetSubscribableObjectDao<EventSeries, EventSeriesSearchQuery> {
 
   private static final String[] fields = {"uuid", "status", "name", "description", "ownerOrgUuid",
-      "adminOrgUuid", "createdAt", "updatedAt"};
+      "adminOrgUuid", "createdAt", "updatedAt", "ownerTenantUuid"};
   public static final String TABLE_NAME = "eventSeries";
   public static final String EVENT_SERIES_FIELDS =
       DaoUtils.buildFieldAliases(TABLE_NAME, fields, true);
@@ -88,9 +88,9 @@ public class EventSeriesDao extends AnetSubscribableObjectDao<EventSeries, Event
     final Handle handle = getDbHandle();
     try {
       handle.createUpdate(
-          "/* insertEventSeries */ INSERT INTO \"eventSeries\" (uuid, status, name, description, "
+          "/* insertEventSeries */ INSERT INTO \"eventSeries\" (uuid, \"ownerTenantUuid\", status, name, description, "
               + "\"ownerOrgUuid\", \"adminOrgUuid\", \"createdAt\", \"updatedAt\") "
-              + "VALUES (:uuid, :status, :name, :description, :ownerOrgUuid, "
+              + "VALUES (:uuid, :ownerTenantUuid, :status, :name, :description, :ownerOrgUuid, "
               + ":adminOrgUuid, :createdAt, :updatedAt)")
           .bindBean(eventSeries).bind("status", DaoUtils.getEnumId(eventSeries.getStatus()))
           .bind("createdAt", DaoUtils.asLocalDateTime(eventSeries.getCreatedAt()))

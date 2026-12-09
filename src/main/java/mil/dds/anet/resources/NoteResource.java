@@ -12,6 +12,7 @@ import mil.dds.anet.database.NoteDao;
 import mil.dds.anet.database.NoteDao.UpdateType;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.ResourceUtils;
+import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.utils.Utils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -37,6 +38,7 @@ public class NoteResource {
     n.setAuthorUuid(DaoUtils.getUuid(user));
     checkNotePermission(user, n.getAuthorUuid(), UpdateType.CREATE);
     ResourceUtils.checkAndFixNote(n);
+    n.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
     n = dao.insert(n);
 
     // Log the change

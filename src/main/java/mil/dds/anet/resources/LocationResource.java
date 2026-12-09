@@ -23,6 +23,7 @@ import mil.dds.anet.database.LocationDao;
 import mil.dds.anet.graphql.AllowUnverifiedUsers;
 import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
+import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.utils.Utils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -98,6 +99,7 @@ public class LocationResource {
     if (l.getName() == null || l.getName().trim().isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Location name must not be empty");
     }
+    l.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
     final Location created = dao.insert(l);
     if (l.getPlanningApprovalSteps() != null) {
       // Create the planning approval steps

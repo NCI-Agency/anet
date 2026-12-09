@@ -23,7 +23,7 @@ import mil.dds.anet.views.AbstractCustomizableAnetBean;
 import mil.dds.anet.views.UuidFetcher;
 
 public class Task extends AbstractCustomizableAnetBean
-    implements RelatableObject, SubscribableObject, WithStatus {
+    implements WithOwnerTenant, RelatableObject, SubscribableObject, WithStatus {
 
   /** Pseudo uuid to represent 'no task'. */
   public static final String DUMMY_TASK_UUID = "-1";
@@ -58,6 +58,8 @@ public class Task extends AbstractCustomizableAnetBean
   private List<Position> responsiblePositions;
   // annotated below
   private List<Organization> taskedOrganizations;
+  // annotated below; non-GraphQL input, assigned by the server
+  private ForeignObjectHolder<Tenant> ownerTenant = new ForeignObjectHolder<>();
   /* The following are all Lazy Loaded */
   // annotated below
   List<ApprovalStep> planningApprovalSteps; /* Planning approval process for this Task */
@@ -294,6 +296,29 @@ public class Task extends AbstractCustomizableAnetBean
     query.setBatchParams(new RecursiveFkBatchParams<>("tasks", "uuid", "tasks",
         "\"parentTaskUuid\"", ISearchQuery.RecurseStrategy.PARENTS));
     return engine().getTaskDao().getTasksBySearch(context, uuid, query);
+  }
+
+  @Override
+  @GraphQLQuery(name = "ownerTenant")
+  public CompletableFuture<Tenant> loadOwnerTenant(@GraphQLRootContext GraphQLContext context) {
+    return WithOwnerTenant.load(context, ownerTenant);
+  }
+
+  @Override
+  @JsonIgnore
+  public void setOwnerTenantUuid(String ownerTenantUuid) {
+    this.ownerTenant = new ForeignObjectHolder<>(ownerTenantUuid);
+  }
+
+  @Override
+  @JsonIgnore
+  public String getOwnerTenantUuid() {
+    return ownerTenant.getForeignUuid();
+  }
+
+  @JsonIgnore
+  public Tenant getOwnerTenant() {
+    return ownerTenant.getForeignObject();
   }
 
   @Override

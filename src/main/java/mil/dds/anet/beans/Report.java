@@ -25,7 +25,7 @@ import mil.dds.anet.views.AbstractCustomizableAnetBean;
 import mil.dds.anet.views.UuidFetcher;
 
 public class Report extends AbstractCustomizableAnetBean
-    implements RelatableObject, SubscribableObject {
+    implements WithOwnerTenant, RelatableObject, SubscribableObject {
 
   public enum ReportState {
     DRAFT, PENDING_APPROVAL, PUBLISHED, REJECTED, CANCELLED, // -
@@ -127,6 +127,8 @@ public class Report extends AbstractCustomizableAnetBean
   private Boolean allTenants = false;
   // annotated below
   private List<Tenant> tenants;
+  // annotated below; non-GraphQL input, assigned by the server
+  private ForeignObjectHolder<Tenant> ownerTenant = new ForeignObjectHolder<>();
 
   @GraphQLQuery(name = "approvalStep")
   public CompletableFuture<ApprovalStep> loadApprovalStep(
@@ -891,6 +893,29 @@ public class Report extends AbstractCustomizableAnetBean
   @GraphQLInputField(name = "tenants")
   public void setTenants(List<Tenant> tenants) {
     this.tenants = tenants;
+  }
+
+  @Override
+  @GraphQLQuery(name = "ownerTenant")
+  public CompletableFuture<Tenant> loadOwnerTenant(@GraphQLRootContext GraphQLContext context) {
+    return WithOwnerTenant.load(context, ownerTenant);
+  }
+
+  @Override
+  @JsonIgnore
+  public void setOwnerTenantUuid(String ownerTenantUuid) {
+    this.ownerTenant = new ForeignObjectHolder<>(ownerTenantUuid);
+  }
+
+  @Override
+  @JsonIgnore
+  public String getOwnerTenantUuid() {
+    return ownerTenant.getForeignUuid();
+  }
+
+  @JsonIgnore
+  public Tenant getOwnerTenant() {
+    return ownerTenant.getForeignObject();
   }
 
   @Override

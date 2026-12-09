@@ -34,7 +34,7 @@ public class EventDao extends AnetSubscribableObjectDao<Event, EventSearchQuery>
 
   private static final String[] fields = {"uuid", "status", "eventTypeUuid", "name", "description",
       "ownerOrgUuid", "adminOrgUuid", "eventSeriesUuid", "locationUuid", "startDate", "endDate",
-      "outcomes", "createdAt", "updatedAt"};
+      "outcomes", "createdAt", "updatedAt", "ownerTenantUuid"};
   public static final String TABLE_NAME = "events";
   public static final String EVENT_FIELDS = DaoUtils.buildFieldAliases(TABLE_NAME, fields, true);
 
@@ -146,10 +146,10 @@ public class EventDao extends AnetSubscribableObjectDao<Event, EventSearchQuery>
     final Handle handle = getDbHandle();
     try {
       handle.createUpdate(
-          "/* insertEvents */ INSERT INTO events (uuid, status, \"eventTypeUuid\", name, description, "
+          "/* insertEvents */ INSERT INTO events (uuid, \"ownerTenantUuid\", status, \"eventTypeUuid\", name, description, "
               + "\"startDate\", \"endDate\", outcomes, \"ownerOrgUuid\","
               + " \"adminOrgUuid\", \"eventSeriesUuid\", \"locationUuid\", \"createdAt\", \"updatedAt\") "
-              + "VALUES (:uuid, :status, :eventTypeUuid, :name, :description, "
+              + "VALUES (:uuid, :ownerTenantUuid, :status, :eventTypeUuid, :name, :description, "
               + ":startDate, :endDate, :outcomes, :ownerOrgUuid, "
               + ":adminOrgUuid, :eventSeriesUuid, :locationUuid, :createdAt, :updatedAt)")
           .bindBean(event).bind("createdAt", DaoUtils.asLocalDateTime(event.getCreatedAt()))

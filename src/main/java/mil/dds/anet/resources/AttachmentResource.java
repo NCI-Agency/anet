@@ -36,6 +36,7 @@ import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.ResourceUtils;
 import mil.dds.anet.utils.SecurityUtils;
+import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.utils.Utils;
 import org.apache.tika.Tika;
 import org.apache.tika.io.TikaInputStream;
@@ -108,6 +109,7 @@ public class AttachmentResource {
     assertAllowedRelatedObjects(user, attachment.getAttachmentRelatedObjects(), false);
 
     attachment.setAuthorUuid(DaoUtils.getUuid(user));
+    attachment.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
     attachment = dao.insert(attachment);
 
     // Log the change

@@ -16,7 +16,8 @@ import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.IdDataLoaderKey;
 import mil.dds.anet.views.UuidFetcher;
 
-public class Event extends AbstractCommonEvent implements RelatableObject, SubscribableObject {
+public class Event extends AbstractCommonEvent
+    implements WithOwnerTenant, RelatableObject, SubscribableObject {
 
   /** Pseudo uuid to represent 'no event'. */
   public static final String DUMMY_EVENT_UUID = "-1";
@@ -48,6 +49,8 @@ public class Event extends AbstractCommonEvent implements RelatableObject, Subsc
   private ForeignObjectHolder<EventSeries> eventSeries = new ForeignObjectHolder<>();
   private ForeignObjectHolder<Location> location = new ForeignObjectHolder<>();
   private ForeignObjectHolder<EventType> eventType = new ForeignObjectHolder<>();
+  // annotated below; non-GraphQL input, assigned by the server
+  private ForeignObjectHolder<Tenant> ownerTenant = new ForeignObjectHolder<>();
 
   @GraphQLQuery(name = "eventSeries")
   public CompletableFuture<EventSeries> loadEventSeries(
@@ -258,6 +261,29 @@ public class Event extends AbstractCommonEvent implements RelatableObject, Subsc
 
   public List<GenericRelatedObject> getHostRelatedObjects() {
     return hostRelatedObjects;
+  }
+
+  @Override
+  @GraphQLQuery(name = "ownerTenant")
+  public CompletableFuture<Tenant> loadOwnerTenant(@GraphQLRootContext GraphQLContext context) {
+    return WithOwnerTenant.load(context, ownerTenant);
+  }
+
+  @Override
+  @JsonIgnore
+  public void setOwnerTenantUuid(String ownerTenantUuid) {
+    this.ownerTenant = new ForeignObjectHolder<>(ownerTenantUuid);
+  }
+
+  @Override
+  @JsonIgnore
+  public String getOwnerTenantUuid() {
+    return ownerTenant.getForeignUuid();
+  }
+
+  @JsonIgnore
+  public Tenant getOwnerTenant() {
+    return ownerTenant.getForeignObject();
   }
 
   @Override

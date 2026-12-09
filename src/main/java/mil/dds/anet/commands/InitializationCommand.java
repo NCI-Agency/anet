@@ -12,6 +12,7 @@ import mil.dds.anet.beans.ApprovalStep;
 import mil.dds.anet.beans.Organization;
 import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.Position;
+import mil.dds.anet.beans.Tenant;
 import mil.dds.anet.beans.User;
 import mil.dds.anet.beans.WithStatus.Status;
 import mil.dds.anet.beans.search.OrganizationSearchQuery;
@@ -105,8 +106,17 @@ public class InitializationCommand {
 
   private String createInitialAdministrator(String adminOrgName, String adminPosName,
       String adminFamilyName, String adminGivenName, String adminDomainUsername) {
+    final List<Tenant> allTenants = engine.getTenantDao().getAll();
+    if (allTenants.size() != 1) {
+      // There can be only one
+      exitWithError("ERROR: Multiple tenants found in database", DB_SHOULD_BE_EMPTY);
+    }
+    // The initial administrator and their organization belong to the initial tenant
+    final String initialTenantUuid = allTenants.getFirst().getUuid();
+
     // Create admin organization
     Organization adminOrg = new Organization();
+    adminOrg.setOwnerTenantUuid(initialTenantUuid);
     adminOrg.setShortName(adminOrgName);
     adminOrg.setStatus(Status.ACTIVE);
     adminOrg = engine.getOrganizationDao().insert(adminOrg);
@@ -125,7 +135,9 @@ public class InitializationCommand {
     admin.setFamilyName(adminFamilyName);
     admin.setGivenName(adminGivenName);
     admin.setUser(true);
+    admin.setOwnerTenantUuid(initialTenantUuid);
     admin = engine.getPersonDao().insert(admin);
+    engine.getPersonDao().updateTenantForPerson(initialTenantUuid, admin.getUuid(), true);
     engine.getPositionDao().setPersonInPosition(admin.getUuid(), adminPos.getUuid(), true, null,
         Instant.now());
 

@@ -176,6 +176,8 @@ public class PersonCache {
         }
         personCopy.setFamilyName(person.getFamilyName());
         personCopy.setGivenName(person.getGivenName());
+        // Not a column: a user's tenant is derived from their owner
+        personCopy.setTenantUuid(person.getTenantUuid());
         // Copy users
         if (!Utils.isEmptyOrNull(person.getUsers())) {
           final List<User> usersCopy = new ArrayList<>();

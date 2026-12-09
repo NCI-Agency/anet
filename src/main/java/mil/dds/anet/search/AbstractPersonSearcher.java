@@ -24,7 +24,8 @@ public abstract class AbstractPersonSearcher extends AbstractSearcher<Person, Pe
   private static final Set<String> ALL_FIELDS = Sets.newHashSet(PersonDao.allFields);
   private static final Set<String> MINIMAL_FIELDS = Sets.newHashSet(PersonDao.minimalFields);
   private static final Map<String, String> FIELD_MAPPING =
-      Map.of("country", "countryUuid", "tenant", "tenantUuid");
+      // The tenant of a user is their owner (in the minimal fields)
+      Map.of("country", "countryUuid", "tenant", "user");
 
   protected AbstractPersonSearcher(DatabaseHandler databaseHandler,
       AbstractSearchQueryBuilder<Person, PersonSearchQuery> qb) {
@@ -143,19 +144,21 @@ public abstract class AbstractPersonSearcher extends AbstractSearcher<Person, Pe
     }
 
     if (Boolean.FALSE.equals(query.getHasTenant()) && !Utils.isEmptyOrNull(query.getTenantUuid())) {
-      qb.addWhereClause("(people.\"tenantUuid\" IS NULL OR people.\"tenantUuid\" = :tenantUuid)");
+      qb.addWhereClause("(people.\"user\" IS NOT TRUE OR people.\"ownerTenantUuid\" IS NULL"
+          + " OR people.\"ownerTenantUuid\" = :tenantUuid)");
       qb.addSqlArg("tenantUuid", query.getTenantUuid());
     } else {
       if (query.getHasTenant() != null) {
         if (query.getHasTenant()) {
-          qb.addWhereClause("people.\"tenantUuid\" IS NOT NULL");
+          qb.addWhereClause("people.\"user\" IS TRUE AND people.\"ownerTenantUuid\" IS NOT NULL");
         } else {
-          qb.addWhereClause("people.\"tenantUuid\" IS NULL");
+          qb.addWhereClause("(people.\"user\" IS NOT TRUE OR people.\"ownerTenantUuid\" IS NULL)");
         }
       }
 
       if (!Utils.isEmptyOrNull(query.getTenantUuid())) {
-        qb.addStringEqualsClause("tenantUuid", "people.\"tenantUuid\"", query.getTenantUuid());
+        qb.addWhereClause("people.\"user\" IS TRUE");
+        qb.addStringEqualsClause("tenantUuid", "people.\"ownerTenantUuid\"", query.getTenantUuid());
       }
     }
 

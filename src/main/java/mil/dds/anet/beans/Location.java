@@ -1,5 +1,6 @@
 package mil.dds.anet.beans;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import graphql.GraphQLContext;
 import io.leangen.graphql.annotations.GraphQLArgument;
 import io.leangen.graphql.annotations.GraphQLInputField;
@@ -21,7 +22,7 @@ import mil.dds.anet.views.AbstractCustomizableAnetBean;
 import mil.dds.anet.views.UuidFetcher;
 
 public class Location extends AbstractCustomizableAnetBean
-    implements RelatableObject, SubscribableObject, WithStatus {
+    implements WithOwnerTenant, RelatableObject, SubscribableObject, WithStatus {
 
   /** Pseudo uuid to represent 'no location'. */
   public static final String DUMMY_LOCATION_UUID = "-1";
@@ -87,6 +88,8 @@ public class Location extends AbstractCustomizableAnetBean
   private String description;
   // annotated below
   private EntityAvatar entityAvatar;
+  // annotated below; non-GraphQL input, assigned by the server
+  private ForeignObjectHolder<Tenant> ownerTenant = new ForeignObjectHolder<>();
   /* The following are all Lazy Loaded */
   // annotated below
   List<ApprovalStep> planningApprovalSteps; /* Planning approval process for this Task */
@@ -317,6 +320,29 @@ public class Location extends AbstractCustomizableAnetBean
 
   public EntityAvatar getEntityAvatar() {
     return this.entityAvatar;
+  }
+
+  @Override
+  @GraphQLQuery(name = "ownerTenant")
+  public CompletableFuture<Tenant> loadOwnerTenant(@GraphQLRootContext GraphQLContext context) {
+    return WithOwnerTenant.load(context, ownerTenant);
+  }
+
+  @Override
+  @JsonIgnore
+  public void setOwnerTenantUuid(String ownerTenantUuid) {
+    this.ownerTenant = new ForeignObjectHolder<>(ownerTenantUuid);
+  }
+
+  @Override
+  @JsonIgnore
+  public String getOwnerTenantUuid() {
+    return ownerTenant.getForeignUuid();
+  }
+
+  @JsonIgnore
+  public Tenant getOwnerTenant() {
+    return ownerTenant.getForeignObject();
   }
 
   @Override

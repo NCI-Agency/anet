@@ -80,7 +80,7 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
   // Must always retrieve these e.g. for ORDER BY or search post-processing
   public static final String[] minimalFields =
       {"uuid", "approvalStepUuid", "advisorOrganizationUuid", "createdAt", "updatedAt",
-          "engagementDate", "releasedAt", "state", "classification"};
+          "engagementDate", "releasedAt", "state", "classification", "ownerTenantUuid"};
   public static final String[] additionalFields = {"duration", "intent", "exsum", "locationUuid",
       "interlocutorOrganizationUuid", "atmosphere", "cancelledReason", "atmosphereDetails", "text",
       "keyOutcomes", "nextSteps", "customFields", "eventUuid", "allTenants"};
@@ -121,12 +121,12 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
     final Handle handle = getDbHandle();
     try {
       final String sql = "/* insertReport */ INSERT INTO reports "
-          + "(uuid, state, \"createdAt\", \"updatedAt\", \"locationUuid\", intent, exsum, text, "
+          + "(uuid, \"ownerTenantUuid\", state, \"createdAt\", \"updatedAt\", \"locationUuid\", intent, exsum, text, "
           + "\"keyOutcomes\", \"nextSteps\", \"engagementDate\", \"releasedAt\", duration, "
           + "atmosphere, \"cancelledReason\", \"atmosphereDetails\", \"advisorOrganizationUuid\", "
           + "\"interlocutorOrganizationUuid\", \"customFields\", \"classification\", "
           + "\"eventUuid\", \"allTenants\") VALUES "
-          + "(:uuid, :state, :createdAt, :updatedAt, :locationUuid, :intent, :exsum, :reportText, "
+          + "(:uuid, :ownerTenantUuid, :state, :createdAt, :updatedAt, :locationUuid, :intent, :exsum, :reportText, "
           + ":keyOutcomes, :nextSteps, :engagementDate, :releasedAt, :duration, "
           + ":atmosphere, :cancelledReason, :atmosphereDetails, :advisorOrgUuid, "
           + ":interlocutorOrgUuid, :customFields, :classification, :eventUuid, :allTenants)";

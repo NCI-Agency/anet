@@ -36,6 +36,7 @@ import mil.dds.anet.test.client.Atmosphere;
 import mil.dds.anet.test.client.Report;
 import mil.dds.anet.test.client.ReportInput;
 import mil.dds.anet.test.client.ReportSensitiveInformationInput;
+import mil.dds.anet.test.integration.utils.TestBeans;
 import mil.dds.anet.test.resources.ReportResourceTest;
 import mil.dds.anet.threads.MergedEntityWorker;
 import org.junit.jupiter.api.BeforeAll;
@@ -98,6 +99,7 @@ class MergedEntityWorkerTest extends AnetApplicationTest {
 
     final Assessment input = new Assessment();
     input.setAuthor(getRegularUserBean());
+    input.setOwnerTenantUuid(TestBeans.getInitialTenantUuid());
     input.setAssessmentKey("testAssessment");
     input.setAssessmentValues(assessmentValues);
     input.setAssessmentRelatedObjects(List.of());
@@ -120,6 +122,7 @@ class MergedEntityWorkerTest extends AnetApplicationTest {
 
     // set things up
     final Attachment input = new Attachment();
+    input.setOwnerTenantUuid(TestBeans.getInitialTenantUuid());
     input.setAuthor(getRegularUserBean());
     input.setDescription(getRichText(AttachmentDao.TABLE_NAME, testOldUuid));
     final Attachment created = attachmentDao.insert(input);
@@ -175,6 +178,7 @@ class MergedEntityWorkerTest extends AnetApplicationTest {
 
     // set things up
     final Location input = new Location();
+    input.setOwnerTenantUuid(TestBeans.getInitialTenantUuid());
     input.setStatus(WithStatus.Status.ACTIVE);
     input.setType(Location.LocationType.POINT_LOCATION);
     input.setName("testLocation");
@@ -205,6 +209,7 @@ class MergedEntityWorkerTest extends AnetApplicationTest {
 
     // set things up
     final Note input = new Note();
+    input.setOwnerTenantUuid(TestBeans.getInitialTenantUuid());
     input.setAuthor(getRegularUserBean());
     input.setText(getRichText(NoteDao.TABLE_NAME, testOldUuid));
     input.setNoteRelatedObjects(List.of());
@@ -230,6 +235,7 @@ class MergedEntityWorkerTest extends AnetApplicationTest {
 
     // set things up
     final Organization input = new Organization();
+    input.setOwnerTenantUuid(TestBeans.getInitialTenantUuid());
     input.setStatus(WithStatus.Status.ACTIVE);
     input.setShortName("testOrganization");
     input.setProfile(getRichText(OrganizationDao.TABLE_NAME, testOldUuid));
@@ -259,6 +265,7 @@ class MergedEntityWorkerTest extends AnetApplicationTest {
 
     // set things up
     final Person input = new Person();
+    input.setOwnerTenantUuid(TestBeans.getInitialTenantUuid());
     input.setStatus(WithStatus.Status.ACTIVE);
     input.setFamilyName("testPerson");
     input.setBiography(getRichText(PersonDao.TABLE_NAME, testOldUuid));
@@ -358,6 +365,7 @@ class MergedEntityWorkerTest extends AnetApplicationTest {
 
     // set things up
     final Task input = new Task();
+    input.setOwnerTenantUuid(TestBeans.getInitialTenantUuid());
     input.setStatus(WithStatus.Status.ACTIVE);
     input.setShortName("testTask");
     input.setDescription(getRichText(TaskDao.TABLE_NAME, testOldUuid));

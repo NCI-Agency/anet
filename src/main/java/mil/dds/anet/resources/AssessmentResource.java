@@ -12,6 +12,7 @@ import mil.dds.anet.database.AssessmentDao.UpdateType;
 import mil.dds.anet.database.AuditTrailDao;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.ResourceUtils;
+import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.utils.Utils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -38,6 +39,8 @@ public class AssessmentResource {
     a.setAuthorUuid(DaoUtils.getUuid(user));
     checkAssessmentPermission(user, a, UpdateType.CREATE);
     ResourceUtils.checkAndFixAssessment(a);
+    a.setOwnerTenantUuid(
+        TenantUtils.getOwnerTenantUuidForAssessment(a.getAssessmentRelatedObjects()));
     a = dao.insert(a);
 
     // Log the change

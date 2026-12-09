@@ -178,8 +178,8 @@ public class MartReportImporterService implements IMartReportImporterService {
     for (final FileAttachment fileAttachment : attachments) {
       try {
         fileAttachment.load();
-        processAttachment(errors, anetReport.getUuid(), anetReport.getReportPeople().getFirst(),
-            fileAttachment);
+        processAttachment(errors, anetReport.getUuid(), anetReport.getOwnerTenantUuid(),
+            anetReport.getReportPeople().getFirst(), fileAttachment);
       } catch (Exception e) {
         logger.error("Could not process report attachment from email", e);
         errors.add(
@@ -188,8 +188,8 @@ public class MartReportImporterService implements IMartReportImporterService {
     }
   }
 
-  private void processAttachment(List<String> errors, String reportUuid, Person reportAuthor,
-      FileAttachment fileAttachment) {
+  private void processAttachment(List<String> errors, String reportUuid,
+      String reportOwnerTenantUuid, Person reportAuthor, FileAttachment fileAttachment) {
     try (final TikaInputStream tikaInputStream = TikaInputStream.get(fileAttachment.getContent())) {
       final String detectedMimeType = new Tika().detect(tikaInputStream, fileAttachment.getName());
 
@@ -202,8 +202,8 @@ public class MartReportImporterService implements IMartReportImporterService {
             String.format("Attachment with name %s found in e-mail is a not allowed mime type: %s",
                 fileAttachment.getName(), fileAttachment.getContentType()));
       } else {
-        saveAttachment(errors, reportUuid, reportAuthor, fileAttachment, detectedMimeType,
-            tikaInputStream);
+        saveAttachment(errors, reportUuid, reportOwnerTenantUuid, reportAuthor, fileAttachment,
+            detectedMimeType, tikaInputStream);
       }
     } catch (IOException e) {
       logger.error("Saving attachment content failed", e);
@@ -211,13 +211,16 @@ public class MartReportImporterService implements IMartReportImporterService {
     }
   }
 
-  private void saveAttachment(List<String> errors, String reportUuid, Person reportAuthor,
-      FileAttachment fileAttachment, String detectedMimeType, InputStream inputStream) {
+  private void saveAttachment(List<String> errors, String reportUuid, String reportOwnerTenantUuid,
+      Person reportAuthor, FileAttachment fileAttachment, String detectedMimeType,
+      InputStream inputStream) {
     // Create attachment
     final GenericRelatedObject genericRelatedObject = new GenericRelatedObject();
     genericRelatedObject.setRelatedObjectType(ReportDao.TABLE_NAME);
     genericRelatedObject.setRelatedObjectUuid(reportUuid);
     Attachment anetAttachment = new Attachment();
+    // An attachment of an imported report belongs to the report's tenant
+    anetAttachment.setOwnerTenantUuid(reportOwnerTenantUuid);
     anetAttachment.setAttachmentRelatedObjects(List.of(genericRelatedObject));
     anetAttachment.setCaption(fileAttachment.getName());
     anetAttachment.setFileName(fileAttachment.getName());
@@ -280,6 +283,8 @@ public class MartReportImporterService implements IMartReportImporterService {
     final List<String> errors = new ArrayList<>();
 
     Report anetReport = new Report();
+    // Records created by this import are owned by the tenant it is imported for
+    anetReport.setOwnerTenantUuid(getTenantUuid(tenantName));
 
     // Handle report people
     handleReportPeople(tenantName, anetReport, martReport, errors);
@@ -455,8 +460,13 @@ public class MartReportImporterService implements IMartReportImporterService {
     anetReport.setTenants(tenants);
   }
 
+  private String getTenantUuid(String tenantName) {
+    return tenantDao.getByName(tenantName).getFirst().getUuid();
+  }
+
   private Person createNewPerson(String tenantName, ReportDto martReport, List<String> errors) {
     Person person = new Person();
+    person.setOwnerTenantUuid(getTenantUuid(tenantName));
     person.setFamilyName(martReport.getLastName());
     person.setGivenName(martReport.getFirstName());
     person.setRank(martReport.getRank());

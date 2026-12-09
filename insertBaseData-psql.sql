@@ -61,6 +61,18 @@ DELETE FROM "people" WHERE "familyName" != 'ANET Importer';
 -- Initial Tenant is inserted by the migrations!
 DELETE FROM "tenants" WHERE name != 'Tenant #1';
 
+-- Owning tenants are assigned at the end; relax the constraints while loading
+ALTER TABLE "organizations" ALTER COLUMN "ownerTenantUuid" DROP NOT NULL;
+ALTER TABLE "reports" ALTER COLUMN "ownerTenantUuid" DROP NOT NULL;
+ALTER TABLE "locations" ALTER COLUMN "ownerTenantUuid" DROP NOT NULL;
+ALTER TABLE "tasks" ALTER COLUMN "ownerTenantUuid" DROP NOT NULL;
+ALTER TABLE "authorizationGroups" ALTER COLUMN "ownerTenantUuid" DROP NOT NULL;
+ALTER TABLE "events" ALTER COLUMN "ownerTenantUuid" DROP NOT NULL;
+ALTER TABLE "eventSeries" ALTER COLUMN "ownerTenantUuid" DROP NOT NULL;
+ALTER TABLE "attachments" ALTER COLUMN "ownerTenantUuid" DROP NOT NULL;
+ALTER TABLE "notes" ALTER COLUMN "ownerTenantUuid" DROP NOT NULL;
+ALTER TABLE "assessments" ALTER COLUMN "ownerTenantUuid" DROP NOT NULL;
+
 -- Make sure everything is in UTC
 SET time zone 'UTC';
 
@@ -146,9 +158,9 @@ INSERT INTO users (uuid, "domainUsername", "personUuid", "createdAt", "updatedAt
   (uuid_generate_v4(), 'arthur', '87fdbc6a-3109-4e11-9702-a894d6ca31ef', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   (uuid_generate_v4(), 'michael', '46ba6a73-0cd7-4efb-8e99-215e98cc5987', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
--- Link users to tenant
+-- Link users to tenant: a user's membership tenant is their owner
 UPDATE people
-SET "tenantUuid" = (
+SET "ownerTenantUuid" = (
   SELECT uuid
   FROM tenants
   WHERE name = 'Tenant #1'
@@ -1952,6 +1964,41 @@ WHERE r.uuid = "reportPeople"."reportUuid"
     pp."createdAt" <= r."engagementDate"
         AND (pp."endedAt" IS NULL OR pp."endedAt" >= r."engagementDate")
     ) END;
+
+-- Assign owning tenants: users are owned by their membership tenant (above), everything else by
+-- the initial tenant; users without a membership remain unassigned
+UPDATE people SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+  WHERE "user" IS NOT TRUE;
+UPDATE "organizations" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+  WHERE "ownerTenantUuid" IS NULL;
+ALTER TABLE "organizations" ALTER COLUMN "ownerTenantUuid" SET NOT NULL;
+UPDATE "reports" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+  WHERE "ownerTenantUuid" IS NULL;
+ALTER TABLE "reports" ALTER COLUMN "ownerTenantUuid" SET NOT NULL;
+UPDATE "locations" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+  WHERE "ownerTenantUuid" IS NULL;
+ALTER TABLE "locations" ALTER COLUMN "ownerTenantUuid" SET NOT NULL;
+UPDATE "tasks" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+  WHERE "ownerTenantUuid" IS NULL;
+ALTER TABLE "tasks" ALTER COLUMN "ownerTenantUuid" SET NOT NULL;
+UPDATE "authorizationGroups" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+  WHERE "ownerTenantUuid" IS NULL;
+ALTER TABLE "authorizationGroups" ALTER COLUMN "ownerTenantUuid" SET NOT NULL;
+UPDATE "events" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+  WHERE "ownerTenantUuid" IS NULL;
+ALTER TABLE "events" ALTER COLUMN "ownerTenantUuid" SET NOT NULL;
+UPDATE "eventSeries" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+  WHERE "ownerTenantUuid" IS NULL;
+ALTER TABLE "eventSeries" ALTER COLUMN "ownerTenantUuid" SET NOT NULL;
+UPDATE "attachments" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+  WHERE "ownerTenantUuid" IS NULL;
+ALTER TABLE "attachments" ALTER COLUMN "ownerTenantUuid" SET NOT NULL;
+UPDATE "notes" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+  WHERE "ownerTenantUuid" IS NULL;
+ALTER TABLE "notes" ALTER COLUMN "ownerTenantUuid" SET NOT NULL;
+UPDATE "assessments" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+  WHERE "ownerTenantUuid" IS NULL;
+ALTER TABLE "assessments" ALTER COLUMN "ownerTenantUuid" SET NOT NULL;
 
 -- Update the link-text indexes
 REFRESH MATERIALIZED VIEW CONCURRENTLY "mv_lts_attachments";

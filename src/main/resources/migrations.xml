@@ -7596,6 +7596,166 @@
 		</sql>
 	</changeSet>
 
+	<changeSet id="add-tenant-ownership" author="midmarch">
+		<comment>Record one owning tenant on every independently owned entity.
+			Existing records are assigned to the initial tenant ('Tenant #1', created by
+			add-multi-tenant-capability), except that users are owned by their membership tenant,
+			and users without a membership remain unassigned until they join a tenant. A user's
+			membership tenant is their owner, so people no longer record it separately (tenantUuid).
+			Access tokens, MART imported reports and user activities already record their single
+			tenant (tenantUuid), which is their owner.</comment>
+		<addColumn tableName="organizations">
+			<column name="ownerTenantUuid" type="uuid" />
+		</addColumn>
+		<addColumn tableName="people">
+			<column name="ownerTenantUuid" type="uuid" />
+		</addColumn>
+		<addColumn tableName="reports">
+			<column name="ownerTenantUuid" type="uuid" />
+		</addColumn>
+		<addColumn tableName="locations">
+			<column name="ownerTenantUuid" type="uuid" />
+		</addColumn>
+		<addColumn tableName="tasks">
+			<column name="ownerTenantUuid" type="uuid" />
+		</addColumn>
+		<addColumn tableName="authorizationGroups">
+			<column name="ownerTenantUuid" type="uuid" />
+		</addColumn>
+		<addColumn tableName="events">
+			<column name="ownerTenantUuid" type="uuid" />
+		</addColumn>
+		<addColumn tableName="eventSeries">
+			<column name="ownerTenantUuid" type="uuid" />
+		</addColumn>
+		<addColumn tableName="attachments">
+			<column name="ownerTenantUuid" type="uuid" />
+		</addColumn>
+		<addColumn tableName="notes">
+			<column name="ownerTenantUuid" type="uuid" />
+		</addColumn>
+		<addColumn tableName="assessments">
+			<column name="ownerTenantUuid" type="uuid" />
+		</addColumn>
+		<sql>
+			-- People: a user is owned by their membership tenant, if any
+			UPDATE people SET "ownerTenantUuid" = "tenantUuid"
+				WHERE "user" IS TRUE;
+			-- Everyone else goes to the initial tenant
+			UPDATE people SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+				WHERE "user" IS NOT TRUE;
+			UPDATE "organizations" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+				WHERE "ownerTenantUuid" IS NULL;
+			UPDATE "reports" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+				WHERE "ownerTenantUuid" IS NULL;
+			UPDATE "locations" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+				WHERE "ownerTenantUuid" IS NULL;
+			UPDATE "tasks" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+				WHERE "ownerTenantUuid" IS NULL;
+			UPDATE "authorizationGroups" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+				WHERE "ownerTenantUuid" IS NULL;
+			UPDATE "events" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+				WHERE "ownerTenantUuid" IS NULL;
+			UPDATE "eventSeries" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+				WHERE "ownerTenantUuid" IS NULL;
+			UPDATE "attachments" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+				WHERE "ownerTenantUuid" IS NULL;
+			UPDATE "notes" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+				WHERE "ownerTenantUuid" IS NULL;
+			UPDATE "assessments" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
+				WHERE "ownerTenantUuid" IS NULL;
+		</sql>
+		<addNotNullConstraint tableName="organizations" columnName="ownerTenantUuid" columnDataType="uuid" />
+		<addForeignKeyConstraint constraintName="FK_organizations_ownerTenant"
+			baseTableName="organizations" baseColumnNames="ownerTenantUuid"
+			referencedTableName="tenants" referencedColumnNames="uuid"
+			onDelete="NO ACTION" onUpdate="NO ACTION" />
+		<createIndex indexName="IDX_organizations_ownerTenantUuid" tableName="organizations">
+			<column name="ownerTenantUuid" />
+		</createIndex>
+		<addForeignKeyConstraint constraintName="FK_people_ownerTenant"
+			baseTableName="people" baseColumnNames="ownerTenantUuid"
+			referencedTableName="tenants" referencedColumnNames="uuid"
+			onDelete="NO ACTION" onUpdate="NO ACTION" />
+		<createIndex indexName="IDX_people_ownerTenantUuid" tableName="people">
+			<column name="ownerTenantUuid" />
+		</createIndex>
+		<dropForeignKeyConstraint baseTableName="people" constraintName="FK_people_tenant" />
+		<dropColumn tableName="people" columnName="tenantUuid" />
+		<addNotNullConstraint tableName="reports" columnName="ownerTenantUuid" columnDataType="uuid" />
+		<addForeignKeyConstraint constraintName="FK_reports_ownerTenant"
+			baseTableName="reports" baseColumnNames="ownerTenantUuid"
+			referencedTableName="tenants" referencedColumnNames="uuid"
+			onDelete="NO ACTION" onUpdate="NO ACTION" />
+		<createIndex indexName="IDX_reports_ownerTenantUuid" tableName="reports">
+			<column name="ownerTenantUuid" />
+		</createIndex>
+		<addNotNullConstraint tableName="locations" columnName="ownerTenantUuid" columnDataType="uuid" />
+		<addForeignKeyConstraint constraintName="FK_locations_ownerTenant"
+			baseTableName="locations" baseColumnNames="ownerTenantUuid"
+			referencedTableName="tenants" referencedColumnNames="uuid"
+			onDelete="NO ACTION" onUpdate="NO ACTION" />
+		<createIndex indexName="IDX_locations_ownerTenantUuid" tableName="locations">
+			<column name="ownerTenantUuid" />
+		</createIndex>
+		<addNotNullConstraint tableName="tasks" columnName="ownerTenantUuid" columnDataType="uuid" />
+		<addForeignKeyConstraint constraintName="FK_tasks_ownerTenant"
+			baseTableName="tasks" baseColumnNames="ownerTenantUuid"
+			referencedTableName="tenants" referencedColumnNames="uuid"
+			onDelete="NO ACTION" onUpdate="NO ACTION" />
+		<createIndex indexName="IDX_tasks_ownerTenantUuid" tableName="tasks">
+			<column name="ownerTenantUuid" />
+		</createIndex>
+		<addNotNullConstraint tableName="authorizationGroups" columnName="ownerTenantUuid" columnDataType="uuid" />
+		<addForeignKeyConstraint constraintName="FK_authorizationGroups_ownerTenant"
+			baseTableName="authorizationGroups" baseColumnNames="ownerTenantUuid"
+			referencedTableName="tenants" referencedColumnNames="uuid"
+			onDelete="NO ACTION" onUpdate="NO ACTION" />
+		<createIndex indexName="IDX_authorizationGroups_ownerTenantUuid" tableName="authorizationGroups">
+			<column name="ownerTenantUuid" />
+		</createIndex>
+		<addNotNullConstraint tableName="events" columnName="ownerTenantUuid" columnDataType="uuid" />
+		<addForeignKeyConstraint constraintName="FK_events_ownerTenant"
+			baseTableName="events" baseColumnNames="ownerTenantUuid"
+			referencedTableName="tenants" referencedColumnNames="uuid"
+			onDelete="NO ACTION" onUpdate="NO ACTION" />
+		<createIndex indexName="IDX_events_ownerTenantUuid" tableName="events">
+			<column name="ownerTenantUuid" />
+		</createIndex>
+		<addNotNullConstraint tableName="eventSeries" columnName="ownerTenantUuid" columnDataType="uuid" />
+		<addForeignKeyConstraint constraintName="FK_eventSeries_ownerTenant"
+			baseTableName="eventSeries" baseColumnNames="ownerTenantUuid"
+			referencedTableName="tenants" referencedColumnNames="uuid"
+			onDelete="NO ACTION" onUpdate="NO ACTION" />
+		<createIndex indexName="IDX_eventSeries_ownerTenantUuid" tableName="eventSeries">
+			<column name="ownerTenantUuid" />
+		</createIndex>
+		<addNotNullConstraint tableName="attachments" columnName="ownerTenantUuid" columnDataType="uuid" />
+		<addForeignKeyConstraint constraintName="FK_attachments_ownerTenant"
+			baseTableName="attachments" baseColumnNames="ownerTenantUuid"
+			referencedTableName="tenants" referencedColumnNames="uuid"
+			onDelete="NO ACTION" onUpdate="NO ACTION" />
+		<createIndex indexName="IDX_attachments_ownerTenantUuid" tableName="attachments">
+			<column name="ownerTenantUuid" />
+		</createIndex>
+		<addNotNullConstraint tableName="notes" columnName="ownerTenantUuid" columnDataType="uuid" />
+		<addForeignKeyConstraint constraintName="FK_notes_ownerTenant"
+			baseTableName="notes" baseColumnNames="ownerTenantUuid"
+			referencedTableName="tenants" referencedColumnNames="uuid"
+			onDelete="NO ACTION" onUpdate="NO ACTION" />
+		<createIndex indexName="IDX_notes_ownerTenantUuid" tableName="notes">
+			<column name="ownerTenantUuid" />
+		</createIndex>
+		<addNotNullConstraint tableName="assessments" columnName="ownerTenantUuid" columnDataType="uuid" />
+		<addForeignKeyConstraint constraintName="FK_assessments_ownerTenant"
+			baseTableName="assessments" baseColumnNames="ownerTenantUuid"
+			referencedTableName="tenants" referencedColumnNames="uuid"
+			onDelete="NO ACTION" onUpdate="NO ACTION" />
+		<createIndex indexName="IDX_assessments_ownerTenantUuid" tableName="assessments">
+			<column name="ownerTenantUuid" />
+		</createIndex>
+	</changeSet>
+
 	<!-- Keep this change set as the last one in the change log;
 	     it will be re-run whenever it changes. -->
 	<changeSet id="set-up-full-text-search" runOnChange="true" author="gjvoosten">

@@ -14,9 +14,20 @@ import mil.dds.anet.beans.Report.Atmosphere;
 import mil.dds.anet.beans.Report.ReportState;
 import mil.dds.anet.beans.ReportPerson;
 import mil.dds.anet.beans.User;
+import mil.dds.anet.config.ApplicationContextProvider;
 import mil.dds.anet.utils.DaoUtils;
 
 public class TestBeans {
+
+  private static final String INITIAL_TENANT = "Tenant #1";
+
+  /**
+   * @return the UUID of the tenant the test data belongs to
+   */
+  public static String getInitialTenantUuid() {
+    return ApplicationContextProvider.getEngine().getTenantDao().getByName(INITIAL_TENANT)
+        .getFirst().getUuid();
+  }
 
   public static Person getTestPerson() {
     Person p = new Person();
@@ -25,6 +36,7 @@ public class TestBeans {
     p.setPhoneNumber(List.of(new PhoneNumber("Work", "+0-00000")));
     p.setRank("CIV");
     p.setStatus(Person.Status.ACTIVE);
+    p.setOwnerTenantUuid(getInitialTenantUuid());
     p.setBiography("");
     User u = new User();
     u.setDomainUsername("test-" + UUID.randomUUID());
@@ -40,6 +52,7 @@ public class TestBeans {
     o.setShortName("test_organization");
     o.setLongName("test_organization");
     o.setStatus(Organization.Status.ACTIVE);
+    o.setOwnerTenantUuid(getInitialTenantUuid());
     return o;
   }
 
@@ -56,6 +69,7 @@ public class TestBeans {
     final String s = "test_dummy: " + reportText;
     final Report r = new Report();
     r.setState(ReportState.DRAFT);
+    r.setOwnerTenantUuid(getInitialTenantUuid());
     r.setIntent(s);
     r.setAtmosphere(Atmosphere.NEUTRAL);
     r.setApprovalStep(approvalStep);

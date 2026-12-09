@@ -74,8 +74,8 @@ public class NoteDao extends AnetBaseDao<Note, AbstractSearchQuery<?>> {
     try {
       handle
           .createUpdate("/* insertNote */ INSERT INTO notes"
-              + " (uuid, \"authorUuid\", text, \"createdAt\", \"updatedAt\")"
-              + " VALUES (:uuid, :authorUuid, :text, :createdAt, :updatedAt)")
+              + " (uuid, \"ownerTenantUuid\", \"authorUuid\", text, \"createdAt\", \"updatedAt\")"
+              + " VALUES (:uuid, :ownerTenantUuid, :authorUuid, :text, :createdAt, :updatedAt)")
           .bindBean(n).bind("createdAt", DaoUtils.asLocalDateTime(n.getCreatedAt()))
           .bind("updatedAt", DaoUtils.asLocalDateTime(n.getUpdatedAt()))
           .bind("authorUuid", n.getAuthorUuid()).execute();

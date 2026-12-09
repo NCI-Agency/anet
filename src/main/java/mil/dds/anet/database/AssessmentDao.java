@@ -90,8 +90,8 @@ public class AssessmentDao extends AnetBaseDao<Assessment, AbstractSearchQuery<?
     final Handle handle = getDbHandle();
     try {
       handle.createUpdate("/* insertAssessment */ INSERT INTO assessments"
-          + " (uuid, \"authorUuid\", \"assessmentKey\", \"assessmentValues\", \"createdAt\", \"updatedAt\")"
-          + " VALUES (:uuid, :authorUuid, :assessmentKey, :assessmentValues, :createdAt, :updatedAt)")
+          + " (uuid, \"ownerTenantUuid\", \"authorUuid\", \"assessmentKey\", \"assessmentValues\", \"createdAt\", \"updatedAt\")"
+          + " VALUES (:uuid, :ownerTenantUuid, :authorUuid, :assessmentKey, :assessmentValues, :createdAt, :updatedAt)")
           .bindBean(a).bind("createdAt", DaoUtils.asLocalDateTime(a.getCreatedAt()))
           .bind("updatedAt", DaoUtils.asLocalDateTime(a.getUpdatedAt()))
           .bind("authorUuid", a.getAuthorUuid()).execute();

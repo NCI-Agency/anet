@@ -31,8 +31,8 @@ import mil.dds.anet.utils.Utils;
 import mil.dds.anet.views.AbstractEmailableAnetBean;
 import mil.dds.anet.views.UuidFetcher;
 
-public class Person extends AbstractEmailableAnetBean
-    implements Principal, RelatableObject, SubscribableObject, WithStatus, Comparable<Person> {
+public class Person extends AbstractEmailableAnetBean implements WithOwnerTenant, Principal,
+    RelatableObject, SubscribableObject, WithStatus, Comparable<Person> {
 
   public static final Person SYSTEM_USER;
   static {
@@ -105,10 +105,15 @@ public class Person extends AbstractEmailableAnetBean
   private ForeignObjectHolder<Tenant> tenant = new ForeignObjectHolder<>();
   // annotated below
   private ForeignObjectHolder<Tenant> currentTenant = new ForeignObjectHolder<>();
+  // The tenant this instance was last found to act for while it was active; not persisted, and
+  // not copied into or out of the person cache
+  private volatile String verifiedActiveTenantUuid;
 
   // non-GraphQL
   private Deque<Activity> recentActivities;
   private Set<String> authorizationGroupUuids;
+  // annotated below; non-GraphQL input, assigned by the server
+  private ForeignObjectHolder<Tenant> ownerTenant = new ForeignObjectHolder<>();
 
   @Override
   @AllowUnverifiedUsers
@@ -570,12 +575,51 @@ public class Person extends AbstractEmailableAnetBean
     return currentTenant.getForeignUuid();
   }
 
+  @JsonIgnore
+  public String getVerifiedActiveTenantUuid() {
+    return verifiedActiveTenantUuid;
+  }
+
+  @JsonIgnore
+  public void setVerifiedActiveTenantUuid(String verifiedActiveTenantUuid) {
+    this.verifiedActiveTenantUuid = verifiedActiveTenantUuid;
+  }
+
   public void setCurrentTenant(Tenant tenant) {
     this.currentTenant = new ForeignObjectHolder<>(tenant);
   }
 
   public Tenant getCurrentTenant() {
     return currentTenant.getForeignObject();
+  }
+
+  @Override
+  @GraphQLQuery(name = "ownerTenant")
+  public CompletableFuture<Tenant> loadOwnerTenant(@GraphQLRootContext GraphQLContext context) {
+    return WithOwnerTenant.load(context, ownerTenant);
+  }
+
+  @Override
+  @JsonIgnore
+  public void setOwnerTenantUuid(String ownerTenantUuid) {
+    this.ownerTenant = new ForeignObjectHolder<>(ownerTenantUuid);
+  }
+
+  @Override
+  @JsonIgnore
+  public String getOwnerTenantUuid() {
+    return ownerTenant.getForeignUuid();
+  }
+
+  @JsonIgnore
+  public Tenant getOwnerTenant() {
+    return ownerTenant.getForeignObject();
+  }
+
+  @Override
+  public boolean allowsUnassignedOwnerTenant() {
+    // TP-22: a user without a membership tenant has no owner until they join one
+    return Boolean.TRUE.equals(user);
   }
 
   @Override

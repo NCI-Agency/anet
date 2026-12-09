@@ -24,6 +24,7 @@ import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.Position;
 import mil.dds.anet.beans.Report;
 import mil.dds.anet.beans.User;
+import mil.dds.anet.beans.WithOwnerTenant;
 import mil.dds.anet.config.ApplicationContextProvider;
 import mil.dds.anet.database.AuthorizationGroupDao;
 import mil.dds.anet.database.OrganizationDao;
@@ -71,10 +72,24 @@ public class DaoUtils {
   }
 
   public static void setInsertFields(AbstractAnetBean bean) {
+    assertOwnerTenant(bean);
     bean.setUuid(getNewUuid());
     final Instant now = Instant.now();
     bean.setCreatedAt(now);
     bean.setUpdatedAt(truncateForUpdatedAt(now));
+  }
+
+  /**
+   * Guard against creating an independently owned entity without an owning tenant: every creation
+   * path must assign the owner explicitly (from the acting tenant, or derived from a related
+   * entity), never by a fallback.
+   */
+  public static void assertOwnerTenant(Object bean) {
+    if (bean instanceof WithOwnerTenant owned && owned.getOwnerTenantUuid() == null
+        && !owned.allowsUnassignedOwnerTenant()) {
+      throw new IllegalStateException(
+          "No owning tenant assigned to new " + bean.getClass().getSimpleName());
+    }
   }
 
   public static void setUpdateFields(AbstractAnetBean bean) {

@@ -44,7 +44,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AttachmentDao extends AnetBaseDao<Attachment, AttachmentSearchQuery> {
 
   public static final String[] fields = {"uuid", "authorUuid", "fileName", "mimeType",
-      "description", "classification", "caption", "createdAt", "updatedAt"};
+      "description", "classification", "caption", "createdAt", "updatedAt", "ownerTenantUuid"};
   public static final String TABLE_NAME = "attachments";
   public static final String ATTACHMENT_FIELDS =
       DaoUtils.buildFieldAliases(TABLE_NAME, fields, true) + String.format(
@@ -87,9 +87,9 @@ public class AttachmentDao extends AnetBaseDao<Attachment, AttachmentSearchQuery
     final Handle handle = getDbHandle();
     try {
       handle.createUpdate("/* insertAttachment */ "
-          + "INSERT INTO \"attachments\" (uuid, \"authorUuid\", \"mimeType\","
+          + "INSERT INTO \"attachments\" (uuid, \"ownerTenantUuid\", \"authorUuid\", \"mimeType\","
           + "\"contentLength\", \"fileName\", \"description\", \"classification\",\"caption\", "
-          + "\"createdAt\", \"updatedAt\") VALUES (:uuid, :authorUuid, :mimeType, "
+          + "\"createdAt\", \"updatedAt\") VALUES (:uuid, :ownerTenantUuid, :authorUuid, :mimeType, "
           + ":contentLength, :fileName, :description, :classification,:caption,:createdAt, :updatedAt)")
           .bindBean(obj).bind("createdAt", DaoUtils.asLocalDateTime(obj.getCreatedAt()))
           .bind("updatedAt", DaoUtils.asLocalDateTime(obj.getUpdatedAt()))

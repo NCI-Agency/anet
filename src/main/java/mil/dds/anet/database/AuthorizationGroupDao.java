@@ -34,7 +34,7 @@ public class AuthorizationGroupDao
     extends AnetSubscribableObjectDao<AuthorizationGroup, AuthorizationGroupSearchQuery> {
 
   private static final String[] fields = {"uuid", "name", "description", "status",
-      "distributionList", "forSensitiveInformation", "createdAt", "updatedAt"};
+      "distributionList", "forSensitiveInformation", "createdAt", "updatedAt", "ownerTenantUuid"};
   public static final String TABLE_NAME = "authorizationGroups";
   public static final String AUTHORIZATION_GROUP_FIELDS =
       DaoUtils.buildFieldAliases(TABLE_NAME, fields, true);
@@ -86,13 +86,12 @@ public class AuthorizationGroupDao
   public AuthorizationGroup insertInternal(AuthorizationGroup a) {
     final Handle handle = getDbHandle();
     try {
-      handle
-          .createUpdate("/* authorizationGroupInsert */ INSERT INTO \"authorizationGroups\" "
-              + "(uuid, name, description, \"createdAt\", \"updatedAt\", status, "
-              + "\"distributionList\", \"forSensitiveInformation\") "
-              + "VALUES (:uuid, :name, :description, :createdAt, :updatedAt, :status, "
-              + ":distributionList, :forSensitiveInformation)")
-          .bindBean(a).bind("createdAt", DaoUtils.asLocalDateTime(a.getCreatedAt()))
+      handle.createUpdate("/* authorizationGroupInsert */ INSERT INTO \"authorizationGroups\" "
+          + "(uuid, \"ownerTenantUuid\", name, description, \"createdAt\", \"updatedAt\", status, "
+          + "\"distributionList\", \"forSensitiveInformation\") "
+          + "VALUES (:uuid, :ownerTenantUuid, :name, :description, :createdAt, :updatedAt, :status, "
+          + ":distributionList, :forSensitiveInformation)").bindBean(a)
+          .bind("createdAt", DaoUtils.asLocalDateTime(a.getCreatedAt()))
           .bind("updatedAt", DaoUtils.asLocalDateTime(a.getUpdatedAt()))
           .bind("status", DaoUtils.getEnumId(a.getStatus())).execute();
 
