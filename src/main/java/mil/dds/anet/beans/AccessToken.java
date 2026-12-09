@@ -121,7 +121,7 @@ public class AccessToken extends AbstractAnetBean implements RelatableObject {
     return tenant.getForeignUuid();
   }
 
-  @GraphQLInputField(name = "tenant")
+  // TP-38: not an input field; the server assigns the tenant when the token is created
   public void setTenant(Tenant tenant) {
     this.tenant = new ForeignObjectHolder<>(tenant);
   }

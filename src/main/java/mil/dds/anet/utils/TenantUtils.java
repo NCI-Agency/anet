@@ -50,6 +50,10 @@ public class TenantUtils {
           + " administer";
   public static final String ADMIN_ORG_OUTSIDE_TENANT =
       "The administrative organization must belong to the tenant of the event (series)";
+  public static final String MERGE_ACROSS_TENANTS =
+      "Only records owned by the same tenant can be merged";
+  public static final String CONTACT_OF_OTHER_TENANT =
+      "A contact can only become a user of the tenant that owns them";
   public static final String POSITION_OUTSIDE_MEMBERSHIP =
       "A user's primary position must be in an organization of the tenant they are a member of";
 
@@ -165,6 +169,24 @@ public class TenantUtils {
     if (relatedObjectUuid != null && !Objects.equals(ownerTenantUuid,
         getOwnerTenantUuid(relatedObjectType, relatedObjectUuid))) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+    }
+  }
+
+  /**
+   * TP-39: only records with the same persisted owner can be merged; callers pass the records as
+   * stored, never the merge input.
+   *
+   * @throws ResponseStatusException (400) when the owners differ
+   */
+  public static void assertSameOwner(WithOwnerTenant winner, WithOwnerTenant loser) {
+    if (winner != null && loser != null) {
+      assertSameOwner(winner.getOwnerTenantUuid(), loser.getOwnerTenantUuid());
+    }
+  }
+
+  public static void assertSameOwner(String winnerOwnerTenantUuid, String loserOwnerTenantUuid) {
+    if (!Objects.equals(winnerOwnerTenantUuid, loserOwnerTenantUuid)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, MERGE_ACROSS_TENANTS);
     }
   }
 

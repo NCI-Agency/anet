@@ -144,9 +144,15 @@ public class EventSeriesResource {
     AuthUtils.assertTenantAdministrator(user);
 
     final var loserEventSeries = dao.getByUuid(loserUuid);
-    // TP-04/TP-39: both must be owned by the tenant the administrator acts for
-    AuthUtils.assertTenantAdministratorForAll(user, loserEventSeries,
-        dao.getByUuid(DaoUtils.getUuid(winnerEventSeries)));
+    final var existingWinnerEventSeries = dao.getByUuid(DaoUtils.getUuid(winnerEventSeries));
+    // TP-39: only event series of the same tenant can be merged
+    TenantUtils.assertSameOwner(existingWinnerEventSeries, loserEventSeries);
+    // TP-04: owned by the tenant the administrator acts for
+    AuthUtils.assertTenantAdministratorForAll(user, loserEventSeries, existingWinnerEventSeries);
+    // TP-30: the administrative organization grants edit rights, so it must be the owner's
+    TenantUtils.assertSameTenant(existingWinnerEventSeries.getOwnerTenantUuid(),
+        OrganizationDao.TABLE_NAME, winnerEventSeries.getAdminOrgUuid(),
+        TenantUtils.ADMIN_ORG_OUTSIDE_TENANT);
     checkWhetherEventSeriesAreMergeable(winnerEventSeries, loserEventSeries);
     final var numberOfAffectedRows = dao.mergeEventSeries(loserEventSeries, winnerEventSeries);
     if (numberOfAffectedRows == 0) {

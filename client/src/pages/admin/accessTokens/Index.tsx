@@ -23,7 +23,6 @@ import {
 } from "components/Page"
 import { FastField, Field, Form, Formik } from "formik"
 import _get from "lodash/get"
-import { Tenant } from "models"
 import moment from "moment"
 import { useContext, useState } from "react"
 import {
@@ -653,7 +652,8 @@ const AccessTokensList = ({ pageDispatchers }: AccessTokensListProps) => {
       .then(async digest => {
         delete accessToken.tokenValue
         accessToken.tokenHash = b64(digest)
-        accessToken.tenant = Tenant.filterClientSideFields(accessToken.tenant)
+        // The server assigns the tenant the administrator acts for
+        delete accessToken.tenant
         return API.mutation(GQL_CREATE_ACCESS_TOKEN, { accessToken })
           .then(() => {
             setSuccess("Web service access token successfully created")
@@ -684,9 +684,13 @@ const AccessTokensList = ({ pageDispatchers }: AccessTokensListProps) => {
   }
 
   async function updateAccessToken(accessToken, force) {
-    accessToken.tenant = Tenant.filterClientSideFields(accessToken.tenant)
     return API.mutation(GQL_UPDATE_ACCESS_TOKEN, {
-      accessToken: Object.without(accessToken, "accessTokenActivities"),
+      // A token keeps the tenant it was created for
+      accessToken: Object.without(
+        accessToken,
+        "accessTokenActivities",
+        "tenant"
+      ),
       force
     }).then(() => {
       setSuccess("Web service access token successfully updated")

@@ -100,9 +100,7 @@ public class LocationResource {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Location name must not be empty");
     }
     l.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
-    // TP-16/TP-21: approver positions stay within the location's tenant
-    TenantUtils.assertApproversInTenant(l.getOwnerTenantUuid(), l.getPlanningApprovalSteps());
-    TenantUtils.assertApproversInTenant(l.getOwnerTenantUuid(), l.getApprovalSteps());
+    assertApproversInTenant(l.getOwnerTenantUuid(), l);
     final Location created = dao.insert(l);
     if (l.getPlanningApprovalSteps() != null) {
       // Create the planning approval steps
@@ -152,10 +150,7 @@ public class LocationResource {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, AuthUtils.UNAUTH_MESSAGE);
     }
     DaoUtils.assertObjectIsFresh(l, existing, force);
-    // TP-16/TP-21: approver positions stay within the location's tenant
-    TenantUtils.assertApproversInTenant(existing.getOwnerTenantUuid(),
-        l.getPlanningApprovalSteps());
-    TenantUtils.assertApproversInTenant(existing.getOwnerTenantUuid(), l.getApprovalSteps());
+    assertApproversInTenant(existing.getOwnerTenantUuid(), l);
 
     // Check for loops in the hierarchy
     checkForLoops(l.getUuid(), l.getParentLocations());
@@ -207,6 +202,14 @@ public class LocationResource {
     }
   }
 
+  /**
+   * TP-16/TP-21: approver positions stay within the location's tenant.
+   */
+  private static void assertApproversInTenant(String ownerTenantUuid, Location location) {
+    TenantUtils.assertApproversInTenant(ownerTenantUuid, location.getPlanningApprovalSteps());
+    TenantUtils.assertApproversInTenant(ownerTenantUuid, location.getApprovalSteps());
+  }
+
   @GraphQLMutation(name = "mergeLocations")
   public Integer mergeLocations(@GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "loserUuid") String loserUuid,
@@ -215,9 +218,12 @@ public class LocationResource {
     final Location loserLocation = dao.getByUuid(loserUuid);
 
     AuthUtils.assertTenantAdministrator(user);
-    // TP-04/TP-39: both must be owned by the tenant the administrator acts for
-    AuthUtils.assertTenantAdministratorForAll(user, loserLocation,
-        dao.getByUuid(DaoUtils.getUuid(winnerLocation)));
+    final Location existingWinnerLocation = dao.getByUuid(DaoUtils.getUuid(winnerLocation));
+    // TP-39: only locations of the same tenant can be merged
+    TenantUtils.assertSameOwner(existingWinnerLocation, loserLocation);
+    // TP-04: owned by the tenant the administrator acts for
+    AuthUtils.assertTenantAdministratorForAll(user, loserLocation, existingWinnerLocation);
+    assertApproversInTenant(existingWinnerLocation.getOwnerTenantUuid(), winnerLocation);
     // Check that given two locations can be merged
     areLocationsMergeable(winnerLocation, loserLocation);
     validateLocation(winnerLocation);

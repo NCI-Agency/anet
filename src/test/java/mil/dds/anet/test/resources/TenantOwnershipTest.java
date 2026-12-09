@@ -172,7 +172,7 @@ class TenantOwnershipTest extends AnetApplicationTest {
       final LocationInput location3Input = getLocationInput(location3);
       expectError(WebClientResponseException.Forbidden.class, () -> withCredentials(adminUser,
           t -> mutationExecutor.updateLocation("", true, location3Input)));
-      expectError(WebClientResponseException.Forbidden.class, () -> withCredentials(adminUser,
+      expectError(WebClientResponseException.BadRequest.class, () -> withCredentials(adminUser,
           t -> mutationExecutor.mergeLocations("", location3.getUuid(), location1Input)));
       final Integer nrUpdated = withCredentials(OTHER_ADMIN,
           t -> mutationExecutor.updateLocation("", true, location3Input));
@@ -286,6 +286,70 @@ class TenantOwnershipTest extends AnetApplicationTest {
           t -> mutationExecutor.updatePosition("", true, moved)));
     } finally {
       // Restore the original membership
+      moveAdministratorBack(otherAdmin, otherAdminPositionUuid);
+    }
+  }
+
+  @Test
+  void testMergesAndTransfersStayWithinTheTenant() {
+    final Tenant initialTenant = getTenant(INITIAL_TENANT);
+    final Tenant activeTenant = getTenant(ACTIVE_TENANT);
+    final Person otherAdmin =
+        withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_OWNED_FIELDS));
+    final String otherAdminPositionUuid =
+        withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_POSITION_FIELDS)).getPosition()
+            .getUuid();
+    final Location location1 = withCredentials(adminUser, t -> mutationExecutor
+        .createLocation(LOCATION_FIELDS, TestData.createLocationInput("Merge scope 1", 50.7, 5.7)));
+    final Location location2 = withCredentials(adminUser, t -> mutationExecutor
+        .createLocation(LOCATION_FIELDS, TestData.createLocationInput("Merge scope 2", 50.8, 5.8)));
+    final PersonInput contactInput = PersonInput.builder().withFamilyName("Merge scope contact")
+        .withStatus(Status.ACTIVE).withUser(false).build();
+    final Person contact = withCredentials(adminUser,
+        t -> mutationExecutor.createPerson(PERSON_OWNED_FIELDS, contactInput));
+    assertOwner(contact.getOwnerTenant(), initialTenant);
+
+    try {
+      moveAdministrator(otherAdmin, activeTenant);
+      final String foreignPositionUuid =
+          withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_POSITION_FIELDS)).getPosition()
+              .getUuid();
+      final Location foreignLocation =
+          withCredentials(OTHER_ADMIN, t -> mutationExecutor.createLocation(LOCATION_FIELDS,
+              TestData.createLocationInput("Merge scope foreign", 50.9, 5.9)));
+
+      // TP-39: records of different tenants cannot be merged, in either direction
+      expectError(WebClientResponseException.BadRequest.class,
+          () -> withCredentials(adminUser, t -> mutationExecutor.mergeLocations("",
+              foreignLocation.getUuid(), getLocationInput(location1))));
+      expectError(WebClientResponseException.BadRequest.class,
+          () -> withCredentials(OTHER_ADMIN, t -> mutationExecutor.mergeLocations("",
+              location1.getUuid(), getLocationInput(foreignLocation))));
+
+      // A merge cannot bind another tenant's position as approver of the survivor (TP-16/TP-21)
+      final LocationInput foreignApprover = getLocationInput(location1);
+      foreignApprover.setApprovalSteps(List.of(ApprovalStepInput.builder().withName("Foreign step")
+          .withType(ApprovalStepType.REPORT_APPROVAL)
+          .withApprovers(List.of(PositionInput.builder().withUuid(foreignPositionUuid).build()))
+          .build()));
+      expectError(WebClientResponseException.BadRequest.class, () -> withCredentials(adminUser,
+          t -> mutationExecutor.mergeLocations("", location2.getUuid(), foreignApprover)));
+      // while the same merge without it succeeds
+      final Integer nrMerged = withCredentials(adminUser, t -> mutationExecutor.mergeLocations("",
+          location2.getUuid(), getLocationInput(location1)));
+      assertThat(nrMerged).isOne();
+
+      // TP-38: making a contact a user of another tenant would transfer them
+      final PersonInput toForeignUser = PersonInput.builder().withUuid(contact.getUuid())
+          .withFamilyName("Merge scope contact").withStatus(Status.ACTIVE).withUser(true)
+          .withTenant(getTenantInput(activeTenant)).build();
+      expectError(WebClientResponseException.BadRequest.class, () -> withCredentials(adminUser,
+          t -> mutationExecutor.updatePerson("", true, toForeignUser)));
+      final Person unchanged = withCredentials(adminUser,
+          t -> queryExecutor.person(PERSON_OWNED_FIELDS, contact.getUuid()));
+      assertThat(unchanged.getUser()).isNotEqualTo(Boolean.TRUE);
+      assertOwner(unchanged.getOwnerTenant(), initialTenant);
+    } finally {
       moveAdministratorBack(otherAdmin, otherAdminPositionUuid);
     }
   }

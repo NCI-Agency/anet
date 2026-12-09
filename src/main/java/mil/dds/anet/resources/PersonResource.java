@@ -242,6 +242,17 @@ public class PersonResource {
 
     p.setBiography(
         Utils.isEmptyHtml(p.getBiography()) ? null : Utils.sanitizeHtml(p.getBiography()));
+    // TP-38: making a contact a user must not transfer them to another tenant
+    if (AuthUtils.isTenantAdmin(user) && !Boolean.TRUE.equals(existing.getUser())
+        && Boolean.TRUE.equals(p.getUser()) && existing.getOwnerTenantUuid() != null) {
+      final String newTenantUuid =
+          AuthUtils.isAdmin(user) ? p.getTenantUuid() : user.getTenantUuid();
+      if (newTenantUuid != null && !existing.getOwnerTenantUuid().equals(newTenantUuid)) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            TenantUtils.CONTACT_OF_OTHER_TENANT);
+      }
+    }
+
     final int numRows = dao.update(p);
 
     if (numRows == 0) {
@@ -536,7 +547,9 @@ public class PersonResource {
       // Tenant admins can't merge people from different tenants
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, AuthUtils.UNAUTH_MESSAGE);
     }
-    // TP-04/TP-39: both must be owned by the tenant the administrator acts for
+    // TP-39: only people of the same tenant can be merged
+    TenantUtils.assertSameOwner(existingWinner, loser);
+    // TP-04: owned by the tenant the administrator acts for
     AuthUtils.assertTenantAdministratorForAll(user, existingWinner, loser);
 
     int numRows = dao.mergePeople(winner, loser, useWinnerPositionHistory);

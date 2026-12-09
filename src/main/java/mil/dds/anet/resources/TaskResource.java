@@ -112,11 +112,7 @@ public class TaskResource {
     }
 
     t.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
-    // TP-16/TP-21/TP-27: authority-bearing bindings stay within the objective's tenant
-    TenantUtils.assertSameTenant(t.getOwnerTenantUuid(), PositionDao.TABLE_NAME,
-        t.getResponsiblePositions(), TenantUtils.BINDING_OUTSIDE_TENANT);
-    TenantUtils.assertApproversInTenant(t.getOwnerTenantUuid(), t.getPlanningApprovalSteps());
-    TenantUtils.assertApproversInTenant(t.getOwnerTenantUuid(), t.getApprovalSteps());
+    assertBindingsInTenant(t.getOwnerTenantUuid(), t);
     final Task created;
     try {
       created = dao.insert(t);
@@ -171,12 +167,7 @@ public class TaskResource {
     final Task existing = dao.getByUuid(t.getUuid());
     assertPermission(user, DaoUtils.getUuid(t));
     DaoUtils.assertObjectIsFresh(t, existing, force);
-    // TP-16/TP-21/TP-27: authority-bearing bindings stay within the objective's tenant
-    TenantUtils.assertSameTenant(existing.getOwnerTenantUuid(), PositionDao.TABLE_NAME,
-        t.getResponsiblePositions(), TenantUtils.BINDING_OUTSIDE_TENANT);
-    TenantUtils.assertApproversInTenant(existing.getOwnerTenantUuid(),
-        t.getPlanningApprovalSteps());
-    TenantUtils.assertApproversInTenant(existing.getOwnerTenantUuid(), t.getApprovalSteps());
+    assertBindingsInTenant(existing.getOwnerTenantUuid(), t);
 
     // Check for loops in the hierarchy
     checkForLoops(t.getUuid(), t.getParentTaskUuid());
@@ -279,6 +270,16 @@ public class TaskResource {
     return ResponseUtils.handleSqlException(e, msg);
   }
 
+  /**
+   * TP-16/TP-21/TP-27: authority-bearing bindings stay within the objective's tenant.
+   */
+  private static void assertBindingsInTenant(String ownerTenantUuid, Task task) {
+    TenantUtils.assertSameTenant(ownerTenantUuid, PositionDao.TABLE_NAME,
+        task.getResponsiblePositions(), TenantUtils.BINDING_OUTSIDE_TENANT);
+    TenantUtils.assertApproversInTenant(ownerTenantUuid, task.getPlanningApprovalSteps());
+    TenantUtils.assertApproversInTenant(ownerTenantUuid, task.getApprovalSteps());
+  }
+
   @GraphQLMutation(name = "mergeTasks")
   public Integer mergeTasks(@GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "loserUuid") String loserUuid,
@@ -287,9 +288,12 @@ public class TaskResource {
     AuthUtils.assertTenantAdministrator(user);
 
     final var loserTask = dao.getByUuid(loserUuid);
-    // TP-04/TP-39: both must be owned by the administrator's tenant
-    AuthUtils.assertTenantAdministratorForAll(user, loserTask,
-        dao.getByUuid(DaoUtils.getUuid(winnerTask)));
+    final var existingWinnerTask = dao.getByUuid(DaoUtils.getUuid(winnerTask));
+    // TP-39: only objectives of the same tenant can be merged
+    TenantUtils.assertSameOwner(existingWinnerTask, loserTask);
+    // TP-04: owned by the tenant the administrator acts for
+    AuthUtils.assertTenantAdministratorForAll(user, loserTask, existingWinnerTask);
+    assertBindingsInTenant(existingWinnerTask.getOwnerTenantUuid(), winnerTask);
     checkWhetherTasksAreMergeable(winnerTask, loserTask);
     // Check for loops in the hierarchy
     checkForLoops(winnerTask.getUuid(), winnerTask.getParentTaskUuid());

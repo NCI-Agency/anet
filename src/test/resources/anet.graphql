@@ -33,7 +33,6 @@ input AccessTokenInput {
   name: String
   pointOfContact: String
   scope: TokenScope
-  tenant: TenantInput
   tokenHash: String
   updatedAt: Instant
   uuid: String

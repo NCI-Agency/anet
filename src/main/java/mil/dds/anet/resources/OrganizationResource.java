@@ -116,11 +116,7 @@ public class OrganizationResource {
     org.setProfile(
         Utils.isEmptyHtml(org.getProfile()) ? null : Utils.sanitizeHtml(org.getProfile()));
     org.setOwnerTenantUuid(ownerTenantUuid);
-    // TP-16/TP-21/TP-27: authority-bearing bindings stay within the organization's tenant
-    TenantUtils.assertSameTenant(org.getOwnerTenantUuid(), PositionDao.TABLE_NAME,
-        org.getAdministratingPositions(), TenantUtils.BINDING_OUTSIDE_TENANT);
-    TenantUtils.assertApproversInTenant(org.getOwnerTenantUuid(), org.getPlanningApprovalSteps());
-    TenantUtils.assertApproversInTenant(org.getOwnerTenantUuid(), org.getApprovalSteps());
+    assertBindingsInTenant(org.getOwnerTenantUuid(), org);
     final Organization created;
     try {
       created = dao.insert(org);
@@ -174,12 +170,7 @@ public class OrganizationResource {
     final Organization existing = dao.getByUuid(org.getUuid());
     assertPermission(user, org.getUuid());
     DaoUtils.assertObjectIsFresh(org, existing, force);
-    // TP-16/TP-21/TP-27: authority-bearing bindings stay within the organization's tenant
-    TenantUtils.assertSameTenant(existing.getOwnerTenantUuid(), PositionDao.TABLE_NAME,
-        org.getAdministratingPositions(), TenantUtils.BINDING_OUTSIDE_TENANT);
-    TenantUtils.assertApproversInTenant(existing.getOwnerTenantUuid(),
-        org.getPlanningApprovalSteps());
-    TenantUtils.assertApproversInTenant(existing.getOwnerTenantUuid(), org.getApprovalSteps());
+    assertBindingsInTenant(existing.getOwnerTenantUuid(), org);
 
     // Check for loops in the hierarchy
     checkForLoops(org.getUuid(), org.getParentOrgUuid());
@@ -272,6 +263,16 @@ public class OrganizationResource {
     return dao.search(query);
   }
 
+  /**
+   * TP-16/TP-21/TP-27: authority-bearing bindings stay within the organization's tenant.
+   */
+  private static void assertBindingsInTenant(String ownerTenantUuid, Organization org) {
+    TenantUtils.assertSameTenant(ownerTenantUuid, PositionDao.TABLE_NAME,
+        org.getAdministratingPositions(), TenantUtils.BINDING_OUTSIDE_TENANT);
+    TenantUtils.assertApproversInTenant(ownerTenantUuid, org.getPlanningApprovalSteps());
+    TenantUtils.assertApproversInTenant(ownerTenantUuid, org.getApprovalSteps());
+  }
+
   @GraphQLMutation(name = "mergeOrganizations")
   public Integer mergeOrganizations(@GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "loserUuid") String loserUuid,
@@ -280,9 +281,12 @@ public class OrganizationResource {
     AuthUtils.assertTenantAdministrator(user);
 
     final var loserOrganization = dao.getByUuid(loserUuid);
-    // TP-04/TP-39: both must be owned by the administrator's tenant
-    AuthUtils.assertTenantAdministratorForAll(user, loserOrganization,
-        dao.getByUuid(DaoUtils.getUuid(winnerOrganization)));
+    final var existingWinnerOrganization = dao.getByUuid(DaoUtils.getUuid(winnerOrganization));
+    // TP-39: only organizations of the same tenant can be merged
+    TenantUtils.assertSameOwner(existingWinnerOrganization, loserOrganization);
+    // TP-04: owned by the tenant the administrator acts for
+    AuthUtils.assertTenantAdministratorForAll(user, loserOrganization, existingWinnerOrganization);
+    assertBindingsInTenant(existingWinnerOrganization.getOwnerTenantUuid(), winnerOrganization);
     checkWhetherOrganizationsAreMergeable(winnerOrganization, loserOrganization);
     // Check for loops in the hierarchy
     checkForLoops(winnerOrganization.getUuid(), winnerOrganization.getParentOrgUuid());
