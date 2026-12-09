@@ -115,7 +115,7 @@ public class ResourceUtils {
     }
 
     if (countCurrent > 0 && currentEntityInHistoryUuid == null
-        || !isCheckingPersonHistory && countCurrent == 0 && currentEntityInHistoryUuid != null) {
+        || countCurrent == 0 && currentEntityInHistoryUuid != null) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
           "There has to be a current entity based on the history.");
     }
