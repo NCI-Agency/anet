@@ -2,9 +2,11 @@ package mil.dds.anet.utils;
 
 import graphql.GraphQLContext;
 import java.security.Principal;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import mil.dds.anet.beans.ApprovalStep;
 import mil.dds.anet.beans.GenericRelatedObject;
 import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.Position;
@@ -13,6 +15,7 @@ import mil.dds.anet.beans.WithOwnerTenant;
 import mil.dds.anet.beans.WithStatus;
 import mil.dds.anet.config.ApplicationContextProvider;
 import mil.dds.anet.database.OrganizationDao;
+import mil.dds.anet.database.PositionDao;
 import mil.dds.anet.database.ReportDao;
 import mil.dds.anet.database.TenantDao;
 import mil.dds.anet.views.AbstractAnetBean;
@@ -39,6 +42,16 @@ public class TenantUtils {
       "You are not a member of an active tenant, so you cannot create records";
   public static final String NO_ACTIVE_CURRENT_TENANT =
       "Your current tenant is not an active tenant, so you cannot create records";
+
+  public static final String APPROVER_OUTSIDE_TENANT =
+      "Approver positions must belong to the tenant of the approval workflow";
+  public static final String BINDING_OUTSIDE_TENANT =
+      "Administrative and responsible positions must belong to the tenant of the object they"
+          + " administer";
+  public static final String ADMIN_ORG_OUTSIDE_TENANT =
+      "The administrative organization must belong to the tenant of the event (series)";
+  public static final String POSITION_OUTSIDE_MEMBERSHIP =
+      "A user's primary position must be in an organization of the tenant they are a member of";
 
   private TenantUtils() {}
 
@@ -115,6 +128,58 @@ public class TenantUtils {
       return getOwnerTenantUuid(OrganizationDao.TABLE_NAME, position.getOrganizationUuid());
     }
     return null;
+  }
+
+  /**
+   * @return the tenant the person is a member of (active or not), or null when they have none
+   */
+  public static String getMembershipTenantUuid(String personUuid) {
+    if (personUuid == null) {
+      return null;
+    }
+    final Person person =
+        ApplicationContextProvider.getEngine().getPersonDao().getByUuid(personUuid);
+    return person == null ? null : person.getTenantUuid();
+  }
+
+  /**
+   * Authority-bearing bindings (administrative, responsible and approver positions, administrative
+   * organizations) must stay within the tenant of the object they are bound to (TP-16, TP-21,
+   * TP-27, TP-30).
+   *
+   * @throws ResponseStatusException (400) when one of the related objects belongs to another tenant
+   */
+  public static void assertSameTenant(String ownerTenantUuid, String relatedObjectType,
+      Collection<? extends AbstractAnetBean> relatedObjects, String message) {
+    if (relatedObjects == null) {
+      return;
+    }
+    for (final AbstractAnetBean relatedObject : relatedObjects) {
+      assertSameTenant(ownerTenantUuid, relatedObjectType, DaoUtils.getUuid(relatedObject),
+          message);
+    }
+  }
+
+  public static void assertSameTenant(String ownerTenantUuid, String relatedObjectType,
+      String relatedObjectUuid, String message) {
+    if (relatedObjectUuid != null && !Objects.equals(ownerTenantUuid,
+        getOwnerTenantUuid(relatedObjectType, relatedObjectUuid))) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, message);
+    }
+  }
+
+  /**
+   * Every approver position of an approval workflow must belong to the workflow's tenant, which is
+   * the tenant of the organization, objective or location the workflow is bound to (TP-16, TP-21).
+   */
+  public static void assertApproversInTenant(String ownerTenantUuid, List<ApprovalStep> steps) {
+    if (steps == null) {
+      return;
+    }
+    for (final ApprovalStep step : steps) {
+      assertSameTenant(ownerTenantUuid, PositionDao.TABLE_NAME, step.getApprovers(),
+          APPROVER_OUTSIDE_TENANT);
+    }
   }
 
   /**

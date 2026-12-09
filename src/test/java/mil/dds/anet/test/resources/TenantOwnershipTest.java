@@ -3,27 +3,48 @@ package mil.dds.anet.test.resources;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
+import mil.dds.anet.database.OrganizationDao;
+import mil.dds.anet.database.PositionDao;
 import mil.dds.anet.test.AnetApplicationTest;
 import mil.dds.anet.test.TestData;
+import mil.dds.anet.test.client.ApprovalStepInput;
+import mil.dds.anet.test.client.ApprovalStepType;
+import mil.dds.anet.test.client.AuthorizationGroupInput;
 import mil.dds.anet.test.client.GenericRelatedObjectInput;
 import mil.dds.anet.test.client.Location;
 import mil.dds.anet.test.client.LocationInput;
 import mil.dds.anet.test.client.Note;
 import mil.dds.anet.test.client.NoteInput;
+import mil.dds.anet.test.client.Organization;
+import mil.dds.anet.test.client.OrganizationInput;
 import mil.dds.anet.test.client.Person;
 import mil.dds.anet.test.client.PersonInput;
+import mil.dds.anet.test.client.Position;
+import mil.dds.anet.test.client.PositionInput;
+import mil.dds.anet.test.client.PositionRole;
+import mil.dds.anet.test.client.PositionType;
 import mil.dds.anet.test.client.Report;
 import mil.dds.anet.test.client.ReportInput;
+import mil.dds.anet.test.client.Status;
+import mil.dds.anet.test.client.TaskInput;
 import mil.dds.anet.test.client.Tenant;
 import mil.dds.anet.test.client.TenantInput;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 class TenantOwnershipTest extends AnetApplicationTest {
+
+  @Autowired
+  private OrganizationDao organizationDao;
+
+  @Autowired
+  private PositionDao positionDao;
 
   private static final String INITIAL_TENANT = "Tenant #1";
   private static final String ACTIVE_TENANT = "Department Q";
@@ -38,6 +59,9 @@ class TenantOwnershipTest extends AnetApplicationTest {
   private static final String OWNED_FIELDS = "{ uuid ownerTenant { uuid name } }";
   private static final String LOCATION_FIELDS =
       "{ uuid name status type lat lng updatedAt ownerTenant { uuid name } }";
+  private static final String PERSON_POSITION_FIELDS =
+      "{ uuid familyName givenName user position { uuid } ownerTenant { uuid name } }";
+  private static final String POSITION_FIELDS = "{ uuid name type organization { uuid } }";
   private static final String PERSON_OWNED_FIELDS = "{ uuid user ownerTenant { uuid name } }";
 
   @Test
@@ -64,6 +88,10 @@ class TenantOwnershipTest extends AnetApplicationTest {
     final Tenant inactiveTenant = getTenant(INACTIVE_TENANT);
     final Person user = withCredentials(MOVING_USER, t -> queryExecutor.me(PERSON_OWNED_FIELDS));
     assertOwner(user.getOwnerTenant(), initialTenant);
+    // Moving to another tenant releases the primary position, so remember it
+    final Position originalPosition =
+        withCredentials(MOVING_USER, t -> queryExecutor.me(PERSON_POSITION_FIELDS)).getPosition();
+    assertThat(originalPosition).isNotNull();
 
     try {
       // Move the user: membership and person owner change together
@@ -87,8 +115,9 @@ class TenantOwnershipTest extends AnetApplicationTest {
           () -> withCredentials(MOVING_USER, t -> mutationExecutor.createNote(OWNED_FIELDS,
               createNoteInput("Inactive tenant note", "people", user.getUuid()))));
     } finally {
-      // Restore the original membership
+      // Restore the original membership and position
       updateMembers(initialTenant, user, true);
+      putPersonInPosition(adminUser, originalPosition.getUuid(), user);
     }
     final Person restored =
         withCredentials(MOVING_USER, t -> queryExecutor.me(PERSON_OWNED_FIELDS));
@@ -101,6 +130,9 @@ class TenantOwnershipTest extends AnetApplicationTest {
     final Tenant activeTenant = getTenant(ACTIVE_TENANT);
     final Person otherAdmin =
         withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_OWNED_FIELDS));
+    final String otherAdminPositionUuid =
+        withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_POSITION_FIELDS)).getPosition()
+            .getUuid();
     final Person movingUser = withCredentials(MOVING_USER,
         t -> queryExecutor.me("{ uuid familyName givenName user ownerTenant { uuid } }"));
 
@@ -122,7 +154,7 @@ class TenantOwnershipTest extends AnetApplicationTest {
 
     try {
       // Move the other administrator to Department Q; they now act for that tenant
-      updateMembers(activeTenant, otherAdmin, true);
+      moveAdministrator(otherAdmin, activeTenant);
 
       // Being an ANET administrator does not allow changing or merging the initial tenant's records
       expectError(WebClientResponseException.Forbidden.class, () -> withCredentials(OTHER_ADMIN,
@@ -152,12 +184,110 @@ class TenantOwnershipTest extends AnetApplicationTest {
       assertOwner(seen.getOwnerTenant(), initialTenant);
     } finally {
       // Restore the original membership
-      updateMembers(initialTenant, otherAdmin, true);
+      moveAdministratorBack(otherAdmin, otherAdminPositionUuid);
       withCredentials(adminUser, t -> mutationExecutor.deleteReport("", draft.getUuid()));
     }
     final Person restored =
         withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_OWNED_FIELDS));
     assertOwner(restored.getOwnerTenant(), initialTenant);
+  }
+
+  @Test
+  void testPrimaryPositionFollowsMembership() {
+    final Tenant initialTenant = getTenant(INITIAL_TENANT);
+    final Tenant activeTenant = getTenant(ACTIVE_TENANT);
+    final Person user = withCredentials(MOVING_USER, t -> queryExecutor.me(PERSON_POSITION_FIELDS));
+    final Position originalPosition = user.getPosition();
+    assertThat(originalPosition).isNotNull();
+
+    try {
+      // Joining another tenant releases the primary position of the previous tenant (TP-02)
+      updateMembers(activeTenant, user, true);
+      final Person moved =
+          withCredentials(MOVING_USER, t -> queryExecutor.me(PERSON_POSITION_FIELDS));
+      assertThat(moved.getPosition()).isNull();
+
+      // and the user cannot get a primary position outside their tenant
+      expectError(WebClientResponseException.BadRequest.class,
+          () -> putPersonInPosition(adminUser, originalPosition.getUuid(), user));
+    } finally {
+      // Restore the original membership and position
+      updateMembers(initialTenant, user, true);
+      putPersonInPosition(adminUser, originalPosition.getUuid(), user);
+    }
+    final Person restored =
+        withCredentials(MOVING_USER, t -> queryExecutor.me(PERSON_POSITION_FIELDS));
+    assertThat(restored.getPosition().getUuid()).isEqualTo(originalPosition.getUuid());
+  }
+
+  @Test
+  void testAuthorityBindingsStayWithinTheTenant() {
+    final Tenant initialTenant = getTenant(INITIAL_TENANT);
+    final Tenant activeTenant = getTenant(ACTIVE_TENANT);
+    final Person otherAdmin =
+        withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_OWNED_FIELDS));
+    final String otherAdminPositionUuid =
+        withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_POSITION_FIELDS)).getPosition()
+            .getUuid();
+
+    try {
+      // An administrator acting for Department Q sets up an organization with a position there
+      moveAdministrator(otherAdmin, activeTenant);
+      final OrganizationInput foreignOrganizationInput = OrganizationInput.builder()
+          .withShortName("Department Q bindings").withStatus(Status.ACTIVE).build();
+      final Organization foreignOrganization = withCredentials(OTHER_ADMIN,
+          t -> mutationExecutor.createOrganization(OWNED_FIELDS, foreignOrganizationInput));
+      assertOwner(foreignOrganization.getOwnerTenant(), activeTenant);
+      final PositionInput foreignPositionInput =
+          PositionInput.builder().withName("Department Q bindings position")
+              .withType(PositionType.REGULAR).withRole(PositionRole.MEMBER)
+              .withStatus(Status.ACTIVE)
+              .withOrganization(
+                  OrganizationInput.builder().withUuid(foreignOrganization.getUuid()).build())
+              .build();
+      final Position foreignPosition = withCredentials(OTHER_ADMIN,
+          t -> mutationExecutor.createPosition(POSITION_FIELDS, foreignPositionInput));
+      final PositionInput foreignPositionRef =
+          PositionInput.builder().withUuid(foreignPosition.getUuid()).build();
+
+      // The initial tenant cannot bind it as administrative or responsible position (TP-27)
+      final AuthorizationGroupInput community = AuthorizationGroupInput.builder()
+          .withName("Foreign administrators").withStatus(Status.ACTIVE)
+          .withAdministrativePositions(List.of(foreignPositionRef)).build();
+      expectError(WebClientResponseException.BadRequest.class, () -> withCredentials(adminUser,
+          t -> mutationExecutor.createAuthorizationGroup(OWNED_FIELDS, community)));
+      final TaskInput task = TestData.createTaskInput("TB1", "Foreign responsible", "Test");
+      task.setResponsiblePositions(List.of(foreignPositionRef));
+      expectError(WebClientResponseException.BadRequest.class,
+          () -> withCredentials(adminUser, t -> mutationExecutor.createTask(OWNED_FIELDS, task)));
+      final OrganizationInput organization = OrganizationInput.builder()
+          .withShortName("Foreign administrating").withStatus(Status.ACTIVE)
+          .withAdministratingPositions(List.of(foreignPositionRef)).build();
+      expectError(WebClientResponseException.BadRequest.class, () -> withCredentials(adminUser,
+          t -> mutationExecutor.createOrganization(OWNED_FIELDS, organization)));
+
+      // nor as approver (TP-16/TP-21)
+      final LocationInput location = TestData.createLocationInput("Foreign approvers", 50.6, 5.6);
+      location.setApprovalSteps(List.of(ApprovalStepInput.builder().withName("Foreign step")
+          .withType(ApprovalStepType.REPORT_APPROVAL).withApprovers(List.of(foreignPositionRef))
+          .build()));
+      expectError(WebClientResponseException.BadRequest.class, () -> withCredentials(adminUser,
+          t -> mutationExecutor.createLocation(OWNED_FIELDS, location)));
+
+      // and the position cannot be moved into an organization of the initial tenant
+      final Person admin = withCredentials(adminUser, t -> queryExecutor.me(PERSON_OWNED_FIELDS));
+      final PositionInput moved = PositionInput.builder().withUuid(foreignPosition.getUuid())
+          .withName(foreignPosition.getName()).withType(PositionType.REGULAR)
+          .withRole(PositionRole.MEMBER).withStatus(Status.ACTIVE)
+          .withOrganization(OrganizationInput.builder()
+              .withUuid(getPersonPositionOrganizationUuid(admin)).build())
+          .build();
+      expectError(WebClientResponseException.Forbidden.class, () -> withCredentials(OTHER_ADMIN,
+          t -> mutationExecutor.updatePosition("", true, moved)));
+    } finally {
+      // Restore the original membership
+      moveAdministratorBack(otherAdmin, otherAdminPositionUuid);
+    }
   }
 
   private Tenant getTenant(String name) {
@@ -177,6 +307,49 @@ class TenantOwnershipTest extends AnetApplicationTest {
     final Integer nrUpdated =
         withCredentials(adminUser, t -> mutationExecutor.updateTenant("", true, input));
     assertThat(nrUpdated).isOne();
+  }
+
+  /**
+   * Moves an administrator to another tenant. Joining that tenant releases their primary position,
+   * so they get an administrator position in an organization of that tenant, set up directly
+   * because no one acts for that tenant yet.
+   */
+  private void moveAdministrator(Person administrator, Tenant tenant) {
+    updateMembers(tenant, administrator, true);
+    final mil.dds.anet.beans.Organization organization = new mil.dds.anet.beans.Organization();
+    organization.setShortName("Administrators of " + tenant.getName());
+    organization.setStatus(mil.dds.anet.beans.WithStatus.Status.ACTIVE);
+    organization.setOwnerTenantUuid(tenant.getUuid());
+    final String organizationUuid = organizationDao.insert(organization).getUuid();
+    final mil.dds.anet.beans.Position position = new mil.dds.anet.beans.Position();
+    position.setName("Administrator of " + tenant.getName());
+    position.setType(mil.dds.anet.beans.Position.PositionType.ADMINISTRATOR);
+    position.setRole(mil.dds.anet.beans.Position.PositionRole.MEMBER);
+    position.setStatus(mil.dds.anet.beans.WithStatus.Status.ACTIVE);
+    position.setOrganizationUuid(organizationUuid);
+    final String positionUuid = positionDao.insert(position).getUuid();
+    positionDao.setPersonInPosition(administrator.getUuid(), positionUuid, true, null,
+        Instant.now());
+  }
+
+  /**
+   * Moves an administrator back to the initial tenant, into the position they had before.
+   */
+  private void moveAdministratorBack(Person administrator, String originalPositionUuid) {
+    updateMembers(getTenant(INITIAL_TENANT), administrator, true);
+    putPersonInPosition(adminUser, originalPositionUuid, administrator);
+  }
+
+  private Integer putPersonInPosition(String actingUser, String positionUuid, Person person) {
+    final PersonInput input = PersonInput.builder().withUuid(person.getUuid()).build();
+    return withCredentials(actingUser,
+        t -> mutationExecutor.putPersonInPosition("", input, null, true, positionUuid));
+  }
+
+  private String getPersonPositionOrganizationUuid(Person person) {
+    final Person withOrganization = withCredentials(adminUser, t -> queryExecutor
+        .person("{ uuid position { uuid organization { uuid } } }", person.getUuid()));
+    return withOrganization.getPosition().getOrganization().getUuid();
   }
 
   private static NoteInput createNoteInput(String text, String relatedObjectType,

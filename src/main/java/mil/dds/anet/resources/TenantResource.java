@@ -19,6 +19,7 @@ import mil.dds.anet.database.TenantDao;
 import mil.dds.anet.graphql.AllowUnverifiedUsers;
 import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
+import mil.dds.anet.utils.MembershipUtils;
 import mil.dds.anet.utils.Utils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -145,6 +146,8 @@ public class TenantResource {
         auditTrailDao.logUpdate(user, TenantDao.TABLE_NAME, t,
             "person has been added to this tenant",
             Utils.getLinkedToDetails(PersonDao.TABLE_NAME, newPerson.getUuid()));
+        // Release their primary position in their previous tenant
+        MembershipUtils.afterMembershipChange(user, newPerson);
         // If newPerson was previously pending verification, approve them
         if (accessRequestsPendingVerification.containsKey(newPerson.getUuid())) {
           personDao.approve(newPerson);

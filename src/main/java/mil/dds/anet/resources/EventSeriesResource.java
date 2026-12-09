@@ -13,6 +13,7 @@ import mil.dds.anet.beans.search.EventSeriesSearchQuery;
 import mil.dds.anet.config.ApplicationContextProvider;
 import mil.dds.anet.database.AuditTrailDao;
 import mil.dds.anet.database.EventSeriesDao;
+import mil.dds.anet.database.OrganizationDao;
 import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.TenantUtils;
@@ -80,6 +81,9 @@ public class EventSeriesResource {
         : Utils.sanitizeHtml(eventSeries.getDescription()));
 
     eventSeries.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
+    // TP-30: the administrative organization grants edit rights, so it must be the owner's
+    TenantUtils.assertSameTenant(eventSeries.getOwnerTenantUuid(), OrganizationDao.TABLE_NAME,
+        eventSeries.getAdminOrgUuid(), TenantUtils.ADMIN_ORG_OUTSIDE_TENANT);
     final EventSeries created = dao.insert(eventSeries);
 
     // Log the change
@@ -95,6 +99,9 @@ public class EventSeriesResource {
     final EventSeries existing = dao.getByUuid(eventSeries.getUuid());
     assertPermission(user, existing);
     DaoUtils.assertObjectIsFresh(eventSeries, existing, force);
+    // TP-30: the administrative organization grants edit rights, so it must be the owner's
+    TenantUtils.assertSameTenant(existing.getOwnerTenantUuid(), OrganizationDao.TABLE_NAME,
+        eventSeries.getAdminOrgUuid(), TenantUtils.ADMIN_ORG_OUTSIDE_TENANT);
 
     validateEventSeries(user, eventSeries);
 

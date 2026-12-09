@@ -19,11 +19,13 @@ import mil.dds.anet.beans.search.PositionSearchQuery;
 import mil.dds.anet.config.ApplicationContextProvider;
 import mil.dds.anet.database.AuditTrailDao;
 import mil.dds.anet.database.EmailAddressDao;
+import mil.dds.anet.database.OrganizationDao;
 import mil.dds.anet.database.PersonDao;
 import mil.dds.anet.database.PositionDao;
 import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.ResourceUtils;
+import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.utils.Utils;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -75,6 +77,23 @@ public class PositionResource {
       return false;
     }
     return AuthUtils.canAdministrateOrg(user, position.getOrganizationUuid());
+  }
+
+  /**
+   * TP-02: a user's primary position must be in an organization of their membership tenant.
+   */
+  private static void assertPrimaryPositionInMembershipTenant(final Person person,
+      final Position position) {
+    if (person == null || !Boolean.TRUE.equals(person.getUser())) {
+      return;
+    }
+    final String positionTenantUuid =
+        AuthUtils.getOrganizationOwnerTenantUuid(position.getOrganizationUuid());
+    if (!Objects.equals(positionTenantUuid,
+        TenantUtils.getMembershipTenantUuid(person.getUuid()))) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          TenantUtils.POSITION_OUTSIDE_MEMBERSHIP);
+    }
   }
 
   public void assertPermission(final Person user, final Position position) {
@@ -182,7 +201,22 @@ public class PositionResource {
     final Person user = DaoUtils.getUserFromContext(context);
     final Position existing = dao.getByUuid(pos.getUuid());
     assertPermission(user, pos);
+    if (existing != null) {
+      // Check the persisted state too, not only the proposed one
+      assertPermission(user, existing);
+      // A position derives its tenant from its organization; it cannot move to another tenant
+      if (!Objects.equals(AuthUtils.getOrganizationOwnerTenantUuid(pos.getOrganizationUuid()),
+          AuthUtils.getOrganizationOwnerTenantUuid(existing.getOrganizationUuid()))) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            "A position cannot be moved to an organization of another tenant");
+      }
+    }
     DaoUtils.assertObjectIsFresh(pos, existing, force);
+    // TP-27: the organizations a position administers belong to the position's tenant
+    TenantUtils.assertSameTenant(
+        AuthUtils.getOrganizationOwnerTenantUuid(pos.getOrganizationUuid()),
+        OrganizationDao.TABLE_NAME, pos.getOrganizationsAdministrated(),
+        TenantUtils.BINDING_OUTSIDE_TENANT);
 
     validatePosition(user, pos);
 
@@ -273,6 +307,10 @@ public class PositionResource {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Position not found");
     }
     AuthUtils.assertCanAdministrateOrg(user, pos.getOrganizationUuid());
+    if (primary) {
+      assertPrimaryPositionInMembershipTenant(
+          person == null ? null : personDao.getByUuid(DaoUtils.getUuid(person)), pos);
+    }
 
     final int numRows = dao.setPersonInPosition(DaoUtils.getUuid(person), positionUuid, primary,
         previousPositionUuid, Instant.now());

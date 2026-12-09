@@ -15,6 +15,7 @@ import mil.dds.anet.beans.search.AuthorizationGroupSearchQuery;
 import mil.dds.anet.config.ApplicationContextProvider;
 import mil.dds.anet.database.AuditTrailDao;
 import mil.dds.anet.database.AuthorizationGroupDao;
+import mil.dds.anet.database.PositionDao;
 import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.TenantUtils;
@@ -59,6 +60,9 @@ public class AuthorizationGroupResource {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Community name must not be empty");
     }
     a.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
+    // TP-27: administrative positions stay within the community's tenant
+    TenantUtils.assertSameTenant(a.getOwnerTenantUuid(), PositionDao.TABLE_NAME,
+        a.getAdministrativePositions(), TenantUtils.BINDING_OUTSIDE_TENANT);
     a = dao.insert(a);
 
     // Add administrative positions
@@ -82,6 +86,9 @@ public class AuthorizationGroupResource {
     if (existing == null || !AuthUtils.isInActingTenant(user, existing.getOwnerTenantUuid())) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, AuthUtils.UNAUTH_MESSAGE);
     }
+    // TP-27: administrative positions stay within the community's tenant
+    TenantUtils.assertSameTenant(existing.getOwnerTenantUuid(), PositionDao.TABLE_NAME,
+        a.getAdministrativePositions(), TenantUtils.BINDING_OUTSIDE_TENANT);
     // User has to be admin or must hold an administrative position for the community
     if (!AuthUtils.isTenantAdmin(user)) {
       final Position userPosition = DaoUtils.getPosition(user);

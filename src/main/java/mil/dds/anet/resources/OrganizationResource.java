@@ -21,6 +21,7 @@ import mil.dds.anet.database.ApprovalStepDao;
 import mil.dds.anet.database.AuditTrailDao;
 import mil.dds.anet.database.EmailAddressDao;
 import mil.dds.anet.database.OrganizationDao;
+import mil.dds.anet.database.PositionDao;
 import mil.dds.anet.database.TaskDao;
 import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
@@ -99,10 +100,6 @@ public class OrganizationResource {
   @GraphQLMutation(name = "createOrganization")
   public Organization createOrganization(@GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "organization") Organization org) {
-    org.checkAndFixCustomFields();
-    org.setProfile(
-        Utils.isEmptyHtml(org.getProfile()) ? null : Utils.sanitizeHtml(org.getProfile()));
-
     final Person user = DaoUtils.getUserFromContext(context);
     // Check if user is authorized to create a sub organization
     assertCreateSubOrganizationPermission(user, org.getParentOrgUuid());
@@ -111,8 +108,20 @@ public class OrganizationResource {
     if (user.getPosition().getType() == Position.PositionType.SUPERUSER) {
       org.setAdministratingPositions(List.of(user.getPosition()));
     }
+    return createOrganization(user, org, TenantUtils.getActingTenantUuid(context));
+  }
+
+  private Organization createOrganization(Person user, Organization org, String ownerTenantUuid) {
+    org.checkAndFixCustomFields();
+    org.setProfile(
+        Utils.isEmptyHtml(org.getProfile()) ? null : Utils.sanitizeHtml(org.getProfile()));
+    org.setOwnerTenantUuid(ownerTenantUuid);
+    // TP-16/TP-21/TP-27: authority-bearing bindings stay within the organization's tenant
+    TenantUtils.assertSameTenant(org.getOwnerTenantUuid(), PositionDao.TABLE_NAME,
+        org.getAdministratingPositions(), TenantUtils.BINDING_OUTSIDE_TENANT);
+    TenantUtils.assertApproversInTenant(org.getOwnerTenantUuid(), org.getPlanningApprovalSteps());
+    TenantUtils.assertApproversInTenant(org.getOwnerTenantUuid(), org.getApprovalSteps());
     final Organization created;
-    org.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
     try {
       created = dao.insert(org);
     } catch (UnableToExecuteStatementException e) {
@@ -165,6 +174,12 @@ public class OrganizationResource {
     final Organization existing = dao.getByUuid(org.getUuid());
     assertPermission(user, org.getUuid());
     DaoUtils.assertObjectIsFresh(org, existing, force);
+    // TP-16/TP-21/TP-27: authority-bearing bindings stay within the organization's tenant
+    TenantUtils.assertSameTenant(existing.getOwnerTenantUuid(), PositionDao.TABLE_NAME,
+        org.getAdministratingPositions(), TenantUtils.BINDING_OUTSIDE_TENANT);
+    TenantUtils.assertApproversInTenant(existing.getOwnerTenantUuid(),
+        org.getPlanningApprovalSteps());
+    TenantUtils.assertApproversInTenant(existing.getOwnerTenantUuid(), org.getApprovalSteps());
 
     // Check for loops in the hierarchy
     checkForLoops(org.getUuid(), org.getParentOrgUuid());

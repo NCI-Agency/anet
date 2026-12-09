@@ -100,6 +100,9 @@ public class LocationResource {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Location name must not be empty");
     }
     l.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
+    // TP-16/TP-21: approver positions stay within the location's tenant
+    TenantUtils.assertApproversInTenant(l.getOwnerTenantUuid(), l.getPlanningApprovalSteps());
+    TenantUtils.assertApproversInTenant(l.getOwnerTenantUuid(), l.getApprovalSteps());
     final Location created = dao.insert(l);
     if (l.getPlanningApprovalSteps() != null) {
       // Create the planning approval steps
@@ -149,6 +152,10 @@ public class LocationResource {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, AuthUtils.UNAUTH_MESSAGE);
     }
     DaoUtils.assertObjectIsFresh(l, existing, force);
+    // TP-16/TP-21: approver positions stay within the location's tenant
+    TenantUtils.assertApproversInTenant(existing.getOwnerTenantUuid(),
+        l.getPlanningApprovalSteps());
+    TenantUtils.assertApproversInTenant(existing.getOwnerTenantUuid(), l.getApprovalSteps());
 
     // Check for loops in the hierarchy
     checkForLoops(l.getUuid(), l.getParentLocations());

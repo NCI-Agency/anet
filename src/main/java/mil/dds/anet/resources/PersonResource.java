@@ -33,6 +33,7 @@ import mil.dds.anet.emails.TenantAccessRequestEmail;
 import mil.dds.anet.graphql.AllowUnverifiedUsers;
 import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
+import mil.dds.anet.utils.MembershipUtils;
 import mil.dds.anet.utils.ResourceUtils;
 import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.utils.Utils;
@@ -266,6 +267,10 @@ public class PersonResource {
         // Tenant admin can only update users in their own tenant
         dao.updateTenantForPerson(user.getTenantUuid(), p.getUuid(),
             Boolean.TRUE.equals(p.getUser()));
+      }
+      if (!Objects.equals(existing.getTenantUuid(), dao.getByUuid(p.getUuid()).getTenantUuid())) {
+        // Release their primary position in their previous tenant
+        MembershipUtils.afterMembershipChange(user, p);
       }
     }
 
