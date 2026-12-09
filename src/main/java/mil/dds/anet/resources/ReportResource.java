@@ -258,6 +258,8 @@ public class ReportResource {
     // Certain properties may not be changed through an update request
     r.setState(existing.getState());
     r.setApprovalStepUuid(existing.getApprovalStepUuid());
+    // The owner is never taken from the input
+    r.setOwnerTenantUuid(existing.getOwnerTenantUuid());
     // Only *existing* authors can change a report!
     final boolean isAuthor = existing.isAuthor(editor);
     assertCanUpdateReport(r, editor, isAuthor);
@@ -521,22 +523,16 @@ public class ReportResource {
     return numRows;
   }
 
+  /**
+   * Administrators (of either type) have full privileges on the reports owned by the tenant they
+   * act for; sharing a report with a tenant does not give that tenant's administrators these
+   * privileges (TP-04).
+   */
   private static boolean hasAdminPrivilegesForReport(Person approver, Report r) {
     if (r == null || approver == null) {
       return false;
     }
-    if (AuthUtils.isAdmin(approver)) {
-      return true;
-    }
-    if (AuthUtils.isTenantAdmin(approver)) {
-      if (Boolean.TRUE.equals(r.getAllTenants())) {
-        return true;
-      }
-      final AnetObjectEngine anetObjectEngine = ApplicationContextProvider.getEngine();
-      final List<Tenant> reportTenants = r.loadTenants(anetObjectEngine.getContext()).join();
-      return reportTenants.stream().anyMatch(t -> AuthUtils.isFromSameTenant(approver, t));
-    }
-    return false;
+    return AuthUtils.isTenantAdminFor(approver, r.getOwnerTenantUuid());
   }
 
   @GraphQLMutation(name = "rejectReport")

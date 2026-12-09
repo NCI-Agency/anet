@@ -61,6 +61,17 @@ public class TenantUtils {
   }
 
   /**
+   * @return the acting tenant of the user, or null when they have none (no tenant, or not active)
+   */
+  public static String findActingTenantUuid(Person user) {
+    try {
+      return getActingTenantUuid(user);
+    } catch (ResponseStatusException e) {
+      return null;
+    }
+  }
+
+  /**
    * The acting tenant is asked for with every record a request authorizes. The user of a request is
    * a copy made for that request, and remembers the tenant found active, so it is looked up only
    * once per request.

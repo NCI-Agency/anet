@@ -134,7 +134,8 @@ public class NoteDao extends AnetBaseDao<Note, AbstractSearchQuery<?>> {
         .load(context, FkDataLoaderKey.NOTE_RELATED_OBJECT_NOTES, relatedObjectUuid)
         .thenApply(notes -> notes.stream().filter(note -> {
           try {
-            return hasNotePermission(user, note.getAuthorUuid(), UpdateType.READ);
+            return hasNotePermission(user, note.getAuthorUuid(), note.getOwnerTenantUuid(),
+                UpdateType.READ);
           } catch (Exception e) {
             // something wrong with the note, just filter it out
             return false;
@@ -249,16 +250,19 @@ public class NoteDao extends AnetBaseDao<Note, AbstractSearchQuery<?>> {
 
   @Transactional
   public boolean hasNotePermission(final Person user, final String authorUuid,
-      final UpdateType updateType) {
-    // Admins always have access
+      final String ownerTenantUuid, final UpdateType updateType) {
+    // Admins of the note's tenant always have access
     // Note that system user means this is called through e.g. a worker or a merge function
-    if (Person.isSystemUser(user) || AuthUtils.isAdmin(user)) {
+    if (Person.isSystemUser(user) || (ownerTenantUuid == null ? AuthUtils.isAdmin(user)
+        : AuthUtils.isAdminFor(user, ownerTenantUuid))) {
       return true;
     }
 
     return switch (updateType) {
       case CREATE, READ -> true;
-      case UPDATE, DELETE -> Objects.equals(authorUuid, DaoUtils.getUuid(user));
+      // TP-36: authorship grants no rights outside the note's owning tenant
+      case UPDATE, DELETE -> Objects.equals(authorUuid, DaoUtils.getUuid(user))
+          && AuthUtils.isInActingTenant(user, ownerTenantUuid);
     };
   }
 

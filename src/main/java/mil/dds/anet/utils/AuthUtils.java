@@ -4,6 +4,7 @@ import graphql.GraphQLContext;
 import java.lang.invoke.MethodHandles;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Supplier;
 import mil.dds.anet.beans.AccessToken;
 import mil.dds.anet.beans.Organization;
 import mil.dds.anet.beans.Person;
@@ -11,9 +12,12 @@ import mil.dds.anet.beans.Position;
 import mil.dds.anet.beans.Position.PositionType;
 import mil.dds.anet.beans.Task;
 import mil.dds.anet.beans.Tenant;
+import mil.dds.anet.beans.WithOwnerTenant;
 import mil.dds.anet.beans.search.OrganizationSearchQuery;
 import mil.dds.anet.beans.search.TaskSearchQuery;
 import mil.dds.anet.config.ApplicationContextProvider;
+import mil.dds.anet.database.OrganizationDao;
+import mil.dds.anet.database.TaskDao;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -46,7 +50,67 @@ public class AuthUtils {
     throw new ResponseStatusException(HttpStatus.FORBIDDEN, UNAUTH_MESSAGE);
   }
 
+  /**
+   * @return whether the record owner is the tenant the user acts for; administrative authority
+   *         never extends to records of another tenant, even when they are visible or shared
+   *         (TP-04, TP-23)
+   */
+  public static boolean isInActingTenant(Person user, String ownerTenantUuid) {
+    if (ownerTenantUuid == null) {
+      return false;
+    }
+    if (Person.isSystemUser(user)) {
+      return true;
+    }
+    return ownerTenantUuid.equals(TenantUtils.findActingTenantUuid(user));
+  }
+
+  /**
+   * @return whether the user is an ANET administrator acting for the tenant that owns a record
+   */
+  public static boolean isAdminFor(Person user, String ownerTenantUuid) {
+    return isAdmin(user) && isInActingTenant(user, ownerTenantUuid);
+  }
+
+  /**
+   * @return whether the user is a (tenant) administrator acting for the tenant that owns a record
+   */
+  public static boolean isTenantAdminFor(Person user, String ownerTenantUuid) {
+    return isTenantAdmin(user) && isInActingTenant(user, ownerTenantUuid);
+  }
+
+  public static void assertTenantAdministratorFor(Person user, String ownerTenantUuid) {
+    logger.debug("Asserting tenant admin status for {} in tenant {}", user, ownerTenantUuid);
+    if (!isTenantAdminFor(user, ownerTenantUuid)) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, UNAUTH_MESSAGE);
+    }
+  }
+
+  /**
+   * Assert that the user is a (tenant) administrator acting for the owning tenant of every given
+   * record (e.g. both sides of a merge); a missing record or owner is refused.
+   */
+  public static void assertTenantAdministratorForAll(Person user, WithOwnerTenant... records) {
+    for (final WithOwnerTenant owned : records) {
+      assertTenantAdministratorFor(user, owned == null ? null : owned.getOwnerTenantUuid());
+    }
+  }
+
+  public static String getOrganizationOwnerTenantUuid(String organizationUuid) {
+    return TenantUtils.getOwnerTenantUuid(OrganizationDao.TABLE_NAME, organizationUuid);
+  }
+
   public static boolean canAdministrateOrg(final Person user, final String organizationUuid) {
+    return canAdministrateOrg(user, organizationUuid,
+        () -> getOrganizationOwnerTenantUuid(organizationUuid));
+  }
+
+  /**
+   * @param ownerTenantUuid gives the owner of the organization; only asked for when the user's
+   *        position could administrate it
+   */
+  public static boolean canAdministrateOrg(final Person user, final String organizationUuid,
+      final Supplier<String> ownerTenantUuid) {
     if (organizationUuid == null) {
       logger.debug("Organization {} is null or has a null UUID in canAdministrateOrg check for {}",
           organizationUuid, user);
@@ -55,6 +119,14 @@ public class AuthUtils {
     Position position = DaoUtils.getPosition(user);
     if (position == null) {
       logger.debug("User {} has no position, hence no permissions", user);
+      return false;
+    }
+    if (!isPrivileged(position)) {
+      return false;
+    }
+    if (!isInActingTenant(user, ownerTenantUuid.get())) {
+      logger.debug("Organization {} is not owned by the acting tenant of {}", organizationUuid,
+          user);
       return false;
     }
     if (position.getType() == PositionType.ADMINISTRATOR) {
@@ -97,6 +169,16 @@ public class AuthUtils {
     return false;
   }
 
+  /**
+   * Only these positions can administrate organizations or be responsible for tasks; checking this
+   * first saves looking up the owner of the record for everyone else.
+   */
+  private static boolean isPrivileged(final Position position) {
+    return position.getType() == PositionType.ADMINISTRATOR
+        || position.getType() == PositionType.TENANT_ADMINISTRATOR
+        || position.getType() == PositionType.SUPERUSER;
+  }
+
   public static void assertCanAdministrateOrg(Person user, String organizationUuid) {
     // log injection possibility here?
     logger.debug("Asserting canAdministrateOrg status for {} in {}", user, organizationUuid);
@@ -130,6 +212,13 @@ public class AuthUtils {
     Position position = DaoUtils.getPosition(user);
     if (position == null) {
       logger.debug("User {} has no position, hence no permissions", user);
+      return false;
+    }
+    if (!isPrivileged(position)) {
+      return false;
+    }
+    if (!isInActingTenant(user, TenantUtils.getOwnerTenantUuid(TaskDao.TABLE_NAME, taskUuid))) {
+      logger.debug("Task {} is not owned by the acting tenant of {}", taskUuid, user);
       return false;
     }
     if (position.getType() == PositionType.ADMINISTRATOR) {

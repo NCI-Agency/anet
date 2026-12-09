@@ -31,6 +31,7 @@ import mil.dds.anet.database.mappers.GenericRelatedObjectMapper;
 import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.FkDataLoaderKey;
+import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.utils.Utils;
 import mil.dds.anet.views.AbstractAnetBean;
 import mil.dds.anet.views.ForeignKeyFetcher;
@@ -294,13 +295,25 @@ public class AssessmentDao extends AnetBaseDao<Assessment, AbstractSearchQuery<?
     }
   }
 
+  private static String getOwnerTenantUuid(final Assessment assessment) {
+    if (assessment.getOwnerTenantUuid() != null) {
+      return assessment.getOwnerTenantUuid();
+    }
+    // A new assessment: derive the owner it will get
+    try {
+      return TenantUtils.getOwnerTenantUuidForAssessment(assessment.getAssessmentRelatedObjects());
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
   @Transactional
   public boolean hasAssessmentPermission(final Person user,
       final Set<String> authorizationGroupUuids, final Assessment assessment,
       final UpdateType updateType) {
-    // Admins always have access
+    // Admins of the assessment's tenant always have access
     // Note that system user means this is called through e.g. a worker or a merge function
-    if (Person.isSystemUser(user) || AuthUtils.isAdmin(user)) {
+    if (Person.isSystemUser(user) || AuthUtils.isAdminFor(user, getOwnerTenantUuid(assessment))) {
       return true;
     }
 

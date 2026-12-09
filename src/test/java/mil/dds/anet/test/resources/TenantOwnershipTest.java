@@ -10,9 +10,13 @@ import mil.dds.anet.test.AnetApplicationTest;
 import mil.dds.anet.test.TestData;
 import mil.dds.anet.test.client.GenericRelatedObjectInput;
 import mil.dds.anet.test.client.Location;
+import mil.dds.anet.test.client.LocationInput;
 import mil.dds.anet.test.client.Note;
 import mil.dds.anet.test.client.NoteInput;
 import mil.dds.anet.test.client.Person;
+import mil.dds.anet.test.client.PersonInput;
+import mil.dds.anet.test.client.Report;
+import mil.dds.anet.test.client.ReportInput;
 import mil.dds.anet.test.client.Tenant;
 import mil.dds.anet.test.client.TenantInput;
 import org.apache.commons.lang3.exception.ExceptionUtils;
@@ -26,10 +30,14 @@ class TenantOwnershipTest extends AnetApplicationTest {
   private static final String INACTIVE_TENANT = "Test Facility";
   // A base-data user that is otherwise not used by the server-side tests
   private static final String MOVING_USER = "dwight";
+  // An ANET administrator who is otherwise not used by these tests
+  private static final String OTHER_ADMIN = "michael";
 
   private static final String TENANT_FIELDS =
       "{ uuid name status emailAddresses updatedAt" + " members { uuid familyName givenName } }";
   private static final String OWNED_FIELDS = "{ uuid ownerTenant { uuid name } }";
+  private static final String LOCATION_FIELDS =
+      "{ uuid name status type lat lng updatedAt ownerTenant { uuid name } }";
   private static final String PERSON_OWNED_FIELDS = "{ uuid user ownerTenant { uuid name } }";
 
   @Test
@@ -84,6 +92,71 @@ class TenantOwnershipTest extends AnetApplicationTest {
     }
     final Person restored =
         withCredentials(MOVING_USER, t -> queryExecutor.me(PERSON_OWNED_FIELDS));
+    assertOwner(restored.getOwnerTenant(), initialTenant);
+  }
+
+  @Test
+  void testAdministratorsActWithinTheirTenant() {
+    final Tenant initialTenant = getTenant(INITIAL_TENANT);
+    final Tenant activeTenant = getTenant(ACTIVE_TENANT);
+    final Person otherAdmin =
+        withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_OWNED_FIELDS));
+    final Person movingUser = withCredentials(MOVING_USER,
+        t -> queryExecutor.me("{ uuid familyName givenName user ownerTenant { uuid } }"));
+
+    // Records of the initial tenant
+    final Location location1 = withCredentials(adminUser, t -> mutationExecutor
+        .createLocation(LOCATION_FIELDS, TestData.createLocationInput("Admin scope 1", 50.2, 5.2)));
+    final Location location2 = withCredentials(adminUser, t -> mutationExecutor
+        .createLocation(LOCATION_FIELDS, TestData.createLocationInput("Admin scope 2", 50.3, 5.3)));
+    // Shared with the user's tenant, as the client does
+    final ReportInput reportInput = ReportInput.builder().withIntent("Admin scope draft report")
+        .withReportPeople(getReportPeopleInput(List.of(personToReportAuthor(getJackJackson()))))
+        .withTenants(List.of(getTenantInput(initialTenant))).build();
+    final Report draft =
+        withCredentials(jackUser, t -> mutationExecutor.createReport(OWNED_FIELDS, reportInput));
+    final PersonInput movingUserInput = PersonInput.builder().withUuid(movingUser.getUuid())
+        .withFamilyName(movingUser.getFamilyName()).withGivenName(movingUser.getGivenName())
+        .withUser(true).build();
+    final LocationInput location1Input = getLocationInput(location1);
+
+    try {
+      // Move the other administrator to Department Q; they now act for that tenant
+      updateMembers(activeTenant, otherAdmin, true);
+
+      // Being an ANET administrator does not allow changing or merging the initial tenant's records
+      expectError(WebClientResponseException.Forbidden.class, () -> withCredentials(OTHER_ADMIN,
+          t -> mutationExecutor.updateLocation("", true, location1Input)));
+      expectError(WebClientResponseException.Forbidden.class, () -> withCredentials(OTHER_ADMIN,
+          t -> mutationExecutor.mergeLocations("", location2.getUuid(), location1Input)));
+      expectError(WebClientResponseException.Forbidden.class, () -> withCredentials(OTHER_ADMIN,
+          t -> mutationExecutor.updatePerson("", true, movingUserInput)));
+
+      // Records of Department Q are out of reach of the initial tenant's administrator
+      final Location location3 =
+          withCredentials(OTHER_ADMIN, t -> mutationExecutor.createLocation(LOCATION_FIELDS,
+              TestData.createLocationInput("Admin scope 3", 50.4, 5.4)));
+      assertOwner(location3.getOwnerTenant(), activeTenant);
+      final LocationInput location3Input = getLocationInput(location3);
+      expectError(WebClientResponseException.Forbidden.class, () -> withCredentials(adminUser,
+          t -> mutationExecutor.updateLocation("", true, location3Input)));
+      expectError(WebClientResponseException.Forbidden.class, () -> withCredentials(adminUser,
+          t -> mutationExecutor.mergeLocations("", location3.getUuid(), location1Input)));
+      final Integer nrUpdated = withCredentials(OTHER_ADMIN,
+          t -> mutationExecutor.updateLocation("", true, location3Input));
+      assertThat(nrUpdated).isOne();
+
+      // The initial tenant's administrator can see its draft report
+      final Report seen =
+          withCredentials(adminUser, t -> queryExecutor.report(OWNED_FIELDS, draft.getUuid()));
+      assertOwner(seen.getOwnerTenant(), initialTenant);
+    } finally {
+      // Restore the original membership
+      updateMembers(initialTenant, otherAdmin, true);
+      withCredentials(adminUser, t -> mutationExecutor.deleteReport("", draft.getUuid()));
+    }
+    final Person restored =
+        withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_OWNED_FIELDS));
     assertOwner(restored.getOwnerTenant(), initialTenant);
   }
 

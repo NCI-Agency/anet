@@ -144,6 +144,10 @@ public class LocationResource {
     final Person user = DaoUtils.getUserFromContext(context);
     final Location existing = dao.getByUuid(l.getUuid());
     assertPermission(user, DaoUtils.getUuid(l));
+    // TP-12: a shared location can only be changed by its owning tenant
+    if (existing == null || !AuthUtils.isInActingTenant(user, existing.getOwnerTenantUuid())) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, AuthUtils.UNAUTH_MESSAGE);
+    }
     DaoUtils.assertObjectIsFresh(l, existing, force);
 
     // Check for loops in the hierarchy
@@ -204,6 +208,9 @@ public class LocationResource {
     final Location loserLocation = dao.getByUuid(loserUuid);
 
     AuthUtils.assertTenantAdministrator(user);
+    // TP-04/TP-39: both must be owned by the tenant the administrator acts for
+    AuthUtils.assertTenantAdministratorForAll(user, loserLocation,
+        dao.getByUuid(DaoUtils.getUuid(winnerLocation)));
     // Check that given two locations can be merged
     areLocationsMergeable(winnerLocation, loserLocation);
     validateLocation(winnerLocation);

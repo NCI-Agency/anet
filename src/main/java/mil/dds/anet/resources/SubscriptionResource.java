@@ -11,10 +11,12 @@ import mil.dds.anet.beans.Subscription;
 import mil.dds.anet.beans.lists.AnetBeanList;
 import mil.dds.anet.beans.search.SubscriptionSearchQuery;
 import mil.dds.anet.database.AuditTrailDao;
+import mil.dds.anet.database.PositionDao;
 import mil.dds.anet.database.SubscriptionDao;
 import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.ResponseUtils;
+import mil.dds.anet.utils.TenantUtils;
 import org.jdbi.v3.core.statement.UnableToExecuteStatementException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -99,7 +101,9 @@ public class SubscriptionResource {
 
   private void checkPermission(Subscription s, Person user) {
     final Position position = DaoUtils.getPosition(user);
-    if (!s.getSubscriberUuid().equals(DaoUtils.getUuid(position)) && !AuthUtils.isAdmin(user)) {
+    // A subscription belongs to the subscriber position's tenant, through its organization
+    if (!s.getSubscriberUuid().equals(DaoUtils.getUuid(position)) && !AuthUtils.isAdminFor(user,
+        TenantUtils.getOwnerTenantUuid(PositionDao.TABLE_NAME, s.getSubscriberUuid()))) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN,
           "Only the subscriber or an admin can do this");
     }

@@ -275,6 +275,9 @@ public class TaskResource {
     AuthUtils.assertTenantAdministrator(user);
 
     final var loserTask = dao.getByUuid(loserUuid);
+    // TP-04/TP-39: both must be owned by the administrator's tenant
+    AuthUtils.assertTenantAdministratorForAll(user, loserTask,
+        dao.getByUuid(DaoUtils.getUuid(winnerTask)));
     checkWhetherTasksAreMergeable(winnerTask, loserTask);
     // Check for loops in the hierarchy
     checkForLoops(winnerTask.getUuid(), winnerTask.getParentTaskUuid());

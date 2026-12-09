@@ -19,6 +19,7 @@ import mil.dds.anet.utils.AnetAuditLogger;
 import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.FkDataLoaderKey;
+import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.utils.Utils;
 import mil.dds.anet.views.ForeignKeyFetcher;
 import org.jdbi.v3.core.Handle;
@@ -228,9 +229,10 @@ public class CustomSensitiveInformationDao
   @Transactional
   public boolean hasCustomSensitiveInformationAuthorization(final Person user,
       final Set<String> userAuthorizationGroupUuids, final CustomSensitiveInformation csi) {
-    // Admins always have access
+    // Admins of the owning tenant of the related object always have access
     // Note that system user means this is called through e.g. a worker or a merge function
-    if (Person.isSystemUser(user) || AuthUtils.isAdmin(user)) {
+    if (Person.isSystemUser(user) || AuthUtils.isAdminFor(user,
+        TenantUtils.getOwnerTenantUuid(csi.getRelatedObjectType(), csi.getRelatedObjectUuid()))) {
       return true;
     }
 

@@ -363,15 +363,18 @@ public class DaoUtils {
       // Always restrict by current tenant
       sql = "(%1$s.\"allTenants\" IS TRUE OR %1$s.uuid IN ("
           + " SELECT \"reportUuid\" FROM \"reportTenants\" WHERE \"tenantUuid\" = :currentTenantUuid))";
-      if (!AuthUtils.isTenantAdmin(user)) {
-        // Users can see their own reports, or non-draft/non-rejected reports, or reports pending
-        // their approval
-        sql = "(" + sql + "AND ((%1$s.uuid IN (SELECT \"reportUuid\" FROM \"reportPeople\""
-            + " WHERE \"isAuthor\" = :isAuthor AND \"personUuid\" = :userUuid))"
-            + " OR (%1$s.state NOT IN (:draftState, :rejectedState))"
-            + " OR (%1$s.\"approvalStepUuid\" IN ("
-            + " SELECT \"approvalStepUuid\" FROM approvers WHERE \"positionUuid\" IN ("
-            + " SELECT uuid FROM positions WHERE \"currentPersonUuid\" = :userUuid)))))";
+      // Users can see their own reports, or non-draft/non-rejected reports, or reports pending
+      // their approval
+      sql = "(" + sql + " AND (" + "(%1$s.uuid IN (SELECT \"reportUuid\" FROM \"reportPeople\""
+          + " WHERE \"isAuthor\" = :isAuthor AND \"personUuid\" = :userUuid))"
+          + " OR (%1$s.state NOT IN (:draftState, :rejectedState))"
+          + " OR (%1$s.\"approvalStepUuid\" IN ("
+          + " SELECT \"approvalStepUuid\" FROM approvers WHERE \"positionUuid\" IN ("
+          + " SELECT uuid FROM positions WHERE \"currentPersonUuid\" = :userUuid)))))";
+      if (AuthUtils.isTenantAdmin(user)) {
+        // Administrators also see every report owned by the tenant they act for, shared or not;
+        // but not the drafts of reports another tenant merely shares with them (TP-04)
+        sql = "((%1$s.\"ownerTenantUuid\" = :adminTenantUuid) OR " + sql + ")";
       }
     } else {
       sql = "FALSE";
@@ -387,12 +390,13 @@ public class DaoUtils {
       params.put("accessTokenUuid", accessToken.getUuid());
     } else if (principal instanceof Person user) {
       params.put("currentTenantUuid", user.getCurrentTenantUuid());
-      if (!AuthUtils.isTenantAdmin(user)) {
-        params.put("draftState", getEnumId(Report.ReportState.DRAFT));
-        params.put("rejectedState", getEnumId(Report.ReportState.REJECTED));
-        params.put("isAuthor", true);
-        params.put("userUuid", getUuid(user));
+      if (AuthUtils.isTenantAdmin(user)) {
+        params.put("adminTenantUuid", TenantUtils.findActingTenantUuid(user));
       }
+      params.put("draftState", getEnumId(Report.ReportState.DRAFT));
+      params.put("rejectedState", getEnumId(Report.ReportState.REJECTED));
+      params.put("isAuthor", true);
+      params.put("userUuid", getUuid(user));
     }
     return params;
   }

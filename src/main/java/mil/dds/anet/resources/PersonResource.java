@@ -144,6 +144,12 @@ public class PersonResource {
     if (editor.getUuid().equals(subject.getUuid())) {
       return true;
     }
+    // TP-04: only people owned by the tenant the editor acts for; unassigned people (awaiting a
+    // tenant) can be handled by administrators
+    if (!create && (subject.getOwnerTenantUuid() == null ? !AuthUtils.isTenantAdmin(editor)
+        : !AuthUtils.isInActingTenant(editor, subject.getOwnerTenantUuid()))) {
+      return false;
+    }
     final Position editorPos = editor.getPosition();
     if (editorPos == null) {
       return false;
@@ -283,6 +289,11 @@ public class PersonResource {
     final Person user = DaoUtils.getUserFromContext(context);
     // TODO: tenant admins in the same tenant should also be allowed?
     AuthUtils.assertAdministrator(user);
+    final Person existingPerson = dao.getByUuid(p.getUuid());
+    if (existingPerson == null) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Person not found");
+    }
+    AuthUtils.assertTenantAdministratorFor(user, existingPerson.getOwnerTenantUuid());
 
     final String existingPositionUuid = DaoUtils.getUuid(p.getPosition());
     ResourceUtils.validateHistoryInput(p.getUuid(), p.getPreviousPositions(), true,
@@ -520,6 +531,8 @@ public class PersonResource {
       // Tenant admins can't merge people from different tenants
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, AuthUtils.UNAUTH_MESSAGE);
     }
+    // TP-04/TP-39: both must be owned by the tenant the administrator acts for
+    AuthUtils.assertTenantAdministratorForAll(user, existingWinner, loser);
 
     int numRows = dao.mergePeople(winner, loser, useWinnerPositionHistory);
     if (numRows == 0) {

@@ -78,6 +78,10 @@ public class AuthorizationGroupResource {
     final List<Position> existingAdministrativePositions =
         dao.getAdministrativePositionsForAuthorizationGroup(
             ApplicationContextProvider.getEngine().getContext(), DaoUtils.getUuid(a)).join();
+    // Only within the owning tenant (TP-04)
+    if (existing == null || !AuthUtils.isInActingTenant(user, existing.getOwnerTenantUuid())) {
+      throw new ResponseStatusException(HttpStatus.FORBIDDEN, AuthUtils.UNAUTH_MESSAGE);
+    }
     // User has to be admin or must hold an administrative position for the community
     if (!AuthUtils.isTenantAdmin(user)) {
       final Position userPosition = DaoUtils.getPosition(user);

@@ -38,6 +38,12 @@ public class EventSeriesResource {
   }
 
   public static boolean hasPermission(final Person user, final EventSeries eventSeries) {
+    // Only within the owning tenant (TP-04); without an owner it is new, and will be owned by the
+    // acting tenant
+    final String ownerTenantUuid = eventSeries.getOwnerTenantUuid();
+    if (ownerTenantUuid != null && !AuthUtils.isInActingTenant(user, ownerTenantUuid)) {
+      return false;
+    }
     return AuthUtils.isTenantAdmin(user)
         || AuthUtils.canAdministrateOrg(user, eventSeries.getAdminOrgUuid());
   }
@@ -131,6 +137,9 @@ public class EventSeriesResource {
     AuthUtils.assertTenantAdministrator(user);
 
     final var loserEventSeries = dao.getByUuid(loserUuid);
+    // TP-04/TP-39: both must be owned by the tenant the administrator acts for
+    AuthUtils.assertTenantAdministratorForAll(user, loserEventSeries,
+        dao.getByUuid(DaoUtils.getUuid(winnerEventSeries)));
     checkWhetherEventSeriesAreMergeable(winnerEventSeries, loserEventSeries);
     final var numberOfAffectedRows = dao.mergeEventSeries(loserEventSeries, winnerEventSeries);
     if (numberOfAffectedRows == 0) {

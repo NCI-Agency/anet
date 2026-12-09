@@ -36,7 +36,7 @@ public class NoteResource {
       @GraphQLArgument(name = "note") Note n) {
     final Person user = DaoUtils.getUserFromContext(context);
     n.setAuthorUuid(DaoUtils.getUuid(user));
-    checkNotePermission(user, n.getAuthorUuid(), UpdateType.CREATE);
+    checkNotePermission(user, n.getAuthorUuid(), null, UpdateType.CREATE);
     ResourceUtils.checkAndFixNote(n);
     n.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
     n = dao.insert(n);
@@ -51,8 +51,8 @@ public class NoteResource {
   }
 
   private void checkNotePermission(final Person user, final String authorUuid,
-      final UpdateType updateType) {
-    if (!dao.hasNotePermission(user, authorUuid, updateType)) {
+      final String ownerTenantUuid, final UpdateType updateType) {
+    if (!dao.hasNotePermission(user, authorUuid, ownerTenantUuid, updateType)) {
       // Don't provide too much information, just say it is "denied"
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Permission denied");
     }
@@ -67,7 +67,8 @@ public class NoteResource {
     if (original == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Note not found");
     }
-    checkNotePermission(user, original.getAuthorUuid(), UpdateType.UPDATE);
+    checkNotePermission(user, original.getAuthorUuid(), original.getOwnerTenantUuid(),
+        UpdateType.UPDATE);
     DaoUtils.assertObjectIsFresh(n, original, force);
 
     ResourceUtils.checkAndFixNote(n);
@@ -94,7 +95,7 @@ public class NoteResource {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Note not found");
     }
     final Person user = DaoUtils.getUserFromContext(context);
-    checkNotePermission(user, n.getAuthorUuid(), UpdateType.DELETE);
+    checkNotePermission(user, n.getAuthorUuid(), n.getOwnerTenantUuid(), UpdateType.DELETE);
     n.loadNoteRelatedObjects(engine.getContext()).join();
     final int numRows = dao.delete(noteUuid);
     if (numRows == 0) {

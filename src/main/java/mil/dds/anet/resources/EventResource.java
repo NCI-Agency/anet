@@ -43,6 +43,12 @@ public class EventResource {
   }
 
   public static boolean hasPermission(final Person user, final Event event) {
+    // Only within the owning tenant (TP-04); without an owner it is new, and will be owned by the
+    // acting tenant
+    final String ownerTenantUuid = event.getOwnerTenantUuid();
+    if (ownerTenantUuid != null && !AuthUtils.isInActingTenant(user, ownerTenantUuid)) {
+      return false;
+    }
     return AuthUtils.isTenantAdmin(user)
         || AuthUtils.canAdministrateOrg(user, event.getAdminOrgUuid());
   }

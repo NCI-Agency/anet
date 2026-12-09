@@ -70,6 +70,8 @@ public class AssessmentResource {
     if (original == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Assessment not found");
     }
+    // The owner is never taken from the input
+    a.setOwnerTenantUuid(original.getOwnerTenantUuid());
     checkAssessmentPermission(user, a, UpdateType.UPDATE);
     DaoUtils.assertObjectIsFresh(a, original, force);
 

@@ -6,6 +6,7 @@ import io.leangen.graphql.annotations.GraphQLMutation;
 import io.leangen.graphql.annotations.GraphQLQuery;
 import io.leangen.graphql.annotations.GraphQLRootContext;
 import java.time.Instant;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import mil.dds.anet.AnetObjectEngine;
@@ -59,6 +60,11 @@ public class PositionResource {
       if (AuthUtils.isAdmin(user)) {
         return true;
       } else if (AuthUtils.isTenantAdmin(user)) {
+        // Only in organizations of the tenant they act for (TP-04)
+        if (!AuthUtils.isInActingTenant(user,
+            AuthUtils.getOrganizationOwnerTenantUuid(position.getOrganizationUuid()))) {
+          return false;
+        }
         if (position.getPersonUuid() == null) {
           return true;
         }
@@ -231,6 +237,11 @@ public class PositionResource {
     final Position existing = dao.getByUuid(pos.getUuid());
     // TODO: tenant admins should also be allowed?
     AuthUtils.assertAdministrator(user);
+    if (existing == null) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Position not found");
+    }
+    AuthUtils.assertTenantAdministratorFor(user,
+        AuthUtils.getOrganizationOwnerTenantUuid(existing.getOrganizationUuid()));
 
     ResourceUtils.validateHistoryInput(pos.getUuid(), pos.getPreviousPeople(), false,
         existing.getPersonUuid());
@@ -378,10 +389,15 @@ public class PositionResource {
     if (existingWinnerPosition == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Winner not found");
     }
-
     final Position loserPosition = dao.getByUuid(loserUuid);
     if (loserPosition == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Loser not found");
+    }
+    // TP-04/TP-39: both must belong to the tenant the administrator acts for (a position belongs
+    // to the tenant of its organization)
+    for (final Position position : List.of(existingWinnerPosition, loserPosition)) {
+      AuthUtils.assertTenantAdministratorFor(user,
+          AuthUtils.getOrganizationOwnerTenantUuid(position.getOrganizationUuid()));
     }
 
     if (!AuthUtils.isAdmin(user)) {

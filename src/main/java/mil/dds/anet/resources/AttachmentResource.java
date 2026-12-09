@@ -188,8 +188,10 @@ public class AttachmentResource {
     final Attachment existing = getAttachment(DaoUtils.getUuid(attachment));
     DaoUtils.assertObjectIsFresh(attachment, existing, force);
 
-    final boolean isTenantAdmin = AuthUtils.isTenantAdmin(user);
-    final boolean isAuthor = Objects.equals(existing.getAuthorUuid(), DaoUtils.getUuid(user));
+    final boolean isTenantAdmin = AuthUtils.isTenantAdminFor(user, existing.getOwnerTenantUuid());
+    // TP-11: the submitter is provenance only; it grants no access outside the owning tenant
+    final boolean isAuthor = Objects.equals(existing.getAuthorUuid(), DaoUtils.getUuid(user))
+        && AuthUtils.isInActingTenant(user, existing.getOwnerTenantUuid());
     final boolean canEditMetadata = isTenantAdmin || isAuthor;
     final boolean hasRelatedObjectsUpdate = attachment.getAttachmentRelatedObjects() != null;
     final boolean hasMetadataChanges = hasAttachmentMetadataChanges(attachment, existing);
@@ -385,13 +387,16 @@ public class AttachmentResource {
 
   private void assertAttachmentPermission(final Person user, final Attachment attachment,
       final String message) {
-    if (AuthUtils.isTenantAdmin(user)) {
+    if (attachment == null ? AuthUtils.isTenantAdmin(user)
+        : AuthUtils.isTenantAdminFor(user, attachment.getOwnerTenantUuid())) {
       return;
     }
     final var attachmentSettings = getAttachmentSettings();
     final Boolean restrictToAdmins = (Boolean) attachmentSettings.get("restrictToAdmins");
+    // TP-11: the submitter is provenance only; it grants no access outside the owning tenant
     final boolean isAuthor =
-        attachment == null || Objects.equals(attachment.getAuthorUuid(), DaoUtils.getUuid(user));
+        attachment == null || (Objects.equals(attachment.getAuthorUuid(), DaoUtils.getUuid(user))
+            && AuthUtils.isInActingTenant(user, attachment.getOwnerTenantUuid()));
     if (Boolean.TRUE.equals(restrictToAdmins) || !isAuthor) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, message);
     }
