@@ -96,7 +96,7 @@
     "xhr2": "0.2.1"
   },
   "dependencies": {
-    "@apollo/client": "4.3.8",
+    "@apollo/client": "4.3.9",
     "@blueprintjs/core": "6.23.3",
     "@blueprintjs/datetime": "6.3.5",
     "@emotion/react": "11.14.0",
@@ -107,7 +107,7 @@
     "@fullcalendar/list": "6.1.22",
     "@fullcalendar/react": "6.1.22",
     "@fullcalendar/timegrid": "6.1.22",
-    "axios": "1.21.1",
+    "axios": "1.22.0",
     "bootstrap": "5.3.9",
     "change-case": "5.4.4",
     "classnames": "2.5.1",
@@ -118,7 +118,7 @@
     "file-saver": "2.0.5",
     "formik": "2.4.9",
     "geographiclib-mgrs": "1.0.7",
-    "graphiql": "6.0.1",
+    "graphiql": "6.1.0",
     "graphql": "17.1.0",
     "html-to-image": "1.11.11",
     "jsonpath-plus": "11.3.0",
