@@ -2,8 +2,8 @@ package mil.dds.anet.services;
 
 import java.time.Instant;
 import microsoft.exchange.webservices.data.property.complex.FileAttachment;
+import mil.dds.anet.beans.Tenant;
 
 public interface IMartTransmissionLogImporterService {
-  void processTransmissionLog(String tenantName, FileAttachment attachment,
-      Instant emailReceivedDate);
+  void processTransmissionLog(Tenant tenant, FileAttachment attachment, Instant emailReceivedDate);
 }

@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import microsoft.exchange.webservices.data.core.exception.service.local.ServiceLocalException;
 import microsoft.exchange.webservices.data.core.service.item.EmailMessage;
@@ -22,9 +23,15 @@ import mil.dds.anet.beans.mart.MartImportedReport;
 import mil.dds.anet.beans.mart.ReportDto;
 import mil.dds.anet.beans.search.MartImportedReportSearchQuery;
 import mil.dds.anet.config.AnetConfig;
+import mil.dds.anet.config.AnetConfig.MartSubmissionMode;
+import mil.dds.anet.config.AnetConfig.TenantProperties;
 import mil.dds.anet.config.AnetDictionary;
+import mil.dds.anet.database.EmailAddressDao;
 import mil.dds.anet.database.JobHistoryDao;
 import mil.dds.anet.database.MartImportedReportDao;
+import mil.dds.anet.database.OrganizationDao;
+import mil.dds.anet.database.PersonDao;
+import mil.dds.anet.database.ReportDao;
 import mil.dds.anet.database.mappers.MapperUtils;
 import mil.dds.anet.services.IMailReceiver;
 import mil.dds.anet.services.IMartReportImporterService;
@@ -43,6 +50,7 @@ import mil.dds.anet.test.resources.PersonResourceTest;
 import mil.dds.anet.test.resources.ReportResourceTest;
 import mil.dds.anet.threads.mart.MartImporterWorker;
 import org.apache.commons.io.IOUtils;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,6 +67,7 @@ import tools.jackson.databind.node.StringNode;
 class MartReportImporterWorkerTest extends AnetApplicationTest {
   private static final String ATTACHMENT_NAME = "default_avatar.png";
   private static final String MART_TENANT = "Tenant #1";
+  private static final String OTHER_TENANT = "Department Q";
 
   private final ObjectMapper ignoringMapper = MapperUtils.getDefaultMapper().rebuild()
       .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -78,7 +87,24 @@ class MartReportImporterWorkerTest extends AnetApplicationTest {
   @Autowired
   private IMartTransmissionLogImporterService martTransmissionLogImporterService;
 
+  @Autowired
+  private PersonDao personDao;
+  @Autowired
+  private EmailAddressDao emailAddressDao;
+
+  @Autowired
+  private mil.dds.anet.AnetObjectEngine engine;
+
+  @Autowired
+  private mil.dds.anet.database.PositionDao positionDao;
+  @Autowired
+  private OrganizationDao organizationDao;
+  @Autowired
+  private ReportDao reportDao;
+
   private MartImporterWorker martReportImporterWorker = null;
+  private String martTenantUuid;
+  private String originalMailboxTenantUuid;
   private Set<Long> existingSequences = Set.of();
 
   private final String missingReportUuid1 = "00000000-0000-4000-8000-000000000002";
@@ -89,6 +115,12 @@ class MartReportImporterWorkerTest extends AnetApplicationTest {
     final boolean executeMartReportImporterTests = Boolean.parseBoolean(
         AnetTestConfiguration.getConfiguration().get("martReportImporterTestsExecute").toString());
     assumeTrue(executeMartReportImporterTests, "Mart importer tests configured to be skipped.");
+
+    // TP-42: the mailbox identifies its receiving tenant by UUID, which differs per database
+    martTenantUuid = tenantDao.getByName(MART_TENANT).getFirst().getUuid();
+    final TenantProperties martMailbox = config.getMart().getTenants().get("mart");
+    originalMailboxTenantUuid = martMailbox.getTenantUuid();
+    martMailbox.setTenantUuid(martTenantUuid);
 
     existingSequences = martImportedReportDao.search(new MartImportedReportSearchQuery()).getList()
         .stream().map(MartImportedReport::getSequence).collect(Collectors.toSet());
@@ -131,8 +163,8 @@ class MartReportImporterWorkerTest extends AnetApplicationTest {
 
     // Mock the mail exchange server
     final IMailReceiver mailReceiverMock = Mockito.mock();
-    when(mailReceiverMock.downloadEmails(
-        Mockito.argThat(tenantProperties -> MART_TENANT.equals(tenantProperties.getTenantName()))))
+    when(mailReceiverMock.downloadEmails(Mockito
+        .argThat(tenantProperties -> martTenantUuid.equals(tenantProperties.getTenantUuid()))))
         .thenReturn(
             // reports and a transmission log (for 10 reports)
             List.of(reportMessage1, reportMessage1dup, reportMessage2, reportMessage3,
@@ -142,7 +174,15 @@ class MartReportImporterWorkerTest extends AnetApplicationTest {
             List.of(reportMessage11));
 
     martReportImporterWorker = new MartImporterWorker(config, dict, jobHistoryDao, mailReceiverMock,
-        martReportImporterService, martTransmissionLogImporterService);
+        martReportImporterService, martTransmissionLogImporterService, tenantDao);
+  }
+
+  @AfterAll
+  void restoreMailbox() {
+    final TenantProperties martMailbox = config.getMart().getTenants().get("mart");
+    if (martMailbox != null) {
+      martMailbox.setTenantUuid(originalMailboxTenantUuid);
+    }
   }
 
   @BeforeEach
@@ -174,41 +214,26 @@ class MartReportImporterWorkerTest extends AnetApplicationTest {
         TestData.createGoodMartReportWithUnknownTaskAndMissingSecurityMarking(4);
 
     // Validate persons created
-    final PersonSearchQueryInput queryPerson =
-        PersonSearchQueryInput.builder().withOrgUuid(List.of(goodReport.getOrganizationUuid()))
-            .withEmailNetwork("Internet").withHasBiography(false).withRank("OF-6").build();
     // The OF-6, came with country trigram = ESP
-    AnetBeanList_Person searchResults = withCredentials("arthur",
-        t -> queryExecutor.personList(getListFields(PersonResourceTest.FIELDS), queryPerson));
-    assertThat(searchResults.getTotalCount()).isPositive();
-    Person person1 = searchResults.getList().getFirst();
+    final Person person1 = getImportedPerson(goodReport, "OF-6", "mart-user@kfor.nato.int");
     assertThat(person1.getPosition().getName()).isEqualTo(goodReport.getPositionName());
     assertThat(person1.getCountry()).isNotNull();
     assertThat(person1.getCountry().getName()).isEqualTo("Spain");
     assertTenant(person1.getOwnerTenant());
+    // TP-43: imported people are not ANET users
+    assertThat(person1.getUser()).isFalse();
     // The OF-5, came with country name = Spain
-    queryPerson.setRank("OF-5");
-    searchResults = withCredentials("arthur",
-        t -> queryExecutor.personList(getListFields(PersonResourceTest.FIELDS), queryPerson));
-    assertThat(searchResults.getTotalCount()).isPositive();
-    Person person2 = searchResults.getList().getFirst();
+    final Person person2 = getImportedPerson(goodReport, "OF-5", "mart-user-2@kfor.nato.int");
     assertThat(person2.getCountry()).isNotNull();
     assertThat(person2.getCountry().getName()).isEqualTo("Spain");
     assertTenant(person2.getOwnerTenant());
     // The OF-4, missing country
-    queryPerson.setRank("OF-4");
-    searchResults = withCredentials("arthur",
-        t -> queryExecutor.personList(getListFields(PersonResourceTest.FIELDS), queryPerson));
-    assertThat(searchResults.getTotalCount()).isPositive();
-    Person person3 = searchResults.getList().getFirst();
+    final Person person3 = getImportedPerson(goodReport, "OF-4", "mart-user-3@kfor.nato.int");
     assertThat(person3.getCountry()).isNull();
     assertTenant(person3.getOwnerTenant());
-    // The OF-3, his position was created, must be there
-    queryPerson.setRank("OF-3");
-    searchResults = withCredentials("arthur",
-        t -> queryExecutor.personList(getListFields(PersonResourceTest.FIELDS), queryPerson));
-    assertThat(searchResults.getTotalCount()).isPositive();
-    Person person4 = searchResults.getList().getFirst();
+    // The author of the completely wrong report was not created (it was quarantined), but the
+    // author of the later report with the same email address was, with their position
+    final Person person4 = getImportedPerson(goodReport, "OF-6", "mart-user-4@kfor.nato.int");
     assertThat(person4.getPosition().getName()).isEqualTo(goodReport.getPositionName());
     assertTenant(person4.getOwnerTenant());
 
@@ -299,22 +324,20 @@ class MartReportImporterWorkerTest extends AnetApplicationTest {
         "While importing report f35ea806-acac-467c-96a7-75d809cd6705:"
             + "<ul><li>Can not find submitter country: 'Bogus'</li></ul>");
 
-    assertReportSubmittedWithWarnings(martImportedReports, ++sequence,
+    // TP-44: an unknown organization quarantines the import
+    assertReportQuarantined(martImportedReports, ++sequence,
         "While importing report fb875171-2501-46c9-9246-60dafabb656d:"
             + "<ul><li>Can not find submitter organization coming from MART: 'does not exist' with uuid: "
-            + TestData.NON_EXISTENT_UUID + "</li>"
-            + "<li>Organization for this person in ANET is different than in MART: 'mart-user@kfor.nato.int'</li></ul>");
+            + TestData.NON_EXISTENT_UUID + "</li></ul>");
 
     assertReportSubmittedWithWarnings(martImportedReports, ++sequence,
         "While importing report 2d6c7a19-d878-4792-bdaf-7a73dc3bfc83:"
             + "<ul><li>Can not find report location: 'does not exist' with uuid: "
             + TestData.NON_EXISTENT_UUID + "</li></ul>");
 
-    assertReportNotSubmitted(martImportedReports, ++sequence,
+    assertReportQuarantined(martImportedReports, ++sequence,
         "While importing report 68077002-b766-4a79-bcf2-40b7dbffe6e6:"
             + "<ul><li>Can not find submitter organization coming from MART: 'does not exist' with uuid: "
-            + TestData.NON_EXISTENT_UUID + "</li>"
-            + "<li>Can not find report location: 'does not exist' with uuid: "
             + TestData.NON_EXISTENT_UUID + "</li></ul>");
 
     assertReportSubmittedWithWarnings(martImportedReports, ++sequence,
@@ -327,9 +350,8 @@ class MartReportImporterWorkerTest extends AnetApplicationTest {
         "While importing report 58e0ff9b-4908-4f2d-8cab-8d64aefff929:"
             + "<ul><li>Can not find report security marking: 'random'</li></ul>");
 
-    assertReportSubmittedWithWarnings(martImportedReports, ++sequence,
-        "While importing report 66d22a2f-0d42-4c67-a2b3-a16d50dbe9a1:"
-            + "<ul><li>Existing ANET user was assigned to MART position: 'MART Team Member'</li></ul>");
+    assertReportSubmittedOK(martImportedReports, ++sequence,
+        TestData.createGoodMartReportForUserWithoutPosition(0).getUuid(), person4.getUuid());
 
     // The transmission log has also been processed resulting in two MART imported reports added
     // only once
@@ -363,6 +385,179 @@ class MartReportImporterWorkerTest extends AnetApplicationTest {
     assertThat(martImportedReportsList.getTotalCount()).isEqualTo(1);
   }
 
+  @Test
+  void testTenantScopedImports() throws Exception {
+    final mil.dds.anet.beans.Tenant martTenant = tenantDao.getByUuid(martTenantUuid);
+    final mil.dds.anet.beans.Tenant otherTenant = tenantDao.getByName(OTHER_TENANT).getFirst();
+    long sequence = getMaxExistingSequence() + 100;
+    final List<String> createdPersonUuids = new java.util.ArrayList<>();
+    final List<String> createdReportUuids = new java.util.ArrayList<>();
+    try {
+
+      // AC-23: the author's email address is only known for a person of another tenant
+      final String foreignEmail = "mart-foreign@kfor.nato.int";
+      final mil.dds.anet.beans.Person foreignPerson = createPerson(otherTenant, foreignEmail);
+      createdPersonUuids.add(foreignPerson.getUuid());
+      final ReportDto foreignEmailReport = createMartReport(++sequence, foreignEmail);
+      importReport(martTenant, MartSubmissionMode.DRAFT, foreignEmailReport);
+      final MartImportedReport draftImport = getImports(martTenant, foreignEmailReport).getFirst();
+      createdReportUuids.add(foreignEmailReport.getUuid());
+      createdPersonUuids.add(draftImport.getPersonUuid());
+      // TP-45: in draft mode the report is imported as a valid draft
+      assertThat(draftImport.getState()).isEqualTo(MartImportedReport.State.IMPORTED_AS_DRAFT);
+      final mil.dds.anet.beans.Report draft =
+          reportDao.getByUuid(foreignEmailReport.getUuid(), mil.dds.anet.beans.Person.SYSTEM_USER);
+      assertThat(draft.getState()).isEqualTo(mil.dds.anet.beans.Report.ReportState.DRAFT);
+      assertThat(draft.getOwnerTenantUuid()).isEqualTo(martTenantUuid);
+      // TP-43: by a new person-only record of the receiving tenant; the other person is untouched
+      final mil.dds.anet.beans.Person author = personDao.getByUuid(draftImport.getPersonUuid());
+      assertThat(author.getUuid()).isNotEqualTo(foreignPerson.getUuid());
+      assertThat(author.getOwnerTenantUuid()).isEqualTo(martTenantUuid);
+      assertThat(author.getUser()).isFalse();
+      assertThat(personDao.getByUuid(foreignPerson.getUuid()).getOwnerTenantUuid())
+          .isEqualTo(otherTenant.getUuid());
+
+      // TP-46: importing it again creates nothing new
+      importReport(martTenant, MartSubmissionMode.DRAFT, foreignEmailReport);
+      assertThat(getImports(martTenant, foreignEmailReport)).hasSize(1);
+      assertThat(personDao.findByEmailAddress(foreignEmail)).hasSize(2);
+
+      // TP-43: two people of the tenant with the email address quarantine the import
+      final String duplicateEmail = "mart-duplicate@kfor.nato.int";
+      createdPersonUuids.add(createPerson(martTenant, duplicateEmail).getUuid());
+      createdPersonUuids.add(createPerson(martTenant, duplicateEmail).getUuid());
+      final ReportDto ambiguousReport = createMartReport(++sequence, duplicateEmail);
+      importReport(martTenant, MartSubmissionMode.SUBMIT, ambiguousReport);
+      assertQuarantined(martTenant, ambiguousReport, "More than one ANET person of tenant");
+
+      // TP-44: so does an organization of another tenant, without creating the author
+      final mil.dds.anet.beans.Organization foreignOrganization =
+          new mil.dds.anet.beans.Organization();
+      foreignOrganization.setShortName("MART foreign organization");
+      foreignOrganization.setStatus(mil.dds.anet.beans.WithStatus.Status.ACTIVE);
+      foreignOrganization.setOwnerTenantUuid(otherTenant.getUuid());
+      organizationDao.insert(foreignOrganization);
+      final String foreignOrganizationEmail = "mart-foreign-organization@kfor.nato.int";
+      final ReportDto foreignOrganizationReport =
+          createMartReport(++sequence, foreignOrganizationEmail);
+      foreignOrganizationReport.setOrganizationUuid(foreignOrganization.getUuid());
+      importReport(martTenant, MartSubmissionMode.SUBMIT, foreignOrganizationReport);
+      assertQuarantined(martTenant, foreignOrganizationReport, "does not belong to tenant");
+      assertThat(personDao.findByEmailAddress(foreignOrganizationEmail)).isEmpty();
+
+      // TP-46: and a report UUID that is already in use; the existing report is untouched
+      final ReportDto reusedUuidReport = createMartReport(++sequence, foreignEmail);
+      reusedUuidReport.setUuid(foreignEmailReport.getUuid());
+      reusedUuidReport.setIntent("Overwrite attempt");
+      importReport(otherTenant, MartSubmissionMode.SUBMIT, reusedUuidReport);
+      assertQuarantined(otherTenant, reusedUuidReport, "already exists");
+      // TP-46: the receiving tenant's own import of that UUID stays listed on its own
+      assertThat(getImports(martTenant, foreignEmailReport)).singleElement().satisfies(i -> {
+        assertThat(i.getState()).isEqualTo(MartImportedReport.State.IMPORTED_AS_DRAFT);
+        assertThat(i.getHistoryCount()).isEqualTo(1);
+      });
+      assertThat(
+          reportDao.getByUuid(foreignEmailReport.getUuid(), mil.dds.anet.beans.Person.SYSTEM_USER)
+              .getIntent())
+          .isEqualTo(foreignEmailReport.getIntent());
+    } finally {
+      // Leave no people with email addresses behind for other tests
+      cleanImportLog();
+      createdReportUuids.forEach(reportDao::deleteInternal);
+      createdPersonUuids.stream().filter(java.util.Objects::nonNull).forEach(this::deletePerson);
+    }
+  }
+
+  private void deletePerson(String personUuid) {
+    final mil.dds.anet.beans.Person person = personDao.getByUuid(personUuid);
+    if (person == null) {
+      return;
+    }
+    final mil.dds.anet.beans.Position position =
+        positionDao.getPrimaryPositionForPerson(engine.getContext(), personUuid, null).join();
+    if (position != null) {
+      positionDao.deleteInternal(position.getUuid());
+    }
+    emailAddressDao.updateEmailAddresses(PersonDao.TABLE_NAME, personUuid, List.of());
+    personDao.deleteInternal(personUuid);
+  }
+
+  @Test
+  void testMailboxWithoutValidConfigurationIsHeld() {
+    final TenantProperties mailbox = config.getMart().getTenants().get("mart2");
+    final String originalTenantUuid = mailbox.getTenantUuid();
+    final String originalSubmissionMode = mailbox.getSubmissionMode();
+    final IMailReceiver mailReceiverMock = Mockito.mock();
+    final MartImporterWorker worker = new MartImporterWorker(config, dict, jobHistoryDao,
+        mailReceiverMock, martReportImporterService, martTransmissionLogImporterService, tenantDao);
+    try {
+      // TP-45: without a valid submission mode, the mailbox is not read
+      mailbox.setTenantUuid(tenantDao.getByName(OTHER_TENANT).getFirst().getUuid());
+      mailbox.setSubmissionMode("sometimes");
+      worker.run();
+      Mockito.verify(mailReceiverMock, Mockito.never()).downloadEmails(mailbox);
+      // TP-42: nor for an inactive receiving tenant
+      mailbox.setTenantUuid(tenantDao.getByName("Test Facility").getFirst().getUuid());
+      mailbox.setSubmissionMode("DRAFT");
+      worker.run();
+      Mockito.verify(mailReceiverMock, Mockito.never()).downloadEmails(mailbox);
+      // Once configured properly, it is
+      mailbox.setTenantUuid(tenantDao.getByName(OTHER_TENANT).getFirst().getUuid());
+      worker.run();
+      Mockito.verify(mailReceiverMock).downloadEmails(mailbox);
+    } finally {
+      mailbox.setTenantUuid(originalTenantUuid);
+      mailbox.setSubmissionMode(originalSubmissionMode);
+    }
+  }
+
+  private static ReportDto createMartReport(long sequence, String email) {
+    final ReportDto reportDto = TestData.createGoodMartReport(sequence);
+    reportDto.setUuid(UUID.randomUUID().toString());
+    reportDto.setEmail(email);
+    return reportDto;
+  }
+
+  private mil.dds.anet.beans.Person createPerson(mil.dds.anet.beans.Tenant tenant, String email) {
+    final mil.dds.anet.beans.Person person = new mil.dds.anet.beans.Person();
+    person.setFamilyName("MART");
+    person.setGivenName(email);
+    person.setStatus(mil.dds.anet.beans.WithStatus.Status.ACTIVE);
+    person.setOwnerTenantUuid(tenant.getUuid());
+    personDao.insert(person);
+    emailAddressDao.updateEmailAddresses(PersonDao.TABLE_NAME, person.getUuid(),
+        List.of(new mil.dds.anet.beans.EmailAddress("Internet", email)));
+    return person;
+  }
+
+  private void importReport(mil.dds.anet.beans.Tenant tenant, MartSubmissionMode submissionMode,
+      ReportDto reportDto) {
+    final FileAttachment reportJson = Mockito.mock(FileAttachment.class);
+    when(reportJson.getOwner()).thenReturn(Mockito.mock(Item.class));
+    when(reportJson.getContent())
+        .thenReturn(ignoringMapper.writeValueAsString(reportDto).getBytes(StandardCharsets.UTF_8));
+    when(reportJson.getName()).thenReturn(MartImporterWorker.REPORT_JSON_ATTACHMENT);
+    martReportImporterService.processMartReport(tenant, submissionMode, List.of(reportJson));
+  }
+
+  private List<MartImportedReport> getImports(mil.dds.anet.beans.Tenant tenant,
+      ReportDto reportDto) {
+    final MartImportedReportSearchQuery query = new MartImportedReportSearchQuery();
+    query.setTenantUuid(tenant.getUuid());
+    query.setReportUuid(reportDto.getUuid());
+    return martImportedReportDao.search(query).getList();
+  }
+
+  private void assertQuarantined(mil.dds.anet.beans.Tenant tenant, ReportDto reportDto,
+      String expectedError) {
+    final List<MartImportedReport> imports = getImports(tenant, reportDto);
+    assertThat(imports).singleElement().satisfies(i -> {
+      assertThat(i.getState()).isEqualTo(MartImportedReport.State.QUARANTINED);
+      assertThat(i.getPersonUuid()).isNull();
+      assertThat(i.getErrors()).contains(expectedError);
+    });
+  }
+
   private static void assertReportSubmittedOK(List<MartImportedReport> martImportedReports,
       long sequence, String reportUuid, String personUuid) {
     final List<MartImportedReport> reportList = martImportedReports.stream().filter(
@@ -387,16 +582,32 @@ class MartReportImporterWorkerTest extends AnetApplicationTest {
     assertThat(reportList).hasSize(1);
   }
 
-  private void assertReportNotSubmitted(List<MartImportedReport> martImportedReports, long sequence,
+  private void assertReportQuarantined(List<MartImportedReport> martImportedReports, long sequence,
       String errors) {
-    final List<MartImportedReport> reportList = martImportedReports.stream()
-        .filter(martImportedReport -> martImportedReport
-            .getState() == MartImportedReport.State.NOT_SUBMITTED
+    final List<MartImportedReport> reportList = martImportedReports.stream().filter(
+        martImportedReport -> martImportedReport.getState() == MartImportedReport.State.QUARANTINED
             && martImportedReport.getSequence().equals(sequence)
-            && martImportedReport.getErrors() != null
-            && martImportedReport.getErrors().equals(errors))
+            && martImportedReport.getReportUuid() != null
+            && martImportedReport.getPersonUuid() == null
+            && errors.equals(martImportedReport.getErrors()))
         .toList();
     assertThat(reportList).hasSize(1);
+    // TP-46: no ANET report has been created
+    assertThat(reportDao.getByUuid(reportList.getFirst().getReportUuid(),
+        mil.dds.anet.beans.Person.SYSTEM_USER)).isNull();
+  }
+
+  private Person getImportedPerson(ReportDto reportDto, String rank, String email) {
+    final PersonSearchQueryInput queryPerson =
+        PersonSearchQueryInput.builder().withOrgUuid(List.of(reportDto.getOrganizationUuid()))
+            .withEmailNetwork("Internet").withHasBiography(false).withRank(rank).build();
+    final AnetBeanList_Person searchResults = withCredentials("arthur",
+        t -> queryExecutor.personList(getListFields(PersonResourceTest.FIELDS), queryPerson));
+    final List<Person> matches = searchResults.getList().stream()
+        .filter(p -> p.getEmailAddresses().stream().anyMatch(e -> email.equals(e.getAddress())))
+        .toList();
+    assertThat(matches).hasSize(1);
+    return matches.getFirst();
   }
 
   private void assertReportWithUuidAndNotReceived(List<MartImportedReport> martImportedReports,

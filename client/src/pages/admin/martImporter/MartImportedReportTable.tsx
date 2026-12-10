@@ -60,7 +60,9 @@ const FILTER_OPTIONS = [
   { value: "", label: "All states" },
   { value: "SUBMITTED_OK", label: "Submitted without warnings" },
   { value: "SUBMITTED_WARNINGS", label: "Submitted with warnings" },
+  { value: "IMPORTED_AS_DRAFT", label: "Imported as draft" },
   { value: "NOT_SUBMITTED", label: "Not submitted" },
+  { value: "QUARANTINED", label: "Quarantined" },
   { value: "NOT_RECEIVED", label: "Not received" }
 ]
 
@@ -141,8 +143,11 @@ const MartImportedReportTable = ({
   const warningsCount = stateCounts.SUBMITTED_WARNINGS || 0
   const notSubmittedCount = stateCounts.NOT_SUBMITTED || 0
   const notReceivedCount = stateCounts.NOT_RECEIVED || 0
-  const deliveredCount = okCount + warningsCount
-  const lostFailedCount = notSubmittedCount + notReceivedCount
+  const draftCount = stateCounts.IMPORTED_AS_DRAFT || 0
+  const quarantinedCount = stateCounts.QUARANTINED || 0
+  const deliveredCount = okCount + warningsCount + draftCount
+  const lostFailedCount =
+    notSubmittedCount + notReceivedCount + quarantinedCount
   const summaryTotal = deliveredCount + lostFailedCount
 
   const handlePageSizeChange = newPageSize => {
@@ -270,7 +275,8 @@ const MartImportedReportTable = ({
             <span>
               <strong>{deliveredCount}</strong> delivered
               <small className="text-muted ms-1">
-                ({okCount} ok, {warningsCount} with warnings)
+                ({okCount} ok, {warningsCount} with warnings, {draftCount} as
+                draft)
               </small>
             </span>
           </span>
@@ -279,8 +285,8 @@ const MartImportedReportTable = ({
             <span>
               <strong>{lostFailedCount}</strong> lost or failed
               <small className="text-muted ms-1">
-                ({notSubmittedCount} not submitted, {notReceivedCount} not
-                received)
+                ({notSubmittedCount} not submitted, {quarantinedCount}{" "}
+                quarantined, {notReceivedCount} not received)
               </small>
             </span>
           </span>
@@ -348,7 +354,8 @@ const MartImportedReportTable = ({
                       {martImportedReport.state !== "NOT_RECEIVED" && (
                         <Icon
                           icon={
-                            martImportedReport.state === "SUBMITTED_OK"
+                            martImportedReport.state === "SUBMITTED_OK" ||
+                            martImportedReport.state === "IMPORTED_AS_DRAFT"
                               ? IconNames.TICK
                               : martImportedReport.state ===
                                   "SUBMITTED_WARNINGS"
@@ -356,7 +363,8 @@ const MartImportedReportTable = ({
                                 : IconNames.CROSS
                           }
                           className={
-                            martImportedReport.state === "SUBMITTED_OK"
+                            martImportedReport.state === "SUBMITTED_OK" ||
+                            martImportedReport.state === "IMPORTED_AS_DRAFT"
                               ? "text-success"
                               : martImportedReport.state ===
                                   "SUBMITTED_WARNINGS"

@@ -34,8 +34,10 @@ import mil.dds.anet.beans.mart.MartImportedReport;
 import mil.dds.anet.beans.mart.ReportDto;
 import mil.dds.anet.beans.search.LocationSearchQuery;
 import mil.dds.anet.beans.search.MartImportedReportSearchQuery;
+import mil.dds.anet.config.AnetConfig.MartSubmissionMode;
 import mil.dds.anet.config.AnetDictionary;
 import mil.dds.anet.database.AttachmentDao;
+import mil.dds.anet.database.AuditTrailDao;
 import mil.dds.anet.database.CommentDao;
 import mil.dds.anet.database.EmailAddressDao;
 import mil.dds.anet.database.LocationDao;
@@ -45,7 +47,6 @@ import mil.dds.anet.database.PersonDao;
 import mil.dds.anet.database.PositionDao;
 import mil.dds.anet.database.ReportDao;
 import mil.dds.anet.database.TaskDao;
-import mil.dds.anet.database.TenantDao;
 import mil.dds.anet.database.mappers.MapperUtils;
 import mil.dds.anet.resources.AttachmentResource;
 import mil.dds.anet.utils.ResourceUtils;
@@ -55,7 +56,9 @@ import org.apache.tika.io.TikaInputStream;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeanUtils;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
@@ -83,7 +86,7 @@ public class MartReportImporterService implements IMartReportImporterService {
   private final AttachmentDao attachmentDao;
   private final EmailAddressDao emailAddressDao;
   private final CommentDao commentDao;
-  private final TenantDao tenantDao;
+  private final AuditTrailDao auditTrailDao;
 
   private final int martNewPositionDaysInThePast;
   private final Map<String, Object> martImportCustomFields;
@@ -93,7 +96,7 @@ public class MartReportImporterService implements IMartReportImporterService {
       PositionDao positionDao, TaskDao taskDao, OrganizationDao organizationDao,
       LocationDao locationDao, MartImportedReportDao martImportedReportDao,
       AttachmentDao attachmentDao, EmailAddressDao emailAddressDao, CommentDao commentDao,
-      TenantDao tenantDao) {
+      AuditTrailDao auditTrailDao) {
     this.reportDao = reportDao;
     this.personDao = personDao;
     this.positionDao = positionDao;
@@ -104,7 +107,7 @@ public class MartReportImporterService implements IMartReportImporterService {
     this.attachmentDao = attachmentDao;
     this.emailAddressDao = emailAddressDao;
     this.commentDao = commentDao;
-    this.tenantDao = tenantDao;
+    this.auditTrailDao = auditTrailDao;
 
     this.martNewPositionDaysInThePast =
         (int) dict.getDictionaryEntry("martNewPositionDaysInThePast");
@@ -113,7 +116,8 @@ public class MartReportImporterService implements IMartReportImporterService {
   }
 
   @Override
-  public void processMartReport(String tenantName, List<FileAttachment> attachments) {
+  public void processMartReport(Tenant tenant, MartSubmissionMode submissionMode,
+      List<FileAttachment> attachments) {
     final Optional<FileAttachment> martReportAttachmentOpt = attachments.stream()
         .filter(attachment -> attachment.getName().equalsIgnoreCase(REPORT_JSON_ATTACHMENT))
         .findFirst();
@@ -135,42 +139,132 @@ public class MartReportImporterService implements IMartReportImporterService {
       newMartImportedReport.setReportUuid(reportDto.getUuid());
       newMartImportedReport.setSubmittedAt(reportDto.getSubmittedAt());
       newMartImportedReport.setReceivedAt(Instant.now());
+      newMartImportedReport.setTenant(tenant);
 
-      // First check, is this report uuid in MartImportedReports table already?
-      MartImportedReportSearchQuery query = new MartImportedReportSearchQuery();
+      // TP-46: imports are idempotent on the receiving tenant plus the source's report UUID
+      final MartImportedReportSearchQuery query = new MartImportedReportSearchQuery();
+      query.setTenantUuid(tenant.getUuid());
       query.setReportUuid(reportDto.getUuid());
-      final AnetBeanList<MartImportedReport> existingMartImportedReportSequences =
-          martImportedReportDao.search(query);
-      final boolean noExistingEntriesForMartReport =
-          existingMartImportedReportSequences.getList().isEmpty();
-      if (noExistingEntriesForMartReport) {
+      final List<MartImportedReport> existingEntries =
+          martImportedReportDao.search(query).getList();
+      final MartImportedReport firstMartImportedReportEntry =
+          existingEntries.isEmpty() ? null : existingEntries.getFirst();
+      if (firstMartImportedReportEntry == null) {
         // New report, import
         logger.info("Report with UUID={} will be imported to tenant={}", reportDto.getUuid(),
-            tenantName);
-        processReportInfo(tenantName, reportDto, newMartImportedReport, attachments);
+            tenant.getName());
+        importReport(tenant, submissionMode, reportDto, newMartImportedReport, attachments);
+        martImportedReportDao.insert(newMartImportedReport);
+      } else if (firstMartImportedReportEntry.getState() == MartImportedReport.State.NOT_RECEIVED
+          || firstMartImportedReportEntry.getState() == MartImportedReport.State.QUARANTINED) {
+        // This report was missing or held back earlier, import it (again)
+        logger.info("Report with UUID={} will be imported to tenant={}", reportDto.getUuid(),
+            tenant.getName());
+        importReport(tenant, submissionMode, reportDto, newMartImportedReport, attachments);
+        if (Objects.equals(firstMartImportedReportEntry.getSequence(),
+            newMartImportedReport.getSequence())) {
+          // Replace existing import record
+          martImportedReportDao.delete(firstMartImportedReportEntry);
+        }
         martImportedReportDao.insert(newMartImportedReport);
       } else {
-        final var firstMartImportedReportEntry =
-            existingMartImportedReportSequences.getList().getFirst();
-        if (firstMartImportedReportEntry.getState() == MartImportedReport.State.NOT_RECEIVED) {
-          // This report was last marked as failed or missing earlier, re-import
-          logger.info("Report with UUID={} will be imported to tenant={}", reportDto.getUuid(),
-              tenantName);
-          processReportInfo(tenantName, reportDto, newMartImportedReport, attachments);
-          if (Objects.equals(firstMartImportedReportEntry.getSequence(),
-              newMartImportedReport.getSequence())) {
-            // Replace existing import record
-            martImportedReportDao.delete(firstMartImportedReportEntry);
-          }
-          martImportedReportDao.insert(newMartImportedReport);
-        } else {
-          // It was successfully imported, so it is a duplicate, do not import again
-          logger.info("Report with UUID={} has already been imported", reportDto.getUuid());
-        }
+        // It was successfully imported, so it is a duplicate, do not import again
+        logger.info("Report with UUID={} has already been imported", reportDto.getUuid());
       }
     } catch (Exception e) {
       logger.error("Error loading MartImportedReport from {}", REPORT_JSON_ATTACHMENT, e);
     }
+  }
+
+  /**
+   * Imports the report, unless the organization or the author cannot be established beyond doubt
+   * within the receiving tenant: then nothing is created and the import is quarantined with the
+   * reasons (TP-42, TP-43, TP-44, TP-46).
+   */
+  private void importReport(Tenant tenant, MartSubmissionMode submissionMode, ReportDto martReport,
+      MartImportedReport martImportedReport, List<FileAttachment> attachments) {
+    final List<String> problems = new ArrayList<>();
+    final ResolvedAuthor resolvedAuthor = resolveAuthor(tenant, martReport, problems);
+    if (!problems.isEmpty()) {
+      martImportedReport.setState(MartImportedReport.State.QUARANTINED);
+      martImportedReport.setErrors(formatErrors(martReport, problems));
+      logger.warn("Report with UUID={} for tenant={} has been quarantined: {}",
+          martReport.getUuid(), tenant.getName(), problems);
+      return;
+    }
+    processReportInfo(tenant, submissionMode, martReport, resolvedAuthor, martImportedReport,
+        attachments);
+  }
+
+  /**
+   * The organization and the existing person (if any) the report is imported for.
+   */
+  private record ResolvedAuthor(Organization organization, Person person) {
+  }
+
+  /**
+   * Resolves the author and their organization within the receiving tenant only, without changing
+   * anything; problems are added to the list.
+   */
+  private ResolvedAuthor resolveAuthor(Tenant tenant, ReportDto martReport, List<String> problems) {
+    // TP-46: the source's report UUID must not belong to an existing record
+    if (reportDao.getByUuid(martReport.getUuid(), Person.SYSTEM_USER) != null) {
+      problems.add(String.format("A report with UUID %s already exists", martReport.getUuid()));
+    }
+    // TP-44: the declared organization must belong to the receiving tenant
+    final Organization organization = organizationDao.getByUuid(martReport.getOrganizationUuid());
+    if (organization == null) {
+      problems.add(
+          String.format("Can not find submitter organization coming from MART: '%s' with uuid: %s",
+              martReport.getOrganizationName(), martReport.getOrganizationUuid()));
+    } else if (!tenant.getUuid().equals(organization.getOwnerTenantUuid())) {
+      problems.add(String.format("Submitter organization '%s' does not belong to tenant %s",
+          martReport.getOrganizationName(), tenant.getName()));
+    }
+    // TP-43: only people of the receiving tenant are considered
+    final String email = Utils.trimStringReturnNull(martReport.getEmail());
+    if (!isValidEmail(email)) {
+      problems.add(String.format("Invalid email address: '%s'", martReport.getEmail()));
+      return new ResolvedAuthor(organization, null);
+    }
+    final List<Person> localMatches = personDao.findByEmailAddress(email).stream()
+        .filter(p -> tenant.getUuid().equals(p.getOwnerTenantUuid())).toList();
+    if (localMatches.size() > 1) {
+      problems
+          .add(String.format("More than one ANET person of tenant %s has this email address: '%s'",
+              tenant.getName(), email));
+      return new ResolvedAuthor(organization, null);
+    }
+    final Person person = localMatches.isEmpty() ? null : localMatches.getFirst();
+    if (person != null) {
+      final Position position = person.getPosition();
+      if (position != null && position.getOrganizationUuid() != null) {
+        if (organization != null
+            && !position.getOrganizationUuid().equals(organization.getUuid())) {
+          problems.add(String.format(
+              "Organization for this person in ANET is different than in MART: '%s'", email));
+        }
+      } else if (Boolean.TRUE.equals(person.getUser())) {
+        // TP-44: the source does not assign an ANET user a role
+        problems.add(String.format(
+            "Existing ANET user has no position and cannot be assigned the MART position: '%s'",
+            email));
+      }
+    }
+    return new ResolvedAuthor(organization, person);
+  }
+
+  private static boolean isValidEmail(String email) {
+    if (email == null) {
+      return false;
+    }
+    final String[] parts = email.split("@");
+    return parts.length == 2 && !parts[0].isEmpty() && !parts[1].isEmpty();
+  }
+
+  private static String formatErrors(ReportDto martReport, List<String> errors) {
+    return String.format("While importing report %s:<ul><li>%s</li></ul>", martReport.getUuid(),
+        String.join("</li><li>", errors));
   }
 
   private void processAttachments(List<FileAttachment> attachments, Report anetReport,
@@ -278,16 +372,18 @@ public class MartReportImporterService implements IMartReportImporterService {
     }
   }
 
-  private void processReportInfo(String tenantName, ReportDto martReport,
-      MartImportedReport martImportedReport, List<FileAttachment> attachments) {
+  private void processReportInfo(Tenant tenant, MartSubmissionMode submissionMode,
+      ReportDto martReport, ResolvedAuthor resolvedAuthor, MartImportedReport martImportedReport,
+      List<FileAttachment> attachments) {
     final List<String> errors = new ArrayList<>();
 
     Report anetReport = new Report();
-    // Records created by this import are owned by the tenant it is imported for
-    anetReport.setOwnerTenantUuid(getTenantUuid(tenantName));
+    // TP-42: records created by this import are owned by the receiving tenant
+    anetReport.setOwnerTenantUuid(tenant.getUuid());
 
     // Handle report people
-    handleReportPeople(tenantName, anetReport, martReport, errors);
+    final String personOutcome =
+        handleReportPeople(tenant, anetReport, martReport, resolvedAuthor, errors);
 
     // Handle report location
     final Location location = locationDao.getByUuid(martReport.getLocationUuid());
@@ -343,20 +439,12 @@ public class MartReportImporterService implements IMartReportImporterService {
         .toList(), anetReport, errors);
 
     // Complete the MART imported report record
-    final Tenant tenant = tenantDao.getByName(tenantName).getFirst();
-    martImportedReport.setTenant(tenant);
     final ReportPerson reportPerson = anetReport.getReportPeople().getFirst();
     martImportedReport.setReport(anetReport);
     martImportedReport.setPerson(reportPerson);
 
-    // Check errors to determine whether to submit or not and marImportedReport state
-    if (errors.isEmpty()) {
-      // All good, submit without warnings
-      reportDao.submit(anetReport, reportPerson);
-      martImportedReport.setState(MartImportedReport.State.SUBMITTED_OK);
-    } else {
-      final String errorMsg = String.format("While importing report %s:<ul><li>%s</li></ul>",
-          martReport.getUuid(), String.join("</li><li>", errors));
+    if (!errors.isEmpty()) {
+      final String errorMsg = formatErrors(martReport, errors);
       martImportedReport.setErrors(errorMsg);
       // Also add a comment to the report with the errors
       Comment comment = new Comment();
@@ -364,13 +452,49 @@ public class MartReportImporterService implements IMartReportImporterService {
       comment.setAuthor(reportPerson);
       comment.setReportUuid(anetReport.getUuid());
       commentDao.insert(comment);
-      // Submit the report only if the submitter organization is there
-      if (anetReport.getAdvisorOrg() != null) {
-        reportDao.submit(anetReport, reportPerson);
-        martImportedReport.setState(MartImportedReport.State.SUBMITTED_WARNINGS);
-      } else {
-        martImportedReport.setState(MartImportedReport.State.NOT_SUBMITTED);
+    }
+
+    // TP-45: as configured for the receiving tenant
+    if (submissionMode == MartSubmissionMode.DRAFT) {
+      martImportedReport.setState(MartImportedReport.State.IMPORTED_AS_DRAFT);
+    } else {
+      submitOnBehalfOfAuthor(anetReport, reportPerson, martReport, martImportedReport, errors);
+    }
+
+    // TP-46: record the service, receiving tenant, represented author, created or reused records,
+    // role provenance, submission mode and outcome
+    auditTrailDao.logCreate(null, ReportDao.TABLE_NAME, anetReport,
+        "report has been imported from MART",
+        Utils.getTextDetails(String.format(
+            "by the MART importer service for tenant %s (%s); source sequence %s;"
+                + " represented author %s (%s); declared organization %s, position '%s',"
+                + " engagement date %s; submission mode %s; outcome %s",
+            tenant.getName(), tenant.getUuid(), martReport.getSequence(), reportPerson.getUuid(),
+            personOutcome, martReport.getOrganizationUuid(), martReport.getPositionName(),
+            martReport.getEngagementDate(), submissionMode, martImportedReport.getState())));
+  }
+
+  /**
+   * TP-19, TP-45: submits the report on behalf of its imported author, through the same approval
+   * routing as an interactive submission. When it cannot be submitted, it stays a valid draft and
+   * the reason is recorded.
+   */
+  private void submitOnBehalfOfAuthor(Report anetReport, ReportPerson reportPerson,
+      ReportDto martReport, MartImportedReport martImportedReport, List<String> errors) {
+    try {
+      if (anetReport.getEngagementDate() == null) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Missing engagement date");
       }
+      reportDao.submit(anetReport, reportPerson);
+      martImportedReport.setState(errors.isEmpty() ? MartImportedReport.State.SUBMITTED_OK
+          : MartImportedReport.State.SUBMITTED_WARNINGS);
+    } catch (ResponseStatusException e) {
+      logger.info("Report with UUID={} could not be submitted: {}", anetReport.getUuid(),
+          e.getReason());
+      errors.add(String.format("The report has been kept as a draft; it could not be submitted: %s",
+          e.getReason()));
+      martImportedReport.setErrors(formatErrors(martReport, errors));
+      martImportedReport.setState(MartImportedReport.State.NOT_SUBMITTED);
     }
   }
 
@@ -407,66 +531,52 @@ public class MartReportImporterService implements IMartReportImporterService {
     return null;
   }
 
-  private void handleReportPeople(String tenantName, Report anetReport, ReportDto martReport,
-      List<String> errors) {
-    // Validate organization coming from MART
-    Organization organizationForReport =
-        organizationDao.getByUuid(martReport.getOrganizationUuid());
-    if (organizationForReport == null) {
-      errors.add(
-          String.format("Can not find submitter organization coming from MART: '%s' with uuid: %s",
-              martReport.getOrganizationName(), martReport.getOrganizationUuid()));
-    }
-    // Try to find the person/s with the email
-    final List<Person> matchingPersons = personDao.findByEmailAddress(martReport.getEmail());
-    final Person personForReport;
-    final boolean isNewPerson = matchingPersons.isEmpty();
-
-    if (isNewPerson) {
+  /**
+   * Sets the report's author and advisor organization, as resolved; creates the author (TP-43) and
+   * their position (TP-44) when needed.
+   *
+   * @return what was done with the author, for the audit trail
+   */
+  private String handleReportPeople(Tenant tenant, Report anetReport, ReportDto martReport,
+      ResolvedAuthor resolvedAuthor, List<String> errors) {
+    final Organization organizationForReport = resolvedAuthor.organization();
+    Person personForReport = resolvedAuthor.person();
+    final String personOutcome;
+    if (personForReport == null) {
       // This is a new person -> CREATE from MART report information
-      personForReport = createNewPerson(tenantName, martReport, errors);
+      personForReport = createNewPerson(tenant, martReport, errors);
       createPositionForPerson(organizationForReport, martReport.getPositionName(), personForReport,
           martReport);
+      personOutcome = "created, with a new position";
+    } else if (personForReport.getPosition() == null) {
+      // An existing person (not an ANET user) without position
+      createPositionForPerson(organizationForReport, martReport.getPositionName(), personForReport,
+          martReport);
+      errors.add(String.format("Existing ANET person was assigned to MART position: '%s'",
+          martReport.getPositionName()));
+      personOutcome = "reused, with a new position";
     } else {
-      if (matchingPersons.size() > 1) {
-        errors.add(String.format("More than one ANET person has this email address: '%s'",
-            martReport.getEmail()));
-      }
-      // Grab the first person
-      personForReport = matchingPersons.getFirst();
-      if (personForReport.getPosition() != null
-          && personForReport.getPosition().getOrganizationUuid() != null) {
-        if (organizationForReport == null || !personForReport.getPosition().getOrganizationUuid()
-            .equals(organizationForReport.getUuid())) {
-          errors.add(
-              String.format("Organization for this person in ANET is different than in MART: '%s'",
-                  martReport.getEmail()));
-        }
-        organizationForReport =
-            organizationDao.getByUuid(personForReport.getPosition().getOrganizationUuid());
-      } else {
-        createPositionForPerson(organizationForReport, martReport.getPositionName(),
-            personForReport, martReport);
-        errors.add(String.format("Existing ANET user was assigned to MART position: '%s'",
-            martReport.getPositionName()));
-      }
+      personOutcome = "reused, with their current position";
     }
+    // Reload, so a new position is included
+    final String authorUuid = personForReport.getUuid();
+    final Person author =
+        personDao.findByEmailAddress(Utils.trimStringReturnNull(martReport.getEmail())).stream()
+            .filter(p -> p.getUuid().equals(authorUuid)).findFirst().orElse(personForReport);
     // Assign report people with the MART author
-    anetReport.setReportPeople(List.of(createReportPerson(personForReport)));
+    anetReport.setReportPeople(List.of(createReportPerson(author)));
     // Set advisor organization
     anetReport.setAdvisorOrg(organizationForReport);
-    // Assign tenants
-    final List<Tenant> tenants = tenantDao.getByName(tenantName);
-    anetReport.setTenants(tenants);
+    // Share it with the receiving tenant
+    anetReport.setTenants(List.of(tenant));
+    return personOutcome;
   }
 
-  private String getTenantUuid(String tenantName) {
-    return tenantDao.getByName(tenantName).getFirst().getUuid();
-  }
-
-  private Person createNewPerson(String tenantName, ReportDto martReport, List<String> errors) {
+  private Person createNewPerson(Tenant tenant, ReportDto martReport, List<String> errors) {
+    // TP-43: a person-only record of the receiving tenant, even when another tenant has a person
+    // with this email address; not an ANET user
     Person person = new Person();
-    person.setOwnerTenantUuid(getTenantUuid(tenantName));
+    person.setOwnerTenantUuid(tenant.getUuid());
     person.setFamilyName(martReport.getLastName());
     person.setGivenName(martReport.getFirstName());
     person.setRank(martReport.getRank());
@@ -476,13 +586,10 @@ public class MartReportImporterService implements IMartReportImporterService {
     person = personDao.insert(person);
 
     // Update email address
-    final EmailAddress emailAddress = new EmailAddress("Internet", martReport.getEmail());
+    final EmailAddress emailAddress =
+        new EmailAddress("Internet", Utils.trimStringReturnNull(martReport.getEmail()));
     emailAddressDao.updateEmailAddresses(PersonDao.TABLE_NAME, person.getUuid(),
         List.of(emailAddress));
-
-    // Update tenant
-    final List<Tenant> tenants = tenantDao.getByName(tenantName);
-    personDao.updateTenantForPerson(tenants.getFirst().getUuid(), person.getUuid(), true);
 
     return person;
   }

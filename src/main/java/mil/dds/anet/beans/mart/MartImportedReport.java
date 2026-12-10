@@ -17,7 +17,11 @@ import mil.dds.anet.views.UuidFetcher;
 public class MartImportedReport {
 
   public enum State {
-    SUBMITTED_OK, SUBMITTED_WARNINGS, NOT_SUBMITTED, NOT_RECEIVED
+    SUBMITTED_OK, SUBMITTED_WARNINGS, NOT_SUBMITTED, NOT_RECEIVED,
+    /** Held back without creating a report, see its errors (TP-46). New values go last. */
+    QUARANTINED,
+    /** Imported as a draft, as configured for the receiving tenant (TP-45). */
+    IMPORTED_AS_DRAFT
   }
 
   @GraphQLQuery

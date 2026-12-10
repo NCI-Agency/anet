@@ -83,13 +83,19 @@ anet:
     disabled: ${ANET_MART_DISABLE:true}
     mail-polling-delay-in-seconds: 10
     max-number-emails-pulled: 40
+    # One mailbox per receiving tenant. The tenant is identified by its UUID (not its name), and
+    # submissionMode must be DRAFT (imported reports stay drafts) or SUBMIT (they are submitted on
+    # behalf of their imported author). Imports for a mailbox whose tenant or mode is missing or
+    # invalid are not processed.
     tenants:
       mart:
-        tenantName: "Tenant #1"
+        tenantUuid: ${ANET_MART_TENANT_UUID:}
+        submissionMode: SUBMIT
         username: ${ANET_MART_EXCHANGE_USERNAME}
         password: ${ANET_MART_EXCHANGE_PASSWORD}
       mart2:
-        tenantName: "Department Q"
+        tenantUuid: ${ANET_MART2_TENANT_UUID:}
+        submissionMode: SUBMIT
         username: ${ANET_MART2_EXCHANGE_USERNAME}
         password: ${ANET_MART2_EXCHANGE_PASSWORD}
 

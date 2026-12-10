@@ -38,16 +38,17 @@ public abstract class AbstractMartImportedReportSearcher
     qb.addSelectClause(MartImportedReportDao.MART_IMPORTED_REPORTS_FIELDS);
     qb.addFromClause(
         (applyGrouping
-            ? "(SELECT DISTINCT ON (\"reportUuid\") * FROM " + tableName
-                + " ORDER BY \"reportUuid\", sequence DESC) AS "
+            ? "(SELECT DISTINCT ON (\"tenantUuid\", \"reportUuid\") * FROM " + tableName
+                + " ORDER BY \"tenantUuid\", \"reportUuid\", sequence DESC) AS "
             : "") + tableName);
 
-    // Add the count for each imported report
-    qb.addWithClause(
-        "mir2 AS (SELECT COUNT(*), \"reportUuid\" FROM " + tableName + " GROUP BY \"reportUuid\")");
+    // Add the count for each imported report; imports are kept apart per receiving tenant
+    qb.addWithClause("mir2 AS (SELECT COUNT(*), \"tenantUuid\", \"reportUuid\" FROM " + tableName
+        + " GROUP BY \"tenantUuid\", \"reportUuid\")");
     qb.addSelectClause("mir2.count AS \"martImportedReports_historyCount\"");
     qb.addFromClause(", mir2");
-    qb.addWhereClause("mir2.\"reportUuid\" = " + tableName + ".\"reportUuid\"");
+    qb.addWhereClause("mir2.\"tenantUuid\" = " + tableName
+        + ".\"tenantUuid\" AND mir2.\"reportUuid\" = " + tableName + ".\"reportUuid\"");
 
     if (!Utils.isEmptyOrNull(query.getTenantUuid())) {
       qb.addStringEqualsClause("tenantUuid", tableName + ".\"tenantUuid\"", query.getTenantUuid());
@@ -66,7 +67,8 @@ public abstract class AbstractMartImportedReportSearcher
       qb.addInListClause("sequence", tableName + ".sequence", query.getSequences());
     }
     if (applyGrouping) {
-      qb.addInnerOrderByClause(tableName + ".\"reportUuid\", " + tableName + ".sequence DESC");
+      qb.addInnerOrderByClause(tableName + ".\"tenantUuid\", " + tableName + ".\"reportUuid\", "
+          + tableName + ".sequence DESC");
     }
     addOrderByClauses(qb, query);
   }

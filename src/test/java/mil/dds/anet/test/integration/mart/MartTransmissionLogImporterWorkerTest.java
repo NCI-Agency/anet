@@ -22,6 +22,7 @@ import mil.dds.anet.beans.mart.MartImportedReport;
 import mil.dds.anet.beans.mart.ReportDto;
 import mil.dds.anet.beans.search.MartImportedReportSearchQuery;
 import mil.dds.anet.config.AnetConfig;
+import mil.dds.anet.config.AnetConfig.TenantProperties;
 import mil.dds.anet.config.AnetDictionary;
 import mil.dds.anet.database.JobHistoryDao;
 import mil.dds.anet.database.MartImportedReportDao;
@@ -32,6 +33,7 @@ import mil.dds.anet.services.IMartTransmissionLogImporterService;
 import mil.dds.anet.test.AnetApplicationTest;
 import mil.dds.anet.test.integration.config.AnetTestConfiguration;
 import mil.dds.anet.threads.mart.MartImporterWorker;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -59,6 +61,8 @@ class MartTransmissionLogImporterWorkerTest extends AnetApplicationTest {
   @Autowired
   private IMartTransmissionLogImporterService martTransmissionLogImporterService;
 
+  private String originalMailboxTenantUuid;
+
   private MartImporterWorker martReportImporterWorker = null;
 
   private static final String TEST_REPORT_UUID = "00000000-0000-4000-8000-000000000004";
@@ -70,6 +74,11 @@ class MartTransmissionLogImporterWorkerTest extends AnetApplicationTest {
     final boolean executeMartReportImporterTests = Boolean.parseBoolean(
         AnetTestConfiguration.getConfiguration().get("martReportImporterTestsExecute").toString());
     assumeTrue(executeMartReportImporterTests, "Mart importer tests configured to be skipped.");
+
+    // TP-42: the mailbox identifies its receiving tenant by UUID, which differs per database
+    final TenantProperties martMailbox = config.getMart().getTenants().get("mart");
+    originalMailboxTenantUuid = martMailbox.getTenantUuid();
+    martMailbox.setTenantUuid(tenantDao.getByName("Tenant #1").getFirst().getUuid());
 
     // Transmission logs
     final EmailMessage reportMessage1 =
@@ -89,7 +98,15 @@ class MartTransmissionLogImporterWorkerTest extends AnetApplicationTest {
             transmissionLogMessage3, transmissionLogMessage4));
 
     martReportImporterWorker = new MartImporterWorker(config, dict, jobHistoryDao, mailReceiverMock,
-        martReportImporterService, martTransmissionLogImporterService);
+        martReportImporterService, martTransmissionLogImporterService, tenantDao);
+  }
+
+  @AfterAll
+  void restoreMailbox() {
+    final TenantProperties martMailbox = config.getMart().getTenants().get("mart");
+    if (martMailbox != null) {
+      martMailbox.setTenantUuid(originalMailboxTenantUuid);
+    }
   }
 
   @AfterEach

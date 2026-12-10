@@ -373,17 +373,59 @@ public class AnetConfig {
     }
   }
 
+  /**
+   * TP-45: what the MART importer does with a valid imported report.
+   */
+  public enum MartSubmissionMode {
+    /** Keep it as a draft. */
+    DRAFT,
+    /** Submit it on behalf of its imported author. */
+    SUBMIT
+  }
+
+  /**
+   * The MART mailbox of one receiving tenant (TP-42).
+   */
   public static class TenantProperties {
-    private String tenantName;
+    private String tenantUuid;
+    private String submissionMode;
     private String userName;
     private String password;
 
-    public String getTenantName() {
-      return tenantName;
+    /**
+     * @return the receiving tenant, by UUID; its (mutable) name does not identify it
+     */
+    public String getTenantUuid() {
+      return tenantUuid;
     }
 
-    public void setTenantName(String tenantName) {
-      this.tenantName = tenantName;
+    public void setTenantUuid(String tenantUuid) {
+      this.tenantUuid = tenantUuid;
+    }
+
+    /**
+     * @return the configured submission mode, as configured; see {@link #getMartSubmissionMode()}
+     */
+    public String getSubmissionMode() {
+      return submissionMode;
+    }
+
+    public void setSubmissionMode(String submissionMode) {
+      this.submissionMode = submissionMode;
+    }
+
+    /**
+     * @return the submission mode, or null when it is missing or invalid
+     */
+    public MartSubmissionMode getMartSubmissionMode() {
+      if (submissionMode == null) {
+        return null;
+      }
+      try {
+        return MartSubmissionMode.valueOf(submissionMode.trim().toUpperCase());
+      } catch (IllegalArgumentException e) {
+        return null;
+      }
     }
 
     public String getUserName() {

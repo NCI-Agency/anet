@@ -11,7 +11,6 @@ import mil.dds.anet.beans.mart.LogDto;
 import mil.dds.anet.beans.mart.MartImportedReport;
 import mil.dds.anet.beans.search.MartImportedReportSearchQuery;
 import mil.dds.anet.database.MartImportedReportDao;
-import mil.dds.anet.database.TenantDao;
 import mil.dds.anet.database.mappers.MapperUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,17 +30,14 @@ public class MartTransmissionLogImporterService implements IMartTransmissionLogI
       .disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS).build();
 
   private final MartImportedReportDao martImportedReportDao;
-  private final TenantDao tenantDao;
 
-  public MartTransmissionLogImporterService(MartImportedReportDao martImportedReportDao,
-      TenantDao tenantDao) {
+  public MartTransmissionLogImporterService(MartImportedReportDao martImportedReportDao) {
     this.martImportedReportDao = martImportedReportDao;
-    this.tenantDao = tenantDao;
   }
 
   @Override
-  public void processTransmissionLog(String tenantName,
-      FileAttachment martTransmissionLogAttachment, Instant emailReceivedTime) {
+  public void processTransmissionLog(Tenant tenant, FileAttachment martTransmissionLogAttachment,
+      Instant emailReceivedTime) {
     try {
       // Get the transmission log JSON from the attachment
       martTransmissionLogAttachment.load();
@@ -50,7 +46,6 @@ public class MartTransmissionLogImporterService implements IMartTransmissionLogI
               new String(martTransmissionLogAttachment.getContent(), StandardCharsets.UTF_8)),
           new TypeReference<>() {});
       final MartImportedReportSearchQuery query = new MartImportedReportSearchQuery();
-      final Tenant tenant = tenantDao.getByName(tenantName).getFirst();
       query.setTenantUuid(tenant.getUuid());
       query.setSequences(transmissionLog.stream().map(LogDto::getSequence).toList());
       final AnetBeanList<MartImportedReport> existingMartImportedReports =
