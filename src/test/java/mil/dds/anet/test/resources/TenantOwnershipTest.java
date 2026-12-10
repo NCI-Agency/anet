@@ -29,6 +29,7 @@ import mil.dds.anet.test.client.PositionRole;
 import mil.dds.anet.test.client.PositionType;
 import mil.dds.anet.test.client.Report;
 import mil.dds.anet.test.client.ReportInput;
+import mil.dds.anet.test.client.ReportPerson;
 import mil.dds.anet.test.client.Status;
 import mil.dds.anet.test.client.TaskInput;
 import mil.dds.anet.test.client.Tenant;
@@ -368,6 +369,77 @@ class TenantOwnershipTest extends AnetApplicationTest {
     expectError(WebClientResponseException.BadRequest.class, () -> withCredentials(adminUser,
         t -> mutationExecutor.updateTenant("", true, foreignDefault)));
     assertThat(getTenant(ACTIVE_TENANT).getDefaultApprovalOrganization()).isNull();
+  }
+
+  @Test
+  void testReportAuthorsAndAdvisorBelongToTheReportTenant() {
+    final Tenant initialTenant = getTenant(INITIAL_TENANT);
+    final Tenant activeTenant = getTenant(ACTIVE_TENANT);
+    final Person jack = withCredentials(jackUser, t -> queryExecutor.me(PERSON_POSITION_FIELDS));
+
+    // TP-14: a contact (no ANET user) cannot be designated as author
+    final PersonInput contactInput = PersonInput.builder().withFamilyName("Report scope contact")
+        .withStatus(Status.ACTIVE).withUser(false).build();
+    final Person contact = withCredentials(adminUser,
+        t -> mutationExecutor.createPerson(PERSON_POSITION_FIELDS, contactInput));
+    final ReportInput contactAuthor = createReportInput("Report scope contact author",
+        personToPrimaryReportAuthor(jack), personToReportAuthor(contact));
+    expectError(WebClientResponseException.BadRequest.class, () -> withCredentials(jackUser,
+        t -> mutationExecutor.createReport(OWNED_FIELDS, contactAuthor)));
+
+    // TP-19: being an administrator alone does not allow submitting someone else's report
+    final ReportInput draftInput =
+        createReportInput("Report scope draft", personToPrimaryReportAuthor(jack));
+    final Report draft =
+        withCredentials(jackUser, t -> mutationExecutor.createReport(OWNED_FIELDS, draftInput));
+    expectError(WebClientResponseException.Forbidden.class,
+        () -> withCredentials(adminUser, t -> mutationExecutor.submitReport("", draft.getUuid())));
+
+    final Person movingUser =
+        withCredentials(MOVING_USER, t -> queryExecutor.me(PERSON_POSITION_FIELDS));
+    assertThat(movingUser.getPosition()).isNotNull();
+    final ReportInput movingDraftInput =
+        createReportInput("Report scope moving author", personToPrimaryReportAuthor(movingUser));
+    final Report movingDraft = withCredentials(MOVING_USER,
+        t -> mutationExecutor.createReport(OWNED_FIELDS, movingDraftInput));
+    final Person otherAdmin =
+        withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_OWNED_FIELDS));
+    final String otherAdminPositionUuid =
+        withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_POSITION_FIELDS)).getPosition()
+            .getUuid();
+    try {
+      // TP-14: an author who moves to another tenant keeps the attribution, not the permission
+      updateMembers(activeTenant, movingUser, true);
+      expectError(WebClientResponseException.Forbidden.class, () -> withCredentials(MOVING_USER,
+          t -> mutationExecutor.submitReport("", movingDraft.getUuid())));
+
+      // TP-18: the primary advisor's report position must be in an organization of the tenant
+      moveAdministrator(otherAdmin, activeTenant);
+      final Person foreignAdvisor =
+          withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_POSITION_FIELDS));
+      final ReportInput foreignAdvisorInput = createReportInput("Report scope foreign advisor",
+          personToReportAuthor(jack), personToPrimaryReportPerson(foreignAdvisor, false));
+      expectError(WebClientResponseException.BadRequest.class, () -> withCredentials(jackUser,
+          t -> mutationExecutor.createReport(OWNED_FIELDS, foreignAdvisorInput)));
+    } finally {
+      // Restore the original memberships and positions
+      moveAdministratorBack(otherAdmin, otherAdminPositionUuid);
+      updateMembers(initialTenant, movingUser, true);
+      putPersonInPosition(adminUser, movingUser.getPosition().getUuid(), movingUser);
+    }
+
+    // Back in the report's tenant, the author is eligible again
+    final Integer nrDeleted =
+        withCredentials(MOVING_USER, t -> mutationExecutor.deleteReport("", movingDraft.getUuid()));
+    assertThat(nrDeleted).isOne();
+    final Integer nrDraftsDeleted =
+        withCredentials(jackUser, t -> mutationExecutor.deleteReport("", draft.getUuid()));
+    assertThat(nrDraftsDeleted).isOne();
+  }
+
+  private static ReportInput createReportInput(String intent, ReportPerson... reportPeople) {
+    return ReportInput.builder().withIntent(intent).withAllTenants(true)
+        .withReportPeople(getReportPeopleInput(List.of(reportPeople))).build();
   }
 
   private Tenant getTenant(String name) {

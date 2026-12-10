@@ -52,6 +52,9 @@ public class TenantUtils {
       "The administrative organization must belong to the tenant of the event (series)";
   public static final String DEFAULT_APPROVAL_OUTSIDE_TENANT =
       "The default approval organization must be an organization of the tenant";
+  public static final String ADVISOR_OUTSIDE_TENANT =
+      "The primary advisor's position for this report must be in an organization of the report's"
+          + " tenant";
   public static final String MERGE_ACROSS_TENANTS =
       "Only records owned by the same tenant can be merged";
   public static final String CONTACT_OF_OTHER_TENANT =

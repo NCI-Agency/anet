@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.stream.Collectors;
 import mil.dds.anet.AnetObjectEngine;
 import mil.dds.anet.beans.AnetEmail;
 import mil.dds.anet.beans.ApprovalStep;
@@ -117,7 +118,7 @@ public class ReportResource {
       // Admins can do *anything*
       return true;
     }
-    boolean isAuthor = report.isAuthor(user);
+    final boolean isAuthor = isEligibleAuthor(report, user);
     return switch (report.getState()) {
       case DRAFT, REJECTED, APPROVED, CANCELLED ->
         // Must be an author
@@ -176,6 +177,9 @@ public class ReportResource {
 
     ResourceUtils.assertAllowedClassification(r.getClassification());
 
+    r.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
+    // TP-14: authors must be ANET users of the report's tenant
+    assertNewAuthorsEligible(r, List.of());
     // Set advisor org
     setReportPrimaryAdvisorOrg(r, false);
     // Set interlocutor org
@@ -184,7 +188,6 @@ public class ReportResource {
     r.setReportText(
         Utils.isEmptyHtml(r.getReportText()) ? null : Utils.sanitizeHtml(r.getReportText()));
 
-    r.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
     final Report created = reportDao.insert(r, author);
 
     DaoUtils.saveCustomSensitiveInformation(author, ReportDao.TABLE_NAME, created.getUuid(),
@@ -260,9 +263,11 @@ public class ReportResource {
     r.setApprovalStepUuid(existing.getApprovalStepUuid());
     // The owner is never taken from the input
     r.setOwnerTenantUuid(existing.getOwnerTenantUuid());
-    // Only *existing* authors can change a report!
-    final boolean isAuthor = existing.isAuthor(editor);
+    // Only *existing* authors who are still eligible can change a report!
+    final boolean isAuthor = isEligibleAuthor(existing, editor);
     assertCanUpdateReport(r, editor, isAuthor);
+    // TP-14: newly designated authors must be ANET users of the report's tenant
+    assertNewAuthorsEligible(r, existing.loadAuthors(engine.getContext()).join());
     ResourceUtils.assertAllowedClassification(r.getClassification());
 
     // State should not change when report is being edited by an approver
@@ -426,10 +431,10 @@ public class ReportResource {
     logger.debug("Attempting to submit report {}, which has advisor org {} and primary advisor {}",
         r, r.getAdvisorOrg(), r.getPrimaryAdvisor());
 
-    final boolean isAuthor = r.isAuthor(user);
-    if (!isAuthor && !hasAdminPrivilegesForReport(user, r)) {
+    // TP-19: only a currently eligible author submits; administrator status alone does not suffice
+    if (!isEligibleAuthor(r, user)) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-          "Cannot submit report unless you are a report's author, or an admin");
+          "Cannot submit report unless you are one of its authors and a member of its tenant");
     }
 
     if (r.getState() != ReportState.DRAFT && r.getState() != ReportState.REJECTED) {
@@ -765,7 +770,7 @@ public class ReportResource {
 
     if (report.getState() == ReportState.DRAFT || report.getState() == ReportState.REJECTED) {
       // only an author may delete these reports
-      if (report.isAuthor(user)) {
+      if (isEligibleAuthor(report, user)) {
         return;
       }
     }
@@ -907,6 +912,52 @@ public class ReportResource {
     }
   }
 
+  /**
+   * TP-14: an author may perform author-controlled operations only while they are a member of the
+   * report's tenant; moving to another tenant keeps the attribution, not the permission.
+   */
+  private static boolean isEligibleAuthor(Report report, Person user) {
+    return report.isAuthor(user) && isMemberOfReportTenant(user, report);
+  }
+
+  private static boolean isMemberOfReportTenant(Person person, Report report) {
+    return person != null && Boolean.TRUE.equals(person.getUser())
+        && report.getOwnerTenantUuid() != null
+        && report.getOwnerTenantUuid().equals(person.getTenantUuid());
+  }
+
+  /**
+   * TP-14: a newly designated author must be an ANET user who is a member of the report's tenant.
+   * Authors already on the report keep their attribution.
+   */
+  private void assertNewAuthorsEligible(Report r, List<ReportPerson> existingAuthors) {
+    if (r.getReportPeople() == null) {
+      return;
+    }
+    final Set<String> existingAuthorUuids =
+        existingAuthors.stream().map(ReportPerson::getUuid).collect(Collectors.toSet());
+    for (final ReportPerson reportPerson : r.getReportPeople()) {
+      if (reportPerson.isAuthor() && !existingAuthorUuids.contains(reportPerson.getUuid())) {
+        final Person person = engine.getPersonDao().getByUuid(reportPerson.getUuid());
+        if (!isMemberOfReportTenant(person, r)) {
+          throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+              (person == null ? "Unknown person" : person.getName())
+                  + " cannot be an author of this report: authors must be ANET users of the"
+                  + " report's tenant");
+        }
+      }
+    }
+  }
+
+  /**
+   * TP-18: the primary advisor's recorded position for this report must be in an organization of
+   * the report's tenant, as it selects the report's approval route.
+   */
+  private static void assertAdvisorOrgInReportTenant(Report r) {
+    TenantUtils.assertSameTenant(r.getOwnerTenantUuid(), OrganizationDao.TABLE_NAME,
+        r.getAdvisorOrgUuid(), TenantUtils.ADVISOR_OUTSIDE_TENANT);
+  }
+
   private void setReportPrimaryAdvisorOrg(Report r, boolean isSubmit) {
     if (isSubmit) {
       final ReportPerson primaryAdvisor = r.loadPrimaryAdvisor(engine.getContext()).join();
@@ -932,6 +983,7 @@ public class ReportResource {
         r.setAdvisorOrgUuid(primaryAdvisorPosition.getOrganizationUuid());
       }
     }
+    assertAdvisorOrgInReportTenant(r);
   }
 
   private void setReportPrimaryInterlocutorOrg(Report r, boolean isSubmit) {

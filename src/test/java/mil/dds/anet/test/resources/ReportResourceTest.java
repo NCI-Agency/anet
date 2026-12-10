@@ -1020,18 +1020,19 @@ public class ReportResourceTest extends AnetApplicationTest {
 
     try {
       // Clear the default approval organization
-      failSubmit(r, null, WebClientResponseException.InternalServerError.class);
+      failSubmit(r, author, null, WebClientResponseException.InternalServerError.class);
 
       // A default approval organization whose only approver position is vacant: nobody can
       // approve
-      failSubmit(r, createVacantApprovalOrganization(),
+      failSubmit(r, author, createVacantApprovalOrganization(),
           WebClientResponseException.BadRequest.class);
     } finally {
       // Set the default approval organization back to the correct value
       setDefaultApprovalOrganization(defaultOrgUuid);
     }
-    // Submit the report (by admin who can do that, as author doesn't have a position)
-    int numRows = withCredentials(adminUser, t -> mutationExecutor.submitReport("", r.getUuid()));
+    // Submit the report (the author doesn't have a position, so the default route applies)
+    int numRows = withCredentials(getDomainUsername(author),
+        t -> mutationExecutor.submitReport("", r.getUuid()));
     assertThat(numRows).isOne();
 
     // Check the approval Step
@@ -1119,12 +1120,13 @@ public class ReportResourceTest extends AnetApplicationTest {
     assertThat(report.getApprovalStep().getRelatedObjectUuid()).isEqualTo(organizationUuid);
   }
 
-  private void failSubmit(final Report r, final String defaultOrgUuid,
+  private void failSubmit(final Report r, final Person author, final String defaultOrgUuid,
       final Class<? extends Exception> expected) {
     setDefaultApprovalOrganization(defaultOrgUuid);
     // Submit the report: should fail
     try {
-      withCredentials(adminUser, t -> mutationExecutor.submitReport("", r.getUuid()));
+      withCredentials(getDomainUsername(author),
+          t -> mutationExecutor.submitReport("", r.getUuid()));
       fail("Expected an Exception");
     } catch (Exception expectedException) {
       assertThat(ExceptionUtils.getRootCause(expectedException)).isInstanceOf(expected);
@@ -2491,7 +2493,7 @@ public class ReportResourceTest extends AnetApplicationTest {
   }
 
   @Test
-  void testAdminCanSubmit() {
+  void testOnlyAuthorCanSubmit() {
     // Erin's Draft report, ready for submission
     final String uuid = "530b735e-1134-4daa-9e87-4491c888a4f7";
     final Report report = withCredentials(adminUser, t -> queryExecutor.report(FIELDS, uuid));
@@ -2505,12 +2507,19 @@ public class ReportResourceTest extends AnetApplicationTest {
       // OK
     }
 
-    // Admin should be able to submit it
+    // Neither should the admin: being an administrator does not make one an author
     try {
       withCredentials(adminUser, t -> mutationExecutor.submitReport("", uuid));
-    } catch (Exception e) {
-      fail("Unexpected Exception", e);
+      fail("Expected an Exception");
+    } catch (Exception expectedException) {
+      assertThat(ExceptionUtils.getRootCause(expectedException))
+          .isInstanceOf(WebClientResponseException.Forbidden.class);
     }
+
+    // Erin, the author, can submit it
+    final Integer nrSubmitted =
+        withCredentials("erin", t -> mutationExecutor.submitReport("", uuid));
+    assertThat(nrSubmitted).isOne();
     final Report submittedReport =
         withCredentials(adminUser, t -> queryExecutor.report(FIELDS, uuid));
     assertThat(submittedReport.getState()).isEqualTo(ReportState.PENDING_APPROVAL);
