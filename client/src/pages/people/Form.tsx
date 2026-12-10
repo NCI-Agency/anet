@@ -174,7 +174,6 @@ const PersonForm = ({
 
   return (
     <Formik
-      enableReinitialize
       onSubmit={onSubmit}
       validationSchema={Person.yupSchema}
       initialValues={initialValues}
@@ -250,7 +249,7 @@ const PersonForm = ({
         )
 
         return (
-          <AttachmentContext.Provider value={values}>
+          <AttachmentContext value={values}>
             <div>
               <NavigationWarning isBlocking={dirty && !isSubmitting} />
               <Form className="form-horizontal" method="post">
@@ -840,7 +839,7 @@ const PersonForm = ({
                 </div>
               </Form>
             </div>
-          </AttachmentContext.Provider>
+          </AttachmentContext>
         )
       }}
     </Formik>

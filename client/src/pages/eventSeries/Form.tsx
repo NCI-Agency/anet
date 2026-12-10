@@ -88,7 +88,6 @@ const EventSeriesForm = ({
 
   return (
     <Formik
-      enableReinitialize
       onSubmit={onSubmit}
       validationSchema={EventSeries.yupSchema}
       initialValues={initialValues}
@@ -129,7 +128,7 @@ const EventSeriesForm = ({
         }
 
         return (
-          <AttachmentContext.Provider value={values}>
+          <AttachmentContext value={values}>
             <div>
               <NavigationWarning isBlocking={dirty && !isSubmitting} />
               <MessagesWithConflict
@@ -332,7 +331,7 @@ const EventSeriesForm = ({
                 </div>
               </Form>
             </div>
-          </AttachmentContext.Provider>
+          </AttachmentContext>
         )
       }}
     </Formik>

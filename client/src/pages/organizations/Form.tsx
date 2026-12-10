@@ -114,7 +114,6 @@ const OrganizationForm = ({
 
   return (
     <Formik
-      enableReinitialize
       onSubmit={onSubmit}
       validationSchema={Organization.yupSchema}
       initialValues={initialValues}
@@ -208,7 +207,7 @@ const OrganizationForm = ({
         )
 
         return (
-          <AttachmentContext.Provider value={values}>
+          <AttachmentContext value={values}>
             <div>
               <NavigationWarning isBlocking={dirty && !isSubmitting} />
               <MessagesWithConflict
@@ -669,7 +668,7 @@ const OrganizationForm = ({
                 </div>
               </Form>
             </div>
-          </AttachmentContext.Provider>
+          </AttachmentContext>
         )
       }}
     </Formik>

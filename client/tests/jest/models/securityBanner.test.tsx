@@ -11,11 +11,11 @@ const Wrapper = connection => {
 
   return (
     <BrowserRouter>
-      <AppContext.Provider value={{ currentUser }}>
-        <PollingContext.Provider value={{ connection }}>
+      <AppContext value={{ currentUser }}>
+        <PollingContext value={{ connection }}>
           <SecurityBanner />
-        </PollingContext.Provider>
-      </AppContext.Provider>
+        </PollingContext>
+      </AppContext>
     </BrowserRouter>
   )
 }

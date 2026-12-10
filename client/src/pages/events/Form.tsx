@@ -139,7 +139,6 @@ const EventForm = ({
 
   return (
     <Formik
-      enableReinitialize
       onSubmit={onSubmit}
       validationSchema={Event.yupSchema}
       initialValues={initialValues}
@@ -243,7 +242,7 @@ const EventForm = ({
         )
 
         return (
-          <AttachmentContext.Provider value={values}>
+          <AttachmentContext value={values}>
             <div>
               <NavigationWarning isBlocking={dirty && !isSubmitting} />
               <MessagesWithConflict
@@ -713,7 +712,7 @@ const EventForm = ({
                 </div>
               </Form>
             </div>
-          </AttachmentContext.Provider>
+          </AttachmentContext>
         )
       }}
     </Formik>

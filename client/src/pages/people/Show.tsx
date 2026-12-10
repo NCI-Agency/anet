@@ -255,7 +255,7 @@ const PersonShow = ({ pageDispatchers }: PersonShowProps) => {
   const rightColumn = orderedFields.slice(numberOfFieldsUnderAvatar)
 
   return (
-    <AttachmentContext.Provider value={person}>
+    <AttachmentContext value={person}>
       <div>
         <div className="float-end">
           <GuidedTour
@@ -410,7 +410,7 @@ const PersonShow = ({ pageDispatchers }: PersonShowProps) => {
           }}
         />
       </div>
-    </AttachmentContext.Provider>
+    </AttachmentContext>
   )
 
   function orderPersonFields() {
