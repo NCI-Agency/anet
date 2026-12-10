@@ -11,10 +11,14 @@ import java.util.Map;
 import java.util.Objects;
 import mil.dds.anet.AnetObjectEngine;
 import mil.dds.anet.beans.ApprovalStep;
+import mil.dds.anet.beans.AttachmentDetachment;
 import mil.dds.anet.beans.Organization;
+import mil.dds.anet.beans.OrganizationTransferPreview;
 import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.Position;
 import mil.dds.anet.beans.Task;
+import mil.dds.anet.beans.Tenant;
+import mil.dds.anet.beans.WithStatus;
 import mil.dds.anet.beans.lists.AnetBeanList;
 import mil.dds.anet.beans.search.OrganizationSearchQuery;
 import mil.dds.anet.database.ApprovalStepDao;
@@ -305,6 +309,65 @@ public class OrganizationResource {
     dao.updateSubscriptions(winnerOrganization, auditTrailUuid, false);
 
     return numberOfAffectedRows;
+  }
+
+  /**
+   * TP-05, TP-07, TP-11, TP-38: what transferring the organization to another tenant would block
+   * on, which attachments move along, and which attachment links and avatars it would remove. Only
+   * ANET administrators can transfer.
+   */
+  @GraphQLQuery(name = "organizationTransferPreview")
+  public OrganizationTransferPreview getOrganizationTransferPreview(
+      @GraphQLRootContext GraphQLContext context, @GraphQLArgument(name = "uuid") String uuid,
+      @GraphQLArgument(name = "tenantUuid") String tenantUuid) {
+    final Person user = DaoUtils.getUserFromContext(context);
+    AuthUtils.assertAdministrator(user);
+    assertTransferable(uuid, tenantUuid);
+    return dao.getTransferPreview(uuid, tenantUuid);
+  }
+
+  /**
+   * TP-07: transfers the organization, and so its positions, to another tenant. Child organizations
+   * keep their owner. The caller acknowledges the consequences listed by the preview; when they
+   * have changed since, the transfer is refused and nothing changes (AC-06).
+   */
+  @GraphQLMutation(name = "transferOrganization")
+  public OrganizationTransferPreview transferOrganization(
+      @GraphQLRootContext GraphQLContext context, @GraphQLArgument(name = "uuid") String uuid,
+      @GraphQLArgument(name = "tenantUuid") String tenantUuid,
+      @GraphQLArgument(name = "acknowledgement") String acknowledgement) {
+    final Person user = DaoUtils.getUserFromContext(context);
+    AuthUtils.assertAdministrator(user);
+    final Organization org = assertTransferable(uuid, tenantUuid);
+    final OrganizationTransferPreview result = dao.transfer(uuid, tenantUuid, acknowledgement);
+
+    final Tenant from = engine.getTenantDao().getByUuid(org.getOwnerTenantUuid());
+    final Tenant to = engine.getTenantDao().getByUuid(tenantUuid);
+    final String auditTrailUuid = auditTrailDao.logUpdate(user, OrganizationDao.TABLE_NAME, org,
+        "the organization has been transferred to another tenant",
+        Utils.getTextDetails(String.format("from %s to %s; %d attachment(s) moved, %d unlinked",
+            from.getName(), to.getName(), result.getTransfers().stream()
+                .map(AttachmentDetachment::getAttachmentUuid).distinct().count(),
+            result.getDetachments().size())));
+    dao.updateSubscriptions(org, auditTrailUuid, false);
+    return result;
+  }
+
+  private Organization assertTransferable(String uuid, String tenantUuid) {
+    final Organization org = dao.getByUuid(uuid);
+    if (org == null) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Organization not found");
+    }
+    final Tenant destination = engine.getTenantDao().getByUuid(tenantUuid);
+    if (destination == null || destination.getStatus() != WithStatus.Status.ACTIVE) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "The destination tenant does not exist or is not active");
+    }
+    if (Objects.equals(org.getOwnerTenantUuid(), tenantUuid)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "The organization already belongs to this tenant");
+    }
+    return org;
   }
 
   private void checkWhetherOrganizationsAreMergeable(final Organization winnerOrganization,

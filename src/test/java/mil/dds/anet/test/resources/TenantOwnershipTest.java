@@ -1,5 +1,6 @@
 package mil.dds.anet.test.resources;
 
+import static org.assertj.core.api.Assertions.as;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 
@@ -27,6 +28,8 @@ import mil.dds.anet.test.client.Note;
 import mil.dds.anet.test.client.NoteInput;
 import mil.dds.anet.test.client.Organization;
 import mil.dds.anet.test.client.OrganizationInput;
+import mil.dds.anet.test.client.OrganizationSearchQueryInput;
+import mil.dds.anet.test.client.OrganizationTransferPreview;
 import mil.dds.anet.test.client.Person;
 import mil.dds.anet.test.client.PersonInput;
 import mil.dds.anet.test.client.Position;
@@ -42,6 +45,7 @@ import mil.dds.anet.test.client.TaskInput;
 import mil.dds.anet.test.client.Tenant;
 import mil.dds.anet.test.client.TenantInput;
 import org.apache.commons.lang3.exception.ExceptionUtils;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -70,6 +74,9 @@ class TenantOwnershipTest extends AnetApplicationTest {
   private static final String SENSITIVE_FIELDS =
       "{ uuid intent state updatedAt allTenants reportSensitiveInformation { uuid text }"
           + " reportPeople { uuid primary author attendee interlocutor } }";
+  private static final String TRANSFER_FIELDS = "{ blockers acknowledgement"
+      + " transfers { attachmentUuid relatedObjectType relatedObjectUuid avatar }"
+      + " detachments { attachmentUuid relatedObjectType relatedObjectUuid avatar } }";
   private static final String ATTACHMENT_FIELDS =
       "{ uuid fileName mimeType classification caption description isPublic updatedAt }";
   private static final String ATTACHMENT_USAGE_FIELDS =
@@ -622,6 +629,149 @@ class TenantOwnershipTest extends AnetApplicationTest {
       moveAdministratorBack(otherAdmin, otherAdminPositionUuid);
       withCredentials(jackUser, t -> mutationExecutor.deleteReport("", report.getUuid()));
     }
+  }
+
+  @Test
+  void testOrganizationTransfer() {
+    final Tenant initialTenant = getTenant(INITIAL_TENANT);
+    final Tenant activeTenant = getTenant(ACTIVE_TENANT);
+    // An organization with a vacant position, an attachment used only by it (also as avatar) and
+    // an attachment it shares with a location
+    final Organization organization = withCredentials(adminUser,
+        t -> mutationExecutor.createOrganization(OWNED_FIELDS, OrganizationInput.builder()
+            .withShortName("Transferable").withStatus(Status.ACTIVE).build()));
+    assertOwner(organization.getOwnerTenant(), initialTenant);
+    final PositionInput positionInput = PositionInput.builder().withName("Transferable position")
+        .withType(PositionType.REGULAR).withRole(PositionRole.MEMBER).withStatus(Status.ACTIVE)
+        .withOrganization(OrganizationInput.builder().withUuid(organization.getUuid()).build())
+        .build();
+    final Position position = withCredentials(adminUser,
+        t -> mutationExecutor.createPosition(POSITION_FIELDS, positionInput));
+    final String attachmentUuid =
+        withCredentials(adminUser, t -> mutationExecutor.createAttachment("",
+            createAttachmentInput("org.png", "organizations", organization.getUuid())));
+    final Integer nrAvatars = withCredentials(adminUser,
+        t -> mutationExecutor.createOrUpdateEntityAvatar("",
+            EntityAvatarInput.builder().withApplyCrop(false).withAttachmentUuid(attachmentUuid)
+                .withRelatedObjectType("organizations")
+                .withRelatedObjectUuid(organization.getUuid()).build()));
+    assertThat(nrAvatars).isOne();
+    final Location location =
+        withCredentials(adminUser, t -> mutationExecutor.createLocation(LOCATION_FIELDS,
+            TestData.createLocationInput("Organization transfer", 52.5, 5.5)));
+    final AttachmentInput sharedInput =
+        createAttachmentInput("shared.png", "organizations", organization.getUuid());
+    sharedInput.setAttachmentRelatedObjects(List
+        .of(sharedInput.getAttachmentRelatedObjects().get(0), GenericRelatedObjectInput.builder()
+            .withRelatedObjectType("locations").withRelatedObjectUuid(location.getUuid()).build()));
+    final String sharedAttachmentUuid =
+        withCredentials(adminUser, t -> mutationExecutor.createAttachment("", sharedInput));
+
+    // TP-07: only ANET administrators can transfer (a superuser here; the base data tenant
+    // administrator has no login in the test realm)
+    expectError(WebClientResponseException.Forbidden.class,
+        () -> withCredentials("rebecca",
+            t -> queryExecutor.organizationTransferPreview(TRANSFER_FIELDS, activeTenant.getUuid(),
+                organization.getUuid())));
+
+    // TP-11: the attachment used only by the organization moves along; the shared one is unlinked
+    final OrganizationTransferPreview preview =
+        withCredentials(adminUser, t -> queryExecutor.organizationTransferPreview(TRANSFER_FIELDS,
+            activeTenant.getUuid(), organization.getUuid()));
+    assertThat(preview.getBlockers()).isEmpty();
+    assertThat(preview.getTransfers()).hasSize(2)
+        .allMatch(u -> attachmentUuid.equals(u.getAttachmentUuid())
+            && organization.getUuid().equals(u.getRelatedObjectUuid()));
+    assertThat(preview.getDetachments()).singleElement()
+        .matches(u -> sharedAttachmentUuid.equals(u.getAttachmentUuid()) && !u.getAvatar());
+
+    // AC-06: an acknowledgement of other consequences is refused, and nothing changes
+    expectError(WebClientResponseException.Conflict.class,
+        () -> withCredentials(adminUser, t -> mutationExecutor.transferOrganization(TRANSFER_FIELDS,
+            "outdated", activeTenant.getUuid(), organization.getUuid())));
+    final Organization unchanged = withCredentials(adminUser,
+        t -> queryExecutor.organization(OWNED_FIELDS, organization.getUuid()));
+    assertOwner(unchanged.getOwnerTenant(), initialTenant);
+
+    // The acknowledged transfer moves the organization, its position and its own attachment
+    final OrganizationTransferPreview result =
+        withCredentials(adminUser, t -> mutationExecutor.transferOrganization(TRANSFER_FIELDS,
+            preview.getAcknowledgement(), activeTenant.getUuid(), organization.getUuid()));
+    assertThat(result.getTransfers()).hasSize(2);
+    assertThat(result.getDetachments()).hasSize(1);
+    final Organization transferred = withCredentials(adminUser,
+        t -> queryExecutor.organization(OWNED_FIELDS, organization.getUuid()));
+    assertOwner(transferred.getOwnerTenant(), activeTenant);
+    final Position movedPosition = withCredentials(adminUser,
+        t -> queryExecutor.position(POSITION_FIELDS, position.getUuid()));
+    assertThat(movedPosition.getOrganization().getUuid()).isEqualTo(organization.getUuid());
+    final Organization usage = withCredentials(adminUser,
+        t -> queryExecutor.organization(ATTACHMENT_USAGE_FIELDS, organization.getUuid()));
+    assertThat(usage.getAttachments()).singleElement()
+        .matches(a -> attachmentUuid.equals(a.getUuid()));
+    assertThat(usage.getEntityAvatar().getAttachmentUuid()).isEqualTo(attachmentUuid);
+    assertOwner(
+        withCredentials(adminUser, t -> queryExecutor.attachment(OWNED_FIELDS, attachmentUuid))
+            .getOwnerTenant(),
+        activeTenant);
+    // The shared attachment stays with its tenant and its other use
+    assertOwner(
+        withCredentials(adminUser,
+            t -> queryExecutor.attachment(OWNED_FIELDS, sharedAttachmentUuid)).getOwnerTenant(),
+        initialTenant);
+    assertThat(withCredentials(adminUser,
+        t -> queryExecutor.location(ATTACHMENT_USAGE_FIELDS, location.getUuid())).getAttachments())
+        .singleElement().matches(a -> sharedAttachmentUuid.equals(a.getUuid()));
+    // Transferring to the tenant it already belongs to is refused
+    expectError(WebClientResponseException.BadRequest.class,
+        () -> withCredentials(adminUser, t -> mutationExecutor.transferOrganization(TRANSFER_FIELDS,
+            preview.getAcknowledgement(), activeTenant.getUuid(), organization.getUuid())));
+  }
+
+  @Test
+  void testOrganizationTransferIsBlocked() {
+    final Tenant initialTenant = getTenant(INITIAL_TENANT);
+    final Tenant activeTenant = getTenant(ACTIVE_TENANT);
+    // TP-05: EF 1.1 has (had) ANET users in its positions and is recorded as advisor organization
+    final Organization ef11 = getOrganizationByShortName("EF 1.1");
+    final OrganizationTransferPreview usersPreview = withCredentials(adminUser, t -> queryExecutor
+        .organizationTransferPreview(TRANSFER_FIELDS, activeTenant.getUuid(), ef11.getUuid()));
+    assertThat(usersPreview.getBlockers()).anyMatch(b -> b.contains("ANET user"))
+        .anyMatch(b -> b.contains("primary advisor"));
+    expectError(WebClientResponseException.BadRequest.class,
+        () -> withCredentials(adminUser, t -> mutationExecutor.transferOrganization(TRANSFER_FIELDS,
+            usersPreview.getAcknowledgement(), activeTenant.getUuid(), ef11.getUuid())));
+    assertOwner(
+        withCredentials(adminUser, t -> queryExecutor.organization(OWNED_FIELDS, ef11.getUuid()))
+            .getOwnerTenant(),
+        initialTenant);
+
+    // TP-38: an administrating position that would end up in another tenant blocks the transfer
+    final String jackPositionUuid =
+        withCredentials(jackUser, t -> queryExecutor.me(PERSON_POSITION_FIELDS)).getPosition()
+            .getUuid();
+    final Organization bound =
+        withCredentials(adminUser,
+            t -> mutationExecutor.createOrganization(OWNED_FIELDS,
+                OrganizationInput.builder().withShortName("Bound").withStatus(Status.ACTIVE)
+                    .withAdministratingPositions(
+                        List.of(PositionInput.builder().withUuid(jackPositionUuid).build()))
+                    .build()));
+    final OrganizationTransferPreview boundPreview = withCredentials(adminUser, t -> queryExecutor
+        .organizationTransferPreview(TRANSFER_FIELDS, activeTenant.getUuid(), bound.getUuid()));
+    assertThat(boundPreview.getBlockers()).singleElement(as(InstanceOfAssertFactories.STRING))
+        .contains("administrated by position");
+    expectError(WebClientResponseException.BadRequest.class,
+        () -> withCredentials(adminUser, t -> mutationExecutor.transferOrganization(TRANSFER_FIELDS,
+            boundPreview.getAcknowledgement(), activeTenant.getUuid(), bound.getUuid())));
+  }
+
+  private Organization getOrganizationByShortName(String shortName) {
+    final OrganizationSearchQueryInput query =
+        OrganizationSearchQueryInput.builder().withText(shortName).build();
+    return withCredentials(adminUser,
+        t -> queryExecutor.organizationList(getListFields("{ uuid shortName }"), query)).getList()
+        .stream().filter(o -> shortName.equals(o.getShortName())).findFirst().orElseThrow();
   }
 
   private Tenant getTenant(String name) {

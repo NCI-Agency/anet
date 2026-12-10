@@ -46,6 +46,7 @@ import RelatedObjectNotes from "components/RelatedObjectNotes"
 import ReportCollection from "components/ReportCollection"
 import RichTextEditor from "components/RichTextEditor"
 import SubNav from "components/SubNav"
+import TransferOrganizationModal from "components/TransferOrganizationModal"
 import _isEmpty from "lodash/isEmpty"
 import { Location, Organization, PositionRole, Report } from "models"
 import { orgTour } from "pages/GuidedTour"
@@ -236,6 +237,7 @@ const OrganizationShow = ({ pageDispatchers }: OrganizationShowProps) => {
   const [attachments, setAttachments] = useState([])
   const [filterPendingApproval, setFilterPendingApproval] = useState(false)
   const [includeChildrenOrgs, setIncludeChildrenOrgs] = useState(true)
+  const [showTransferModal, setShowTransferModal] = useState(false)
   const { uuid } = useParams()
   const { loading, error, data, refetch } = API.useApiQuery(
     GQL_GET_ORGANIZATION,
@@ -350,6 +352,15 @@ const OrganizationShow = ({ pageDispatchers }: OrganizationShowProps) => {
         >
           Merge with other organization
         </Link>
+      )}
+      {currentUser?.isAdmin() && (
+        <Button
+          id="transferToTenant"
+          variant="outline-secondary"
+          onClick={() => setShowTransferModal(true)}
+        >
+          Transfer to tenant
+        </Button>
       )}
       {canAdministrateOrg && (
         <LinkTo
@@ -714,6 +725,18 @@ const OrganizationShow = ({ pageDispatchers }: OrganizationShowProps) => {
             refetch()
           }}
         />
+        {currentUser?.isAdmin() && (
+          <TransferOrganizationModal
+            organization={organization}
+            showModal={showTransferModal}
+            onCancel={() => setShowTransferModal(false)}
+            onSuccess={() => {
+              setShowTransferModal(false)
+              loadAppData()
+              refetch()
+            }}
+          />
+        )}
       </div>
     </AttachmentContext>
   )

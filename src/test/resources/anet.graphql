@@ -324,6 +324,15 @@ type Attachment {
 }
 
 """"""
+type AttachmentDetachment {
+  attachmentCaption: String
+  attachmentUuid: String
+  avatar: Boolean!
+  relatedObjectType: String
+  relatedObjectUuid: String
+}
+
+""""""
 input AttachmentInput {
   attachmentRelatedObjects: [GenericRelatedObjectInput]
   author: PersonInput
@@ -1154,6 +1163,16 @@ type Mutation {
     """"""
     uuid: String
   ): Int!
+  transferOrganization(
+    """"""
+    acknowledgement: String
+
+    """"""
+    tenantUuid: String
+
+    """"""
+    uuid: String
+  ): OrganizationTransferPreview
   unpublishReport(
     """"""
     uuid: String
@@ -1441,6 +1460,14 @@ enum OrganizationSearchSortBy {
   CREATED_AT
   NAME
   TYPE
+}
+
+""""""
+type OrganizationTransferPreview {
+  acknowledgement: String
+  blockers: [String]
+  detachments: [AttachmentDetachment]
+  transfers: [AttachmentDetachment]
 }
 
 """"""
@@ -1862,6 +1889,13 @@ type Query {
     """"""
     query: OrganizationSearchQueryInput
   ): AnetBeanList_Organization
+  organizationTransferPreview(
+    """"""
+    tenantUuid: String
+
+    """"""
+    uuid: String
+  ): OrganizationTransferPreview
   organizations(
     """"""
     uuids: [String]
