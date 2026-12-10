@@ -17,10 +17,14 @@ import { FastField, Field, Form, Formik } from "formik"
 import _isEqual from "lodash/isEqual"
 import { Attachment } from "models"
 import { useContext, useState } from "react"
-import { Button, Col } from "react-bootstrap"
+import { Button, Col, FormCheck } from "react-bootstrap"
 import { useNavigate } from "react-router"
 import Settings from "settings"
 import utils from "utils"
+
+// A public attachment is visible to all tenants
+const IS_PUBLIC_LABEL =
+  Settings.fields.attachment.isPublic?.label ?? "Visible to all tenants"
 
 const GQL_CREATE_ATTACHMENT = gql`
   mutation ($attachment: AttachmentInput!) {
@@ -160,6 +164,27 @@ const AttachmentForm = ({
                         component={FieldHelper.ReadonlyField}
                       />
                     )}
+
+                    <Field
+                      label={IS_PUBLIC_LABEL}
+                      name="isPublic"
+                      component={
+                        canEdit
+                          ? FieldHelper.SpecialField
+                          : FieldHelper.ReadonlyField
+                      }
+                      humanValue={values.isPublic ? "Yes" : "No"}
+                      onChange={value =>
+                        setFieldValue("isPublic", value?.target?.checked)
+                      }
+                      widget={
+                        <FormCheck
+                          type="checkbox"
+                          className="pt-2"
+                          checked={!!values.isPublic}
+                        />
+                      }
+                    />
 
                     {edit && (
                       <Field

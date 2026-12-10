@@ -1995,6 +1995,8 @@ UPDATE "eventSeries" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE nam
 ALTER TABLE "eventSeries" ALTER COLUMN "ownerTenantUuid" SET NOT NULL;
 UPDATE "attachments" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
   WHERE "ownerTenantUuid" IS NULL;
+-- Attachments used as avatars are public, visible to all tenants
+UPDATE "attachments" SET "isPublic" = TRUE WHERE uuid IN (SELECT "attachmentUuid" FROM "entityAvatars");
 ALTER TABLE "attachments" ALTER COLUMN "ownerTenantUuid" SET NOT NULL;
 UPDATE "notes" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
   WHERE "ownerTenantUuid" IS NULL;

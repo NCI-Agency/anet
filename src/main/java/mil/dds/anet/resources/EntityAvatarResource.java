@@ -8,6 +8,7 @@ import io.leangen.graphql.annotations.GraphQLMutation;
 import io.leangen.graphql.annotations.GraphQLRootContext;
 import java.time.Instant;
 import mil.dds.anet.AnetObjectEngine;
+import mil.dds.anet.beans.Attachment;
 import mil.dds.anet.beans.EntityAvatar;
 import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.RelatableObject;
@@ -24,6 +25,7 @@ import mil.dds.anet.database.SubscriptionUpdateGroup;
 import mil.dds.anet.database.SubscriptionUpdateStatement;
 import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
+import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.views.AbstractAnetBean;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -60,6 +62,14 @@ public class EntityAvatarResource {
     // Check if user is authorized to manipulate avatars for this relatedObjectUuid
     assertPermission(user, entityAvatar.getRelatedObjectType(),
         entityAvatar.getRelatedObjectUuid());
+    // TP-11: the avatar is an attachment of the entity's own tenant
+    final Attachment attachment =
+        engine.getAttachmentDao().getByUuid(entityAvatar.getAttachmentUuid());
+    if (attachment == null) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Attachment not found");
+    }
+    TenantUtils.assertAttachmentInTenant(attachment.getOwnerTenantUuid(),
+        entityAvatar.getRelatedObjectType(), entityAvatar.getRelatedObjectUuid());
 
     final int numRows = entityAvatarDao.upsert(entityAvatar);
     if (numRows > 0) {

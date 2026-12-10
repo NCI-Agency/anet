@@ -11,9 +11,14 @@ import mil.dds.anet.database.OrganizationDao;
 import mil.dds.anet.database.PositionDao;
 import mil.dds.anet.test.AnetApplicationTest;
 import mil.dds.anet.test.TestData;
+import mil.dds.anet.test.client.AnetBeanList_Attachment;
 import mil.dds.anet.test.client.ApprovalStepInput;
 import mil.dds.anet.test.client.ApprovalStepType;
+import mil.dds.anet.test.client.Attachment;
+import mil.dds.anet.test.client.AttachmentInput;
+import mil.dds.anet.test.client.AttachmentSearchQueryInput;
 import mil.dds.anet.test.client.AuthorizationGroupInput;
+import mil.dds.anet.test.client.EntityAvatarInput;
 import mil.dds.anet.test.client.GenericRelatedObjectInput;
 import mil.dds.anet.test.client.Location;
 import mil.dds.anet.test.client.LocationInput;
@@ -37,6 +42,7 @@ import mil.dds.anet.test.client.TenantInput;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 class TenantOwnershipTest extends AnetApplicationTest {
@@ -59,6 +65,10 @@ class TenantOwnershipTest extends AnetApplicationTest {
       "{ uuid name status emailAddresses updatedAt defaultApprovalOrganization { uuid }"
           + " members { uuid familyName givenName } }";
   private static final String OWNED_FIELDS = "{ uuid ownerTenant { uuid name } }";
+  private static final String ATTACHMENT_FIELDS =
+      "{ uuid fileName mimeType classification caption description isPublic updatedAt }";
+  private static final String ATTACHMENT_USAGE_FIELDS =
+      "{ uuid attachments { uuid } entityAvatar { attachmentUuid } }";
   private static final String LOCATION_FIELDS =
       "{ uuid name status type lat lng updatedAt ownerTenant { uuid name } }";
   private static final String PERSON_POSITION_FIELDS =
@@ -440,6 +450,106 @@ class TenantOwnershipTest extends AnetApplicationTest {
   private static ReportInput createReportInput(String intent, ReportPerson... reportPeople) {
     return ReportInput.builder().withIntent(intent).withAllTenants(true)
         .withReportPeople(getReportPeopleInput(List.of(reportPeople))).build();
+  }
+
+  @Test
+  void testAttachmentVisibility() {
+    final Tenant initialTenant = getTenant(INITIAL_TENANT);
+    final Tenant activeTenant = getTenant(ACTIVE_TENANT);
+    // A draft report, shared only with its own tenant, with an attachment
+    final ReportInput reportInput = ReportInput.builder().withIntent("Attachment scope report")
+        .withReportPeople(getReportPeopleInput(List.of(personToReportAuthor(getJackJackson()))))
+        .withTenants(List.of(getTenantInput(initialTenant))).build();
+    final Report report =
+        withCredentials(jackUser, t -> mutationExecutor.createReport(OWNED_FIELDS, reportInput));
+    final String reportAttachmentUuid = withCredentials(jackUser, t -> mutationExecutor
+        .createAttachment("", createAttachmentInput("report.png", "reports", report.getUuid())));
+    final AttachmentSearchQueryInput reportAttachmentQuery =
+        AttachmentSearchQueryInput.builder().withRelatedObjectUuid(report.getUuid()).build();
+    // A location, readable by all tenants, with an attachment that is also its avatar
+    final Location location =
+        withCredentials(adminUser, t -> mutationExecutor.createLocation(LOCATION_FIELDS,
+            TestData.createLocationInput("Attachment scope", 50.5, 5.5)));
+    final String locationAttachmentUuid =
+        withCredentials(adminUser, t -> mutationExecutor.createAttachment("",
+            createAttachmentInput("location.png", "locations", location.getUuid())));
+    final Integer nrAvatars = withCredentials(adminUser, t -> mutationExecutor
+        .createOrUpdateEntityAvatar("", createAvatarInput(location, locationAttachmentUuid)));
+    assertThat(nrAvatars).isOne();
+
+    final Person otherAdmin =
+        withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_OWNED_FIELDS));
+    final String otherAdminPositionUuid =
+        withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_POSITION_FIELDS)).getPosition()
+            .getUuid();
+    try {
+      moveAdministrator(otherAdmin, activeTenant);
+
+      // TP-20: another tenant cannot reach the attachment of a report it cannot read
+      expectError(WebClientResponseException.NotFound.class, () -> withCredentials(OTHER_ADMIN,
+          t -> queryExecutor.attachment("{ uuid }", reportAttachmentUuid)));
+      final AnetBeanList_Attachment hidden = withCredentials(OTHER_ADMIN,
+          t -> queryExecutor.attachmentList(getListFields("{ uuid }"), reportAttachmentQuery));
+      assertThat(hidden.getTotalCount()).isZero();
+      assertThat(getRestStatus(OTHER_ADMIN, "/api/attachment/view/" + reportAttachmentUuid))
+          .isEqualTo(HttpStatus.NOT_FOUND);
+      assertThat(getRestStatus(OTHER_ADMIN, "/api/attachment/download/" + reportAttachmentUuid))
+          .isEqualTo(HttpStatus.NOT_FOUND);
+
+      // Once made public, every tenant can see it
+      final Attachment reportAttachment = withCredentials(jackUser,
+          t -> queryExecutor.attachment(ATTACHMENT_FIELDS, reportAttachmentUuid));
+      final AttachmentInput publicInput = getInput(reportAttachment, AttachmentInput.class);
+      publicInput.setIsPublic(true);
+      withCredentials(jackUser, t -> mutationExecutor.updateAttachment("", publicInput, false));
+      final Attachment seen = withCredentials(OTHER_ADMIN,
+          t -> queryExecutor.attachment(ATTACHMENT_FIELDS, reportAttachmentUuid));
+      assertThat(seen.getIsPublic()).isTrue();
+      final AnetBeanList_Attachment found = withCredentials(OTHER_ADMIN,
+          t -> queryExecutor.attachmentList(getListFields("{ uuid }"), reportAttachmentQuery));
+      assertThat(found.getTotalCount()).isOne();
+      // but only its own tenant can change it
+      final AttachmentInput privateInput = getInput(seen, AttachmentInput.class);
+      privateInput.setIsPublic(false);
+      expectError(WebClientResponseException.Forbidden.class, () -> withCredentials(OTHER_ADMIN,
+          t -> mutationExecutor.updateAttachment("", privateInput, false)));
+
+      // Whoever can read the record an attachment is linked to can see the attachment
+      final Location foreignView = withCredentials(OTHER_ADMIN,
+          t -> queryExecutor.location(ATTACHMENT_USAGE_FIELDS, location.getUuid()));
+      assertThat(foreignView.getAttachments()).extracting(Attachment::getUuid)
+          .containsExactly(locationAttachmentUuid);
+      assertThat(foreignView.getEntityAvatar()).isNotNull();
+      final Attachment locationAttachment = withCredentials(OTHER_ADMIN,
+          t -> queryExecutor.attachment(ATTACHMENT_FIELDS, locationAttachmentUuid));
+      assertThat(locationAttachment.getIsPublic()).isFalse();
+
+      // TP-11: but it cannot become the avatar of another tenant's record
+      final Location foreignLocation =
+          withCredentials(OTHER_ADMIN, t -> mutationExecutor.createLocation(LOCATION_FIELDS,
+              TestData.createLocationInput("Attachment scope Q", 50.6, 5.6)));
+      expectError(WebClientResponseException.BadRequest.class,
+          () -> withCredentials(OTHER_ADMIN, t -> mutationExecutor.createOrUpdateEntityAvatar("",
+              createAvatarInput(foreignLocation, locationAttachmentUuid))));
+    } finally {
+      moveAdministratorBack(otherAdmin, otherAdminPositionUuid);
+      withCredentials(jackUser, t -> mutationExecutor.deleteReport("", report.getUuid()));
+    }
+  }
+
+  private AttachmentInput createAttachmentInput(String fileName, String relatedObjectType,
+      String relatedObjectUuid) {
+    return AttachmentInput.builder().withFileName(fileName).withMimeType("image/png")
+        .withClassification(getFirstClassification())
+        .withAttachmentRelatedObjects(
+            List.of(GenericRelatedObjectInput.builder().withRelatedObjectType(relatedObjectType)
+                .withRelatedObjectUuid(relatedObjectUuid).build()))
+        .build();
+  }
+
+  private static EntityAvatarInput createAvatarInput(Location location, String attachmentUuid) {
+    return EntityAvatarInput.builder().withApplyCrop(false).withAttachmentUuid(attachmentUuid)
+        .withRelatedObjectType("locations").withRelatedObjectUuid(location.getUuid()).build();
   }
 
   private Tenant getTenant(String name) {

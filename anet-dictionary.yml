@@ -345,6 +345,8 @@ fields:
     description:
       label: Description
       placeholder: Enter a description of this attachment
+    isPublic:
+      label: Visible to all tenants
     fileTypes:
       - mimeType: application/pdf
         avatar: false

@@ -6,7 +6,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import mil.dds.anet.AnetObjectEngine;
 import mil.dds.anet.beans.ApprovalStep;
+import mil.dds.anet.beans.Attachment;
 import mil.dds.anet.beans.GenericRelatedObject;
 import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.Position;
@@ -55,6 +57,8 @@ public class TenantUtils {
   public static final String ADVISOR_OUTSIDE_TENANT =
       "The primary advisor's position for this report must be in an organization of the report's"
           + " tenant";
+  public static final String ATTACHMENT_OUTSIDE_TENANT =
+      "An attachment can only be linked to, or be the avatar of, records of its own tenant";
   public static final String MERGE_ACROSS_TENANTS =
       "Only records owned by the same tenant can be merged";
   public static final String CONTACT_OF_OTHER_TENANT =
@@ -85,11 +89,56 @@ public class TenantUtils {
   /**
    * @return the acting tenant of the user, or null when they have none (no tenant, or not active)
    */
-  public static String findActingTenantUuid(Person user) {
+  public static String findActingTenantUuid(Principal principal) {
     try {
-      return getActingTenantUuid(user);
+      return getActingTenantUuid(principal);
     } catch (ResponseStatusException e) {
       return null;
+    }
+  }
+
+  /**
+   * TP-20: an attachment is accessible to its owning tenant; to every tenant when it is public; and
+   * to whoever can read a record it is linked to. Other permission checks still apply.
+   *
+   * @return whether the principal can see the attachment and its content
+   */
+  public static boolean canAccessAttachment(Principal principal, Attachment attachment) {
+    if (attachment == null) {
+      return false;
+    }
+    if (principal instanceof Person user && Person.isSystemUser(user)
+        || Boolean.TRUE.equals(attachment.getIsPublic())) {
+      return true;
+    }
+    final String actingTenantUuid = findActingTenantUuid(principal);
+    if (actingTenantUuid != null && actingTenantUuid.equals(attachment.getOwnerTenantUuid())) {
+      return true;
+    }
+    final AnetObjectEngine engine = ApplicationContextProvider.getEngine();
+    return attachment.loadAttachmentRelatedObjects(engine.getContext()).join().stream()
+        .anyMatch(aro -> canReadRelatedObject(principal, aro));
+  }
+
+  private static boolean canReadRelatedObject(Principal principal,
+      GenericRelatedObject relatedObject) {
+    // Of the records attachments can be linked to, only reports restrict who can read them
+    if (ReportDao.TABLE_NAME.equals(relatedObject.getRelatedObjectType())) {
+      return ApplicationContextProvider.getEngine().getReportDao()
+          .getByUuid(relatedObject.getRelatedObjectUuid(), principal) != null;
+    }
+    return true;
+  }
+
+  /**
+   * TP-11: an attachment and every record it is linked to, or is the avatar of, have the same
+   * owner.
+   */
+  public static void assertAttachmentInTenant(String attachmentOwnerTenantUuid,
+      String relatedObjectType, String relatedObjectUuid) {
+    if (attachmentOwnerTenantUuid == null || !attachmentOwnerTenantUuid
+        .equals(getOwnerTenantUuid(relatedObjectType, relatedObjectUuid))) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, ATTACHMENT_OUTSIDE_TENANT);
     }
   }
 

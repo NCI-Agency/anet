@@ -16,6 +16,7 @@ export default class Attachment extends Model {
     fileName: yup.string().required().default(""),
     caption: yup.string().required().default(""),
     description: yup.string().default(""),
+    isPublic: yup.boolean().default(false),
     mimeType: yup.string().default(""),
     contentLength: yup.number().nullable().default(null),
     attachmentRelatedObjects: yup

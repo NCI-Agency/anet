@@ -90,8 +90,13 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.reactive.function.client.WebClient;
+import reactor.core.publisher.Mono;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
@@ -110,6 +115,10 @@ public abstract class AnetApplicationTest {
 
   @Autowired
   protected GraphQLPluginConfiguration.AuthenticationInjector authenticationInjector;
+
+  @Autowired
+  @Qualifier("graphqlEndpoint")
+  private String graphqlEndpoint;
 
   @Autowired
   protected AnetConfig config;
@@ -588,6 +597,22 @@ public abstract class AnetApplicationTest {
     }
 
     R applyThrows(final T t) throws Exception;
+  }
+
+  /**
+   * @return the HTTP status of a GET request to a REST endpoint of the server, as the given user
+   */
+  protected synchronized HttpStatusCode getRestStatus(final String userNameAndPassword,
+      final String path) {
+    final HttpHeaders headers = new HttpHeaders();
+    authenticationInjector.setCredentials(userNameAndPassword);
+    try {
+      authenticationInjector.setBearerToken(headers);
+    } finally {
+      authenticationInjector.setCredentials(null);
+    }
+    return WebClient.create(graphqlEndpoint.replaceFirst("/graphql$", path)).get()
+        .headers(h -> h.addAll(headers)).exchangeToMono(r -> Mono.just(r.statusCode())).block();
   }
 
   public synchronized <R> R withCredentials(final String userNameAndPassword,

@@ -43,8 +43,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 public class AttachmentDao extends AnetBaseDao<Attachment, AttachmentSearchQuery> {
 
-  public static final String[] fields = {"uuid", "authorUuid", "fileName", "mimeType",
-      "description", "classification", "caption", "createdAt", "updatedAt", "ownerTenantUuid"};
+  public static final String[] fields =
+      {"uuid", "authorUuid", "fileName", "mimeType", "description", "classification", "caption",
+          "createdAt", "updatedAt", "ownerTenantUuid", "isPublic"};
   public static final String TABLE_NAME = "attachments";
   public static final String ATTACHMENT_FIELDS =
       DaoUtils.buildFieldAliases(TABLE_NAME, fields, true) + String.format(
@@ -89,11 +90,13 @@ public class AttachmentDao extends AnetBaseDao<Attachment, AttachmentSearchQuery
       handle.createUpdate("/* insertAttachment */ "
           + "INSERT INTO \"attachments\" (uuid, \"ownerTenantUuid\", \"authorUuid\", \"mimeType\","
           + "\"contentLength\", \"fileName\", \"description\", \"classification\",\"caption\", "
-          + "\"createdAt\", \"updatedAt\") VALUES (:uuid, :ownerTenantUuid, :authorUuid, :mimeType, "
-          + ":contentLength, :fileName, :description, :classification,:caption,:createdAt, :updatedAt)")
-          .bindBean(obj).bind("createdAt", DaoUtils.asLocalDateTime(obj.getCreatedAt()))
+          + "\"isPublic\", \"createdAt\", \"updatedAt\") VALUES (:uuid, :ownerTenantUuid, "
+          + ":authorUuid, :mimeType, :contentLength, :fileName, :description, :classification, "
+          + ":caption, :isPublic, :createdAt, :updatedAt)").bindBean(obj)
+          .bind("createdAt", DaoUtils.asLocalDateTime(obj.getCreatedAt()))
           .bind("updatedAt", DaoUtils.asLocalDateTime(obj.getUpdatedAt()))
-          .bind("authorUuid", obj.getAuthorUuid()).execute();
+          .bind("authorUuid", obj.getAuthorUuid())
+          .bind("isPublic", Boolean.TRUE.equals(obj.getIsPublic())).execute();
       insertAttachmentRelatedObjects(DaoUtils.getUuid(obj), obj.getAttachmentRelatedObjects());
       return obj;
     } finally {
@@ -105,12 +108,12 @@ public class AttachmentDao extends AnetBaseDao<Attachment, AttachmentSearchQuery
   public int updateInternal(Attachment obj) {
     final Handle handle = getDbHandle();
     try {
-      return handle
-          .createUpdate("/* updateAttachment */ "
-              + "UPDATE \"attachments\" SET \"mimeType\" = :mimeType, \"fileName\" = :fileName, "
-              + "\"description\" = :description, \"classification\" = :classification, "
-              + "\"caption\" = :caption, \"updatedAt\" = :updatedAt WHERE uuid = :uuid")
-          .bindBean(obj).bind("updatedAt", DaoUtils.asLocalDateTime(obj.getUpdatedAt())).execute();
+      return handle.createUpdate("/* updateAttachment */ "
+          + "UPDATE \"attachments\" SET \"mimeType\" = :mimeType, \"fileName\" = :fileName, "
+          + "\"description\" = :description, \"classification\" = :classification, "
+          + "\"caption\" = :caption, \"isPublic\" = COALESCE(:isPublic, \"isPublic\"), \"updatedAt\" = :updatedAt "
+          + "WHERE uuid = :uuid").bindBean(obj)
+          .bind("updatedAt", DaoUtils.asLocalDateTime(obj.getUpdatedAt())).execute();
     } finally {
       closeDbHandle(handle);
     }

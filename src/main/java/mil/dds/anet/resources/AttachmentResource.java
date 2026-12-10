@@ -85,10 +85,10 @@ public class AttachmentResource {
   }
 
   @GraphQLQuery(name = "attachment")
-  public Attachment getByUuid(@GraphQLRootContext GraphQLContext ignoredContext,
+  public Attachment getByUuid(@GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "uuid") String uuid) {
     assertAttachmentEnabled();
-    return getAttachment(uuid);
+    return getAccessibleAttachment(DaoUtils.getPrincipalFromContext(context), uuid);
   }
 
   @GraphQLQuery(name = "attachmentList")
@@ -110,6 +110,8 @@ public class AttachmentResource {
 
     attachment.setAuthorUuid(DaoUtils.getUuid(user));
     attachment.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
+    assertRelatedObjectsInTenant(attachment.getOwnerTenantUuid(),
+        attachment.getAttachmentRelatedObjects());
     attachment = dao.insert(attachment);
 
     // Log the change
@@ -124,8 +126,8 @@ public class AttachmentResource {
       @PathVariable(name = "uuid") String uuid,
       @RequestParam("file") MultipartFile attachmentContent) {
     assertAttachmentEnabled();
-    final Attachment attachment = getAttachment(uuid);
     final Person user = SecurityUtils.getPersonFromPrincipal(principal);
+    final Attachment attachment = getAccessibleAttachment(user, uuid);
     assertAttachmentPermission(user, attachment,
         "You don't have permission to upload content for this attachment");
     try (final InputStream inputStream =
@@ -185,7 +187,8 @@ public class AttachmentResource {
       @GraphQLArgument(name = "force", defaultValue = "false") boolean force) {
     assertAttachmentEnabled();
     final Person user = DaoUtils.getUserFromContext(context);
-    final Attachment existing = getAttachment(DaoUtils.getUuid(attachment));
+    final Attachment existing = getAccessibleAttachment(DaoUtils.getPrincipalFromContext(context),
+        DaoUtils.getUuid(attachment));
     DaoUtils.assertObjectIsFresh(attachment, existing, force);
 
     final boolean isTenantAdmin = AuthUtils.isTenantAdminFor(user, existing.getOwnerTenantUuid());
@@ -230,6 +233,7 @@ public class AttachmentResource {
           GenericRelatedObject::getRelatedObjectUuid, newRelatedObject -> {
             final List<GenericRelatedObject> newRelatedObjects = List.of(newRelatedObject);
             assertAllowedRelatedObjects(user, newRelatedObjects, false);
+            assertRelatedObjectsInTenant(existing.getOwnerTenantUuid(), newRelatedObjects);
             dao.insertAttachmentRelatedObjects(DaoUtils.getUuid(attachment), newRelatedObjects);
           }, oldRelatedObject -> {
             final List<GenericRelatedObject> oldRelatedObjects = List.of(oldRelatedObject);
@@ -255,7 +259,8 @@ public class AttachmentResource {
       @GraphQLArgument(name = "uuid") String attachmentUuid) {
     assertAttachmentEnabled();
     final Person user = DaoUtils.getUserFromContext(context);
-    final Attachment existing = getAttachment(attachmentUuid);
+    final Attachment existing =
+        getAccessibleAttachment(DaoUtils.getPrincipalFromContext(context), attachmentUuid);
     assertAttachmentPermission(user, existing,
         "You don't have permission to delete this attachment");
     assertAllowedRelatedObjects(user,
@@ -281,7 +286,7 @@ public class AttachmentResource {
       // New or unverified users are denied access
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Permission denied");
     }
-    final Attachment attachment = getAttachment(uuid);
+    final Attachment attachment = getAccessibleAttachment(user, uuid);
     final HttpHeaders headers = new HttpHeaders();
     headers.setContentDisposition(getContentDisposition("attachment", attachment));
     return ResponseEntity.ok().contentType(MediaType.APPLICATION_OCTET_STREAM).headers(headers)
@@ -297,16 +302,20 @@ public class AttachmentResource {
       // New or unverified users are denied access
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Permission denied");
     }
-    final Attachment attachment = getAttachment(uuid);
+    final Attachment attachment = getAccessibleAttachment(user, uuid);
     final HttpHeaders headers = new HttpHeaders();
     headers.setContentDisposition(getContentDisposition("inline", attachment));
     return ResponseEntity.ok().contentType(MediaType.parseMediaType(attachment.getMimeType()))
         .headers(headers).cacheControl(cacheControl).body(streamContentBlob(uuid));
   }
 
-  private Attachment getAttachment(final String uuid) {
+  /**
+   * TP-20: an attachment of another tenant is reported as not found, so nothing about it is
+   * disclosed.
+   */
+  private Attachment getAccessibleAttachment(final Principal principal, final String uuid) {
     final Attachment attachment = dao.getByUuid(uuid);
-    if (attachment == null) {
+    if (!TenantUtils.canAccessAttachment(principal, attachment)) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Attachment not found");
     }
     return attachment;
@@ -328,7 +337,9 @@ public class AttachmentResource {
         || !Objects.equals(attachment.getMimeType(), existing.getMimeType())
         || !Objects.equals(attachment.getDescription(), existing.getDescription())
         || !Objects.equals(attachment.getClassification(), existing.getClassification())
-        || !Objects.equals(attachment.getCaption(), existing.getCaption());
+        || !Objects.equals(attachment.getCaption(), existing.getCaption())
+        || attachment.getIsPublic() != null
+            && !Objects.equals(attachment.getIsPublic(), existing.getIsPublic());
   }
 
   private void assertAllowedRelatedObjects(final Person user,
@@ -367,6 +378,14 @@ public class AttachmentResource {
       // TODO: add other object types if and when attachments to them are allowed
       default -> false;
     };
+  }
+
+  private static void assertRelatedObjectsInTenant(final String attachmentOwnerTenantUuid,
+      final List<GenericRelatedObject> relatedObjects) {
+    if (relatedObjects != null) {
+      relatedObjects.forEach(aro -> TenantUtils.assertAttachmentInTenant(attachmentOwnerTenantUuid,
+          aro.getRelatedObjectType(), aro.getRelatedObjectUuid()));
+    }
   }
 
   private void assertAllowedMimeType(final String mimeType) {

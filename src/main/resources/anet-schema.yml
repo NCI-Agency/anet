@@ -786,6 +786,8 @@ properties:
             "$ref": "#/$defs/inputField"
           description:
             "$ref": "#/$defs/inputField"
+          isPublic:
+            "$ref": "#/$defs/inputField"
           fileTypes:
             type: array
             title: List of file types allowed for uploading attachments

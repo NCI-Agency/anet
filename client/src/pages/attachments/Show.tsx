@@ -147,6 +147,14 @@ const AttachmentShow = ({ pageDispatchers }: AttachmentShowProps) => {
                 )}
               />
               <FieldHelper.ReadonlyField
+                field={{ name: "isPublic" }}
+                label={
+                  Settings.fields.attachment.isPublic?.label ??
+                  "Visible to all tenants"
+                }
+                humanValue={attachment.isPublic ? "Yes" : "No"}
+              />
+              <FieldHelper.ReadonlyField
                 field={{ name: "used in" }}
                 humanValue={
                   <AttachmentRelatedObjectsTable

@@ -316,6 +316,7 @@ type Attachment {
   createdAt: Instant
   description: String
   fileName: String
+  isPublic: Boolean
   mimeType: String
   ownerTenant: Tenant
   updatedAt: Instant
@@ -332,6 +333,7 @@ input AttachmentInput {
   createdAt: Instant
   description: String
   fileName: String
+  isPublic: Boolean
   mimeType: String
   updatedAt: Instant
   uuid: String

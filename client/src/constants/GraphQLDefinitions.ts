@@ -49,6 +49,7 @@ export const gqlBasicAttachmentFields = `
   createdAt
   updatedAt
   description
+  isPublic
 `
 
 export const gqlAllAttachmentFields = `
