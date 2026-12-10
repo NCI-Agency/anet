@@ -7798,6 +7798,34 @@
 		</sql>
 	</changeSet>
 
+	<changeSet id="add-sensitive-information-authors" author="midmarch">
+		<comment>TP-33: record who wrote sensitive information, separately from report authorship; legacy content has no recorded author</comment>
+		<createTable tableName="reportsSensitiveInformationAuthors">
+			<column name="reportsSensitiveInformationUuid" type="uuid">
+				<constraints nullable="false" primaryKey="true" primaryKeyName="reportsSensitiveInformationAuthors_pkey"
+					foreignKeyName="reportsSensitiveInformationAuthors_rsi_fkey"
+					referencedTableName="reportsSensitiveInformation" referencedColumnNames="uuid" deleteCascade="true" />
+			</column>
+			<column name="personUuid" type="uuid">
+				<constraints nullable="false" primaryKey="true" primaryKeyName="reportsSensitiveInformationAuthors_pkey"
+					foreignKeyName="reportsSensitiveInformationAuthors_personUuid_fkey"
+					referencedTableName="people" referencedColumnNames="uuid" />
+			</column>
+		</createTable>
+		<createTable tableName="customSensitiveInformationAuthors">
+			<column name="customSensitiveInformationUuid" type="uuid">
+				<constraints nullable="false" primaryKey="true" primaryKeyName="customSensitiveInformationAuthors_pkey"
+					foreignKeyName="customSensitiveInformationAuthors_csi_fkey"
+					referencedTableName="customSensitiveInformation" referencedColumnNames="uuid" deleteCascade="true" />
+			</column>
+			<column name="personUuid" type="uuid">
+				<constraints nullable="false" primaryKey="true" primaryKeyName="customSensitiveInformationAuthors_pkey"
+					foreignKeyName="customSensitiveInformationAuthors_personUuid_fkey"
+					referencedTableName="people" referencedColumnNames="uuid" />
+			</column>
+		</createTable>
+	</changeSet>
+
 	<!-- Keep this change set as the last one in the change log;
 	     it will be re-run whenever it changes. -->
 	<changeSet id="set-up-full-text-search" runOnChange="true" author="gjvoosten">

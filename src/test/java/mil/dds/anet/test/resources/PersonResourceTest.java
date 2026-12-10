@@ -57,6 +57,8 @@ public class PersonResourceTest extends AnetApplicationTest {
 
   private static final String BIRTHDAY_FIELD = "birthday";
   private static final String POLITICAL_POSITION_FIELD = "politicalPosition";
+  // A member of the community protecting politicalPosition
+  private static final String SENSITIVE_USER = "bob";
   private static final String _EMAIL_ADDRESSES_FIELDS = "emailAddresses { network address }";
   private static final String _CUSTOM_SENSITIVE_INFORMATION_FIELDS =
       "customSensitiveInformation { uuid customFieldName customFieldValue"
@@ -770,9 +772,9 @@ public class PersonResourceTest extends AnetApplicationTest {
   void testReadCustomSensitiveInformation() {
     // Steve already has sensitive data
     final String steveUuid = getSteveSteveson().getUuid();
-    // Elizabeth can read all sensitive data of her counterpart Steve
-    checkSensitiveInformation(steveUuid, "elizabeth",
-        List.of(BIRTHDAY_FIELD, POLITICAL_POSITION_FIELD));
+    // TP-33: Elizabeth reads Steve's politicalPosition through her EF 1.1 community; being his
+    // counterpart no longer gives her his birthday
+    checkSensitiveInformation(steveUuid, "elizabeth", List.of(POLITICAL_POSITION_FIELD));
     // Jim has no access to Steve's sensitive data
     checkSensitiveInformation(steveUuid, "jim", List.of());
   }
@@ -781,9 +783,9 @@ public class PersonResourceTest extends AnetApplicationTest {
   void testInsertCustomSensitiveInformation() {
     // Christopf has no sensitive data yet
     final String christopfUuid = getChristopfTopferness().getUuid();
-    // Admin has access to everything
-    checkSensitiveInformationEdit(christopfUuid, adminUser,
-        List.of(BIRTHDAY_FIELD, POLITICAL_POSITION_FIELD), true);
+    // TP-33: being an administrator does not give access
+    checkUnauthorizedSensitiveInformation(christopfUuid, adminUser,
+        List.of(BIRTHDAY_FIELD, POLITICAL_POSITION_FIELD));
     // Henry has access to Christopf's birthday
     checkSensitiveInformationEdit(christopfUuid, "henry", List.of(BIRTHDAY_FIELD), true);
     // Bob has access to Christopf's politicalPosition
@@ -854,9 +856,9 @@ public class PersonResourceTest extends AnetApplicationTest {
   void testUpdateCustomSensitiveInformation() {
     // Steve already has sensitive data
     final String steveUuid = getSteveSteveson().getUuid();
-    // Admin has access to everything
-    checkSensitiveInformationEdit(steveUuid, adminUser,
-        List.of(BIRTHDAY_FIELD, POLITICAL_POSITION_FIELD), false);
+    // TP-33: being an administrator does not give access
+    checkUnauthorizedSensitiveInformation(steveUuid, adminUser,
+        List.of(BIRTHDAY_FIELD, POLITICAL_POSITION_FIELD));
     // Henry has access to Steve's birthday
     checkSensitiveInformationEdit(steveUuid, "henry", List.of(BIRTHDAY_FIELD), false);
     // Bob has access to Steve's politicalPosition
@@ -995,7 +997,9 @@ public class PersonResourceTest extends AnetApplicationTest {
   void testIllegalCustomSensitiveInformation() {
     // Try to do some updates that are illegal
     final String steveUuid = getSteveSteveson().getUuid();
-    final Person person = withCredentials(adminUser, t -> queryExecutor.person(FIELDS, steveUuid));
+    // Bob can access Steve's politicalPosition (TP-33: administrators no longer can)
+    final Person person =
+        withCredentials(SENSITIVE_USER, t -> queryExecutor.person(FIELDS, steveUuid));
     assertThat(person).isNotNull();
     assertThat(person.getCustomSensitiveInformation()).isNotEmpty();
 
@@ -1021,8 +1025,8 @@ public class PersonResourceTest extends AnetApplicationTest {
     otherPersonInput.setCustomSensitiveInformation(personInput3.getCustomSensitiveInformation());
     final Person updatedPerson3 =
         checkIllegalSensitiveInformation(updatedPerson2, otherPersonInput, personInput3);
-    final Person otherPersonUpdated =
-        withCredentials(adminUser, t -> queryExecutor.person(FIELDS, otherPersonInput.getUuid()));
+    final Person otherPersonUpdated = withCredentials(SENSITIVE_USER,
+        t -> queryExecutor.person(FIELDS, otherPersonInput.getUuid()));
     assertThat(otherPersonUpdated).isNotNull();
     assertThat(otherPersonUpdated.getCustomSensitiveInformation()).isEmpty();
 
@@ -1038,7 +1042,7 @@ public class PersonResourceTest extends AnetApplicationTest {
     assertThat(positionUpdated).isNotNull();
     assertThat(positionUpdated.getCustomSensitiveInformation()).isEmpty();
     final Person personUpdated =
-        withCredentials(adminUser, t -> queryExecutor.person(FIELDS, personInput4.getUuid()));
+        withCredentials(SENSITIVE_USER, t -> queryExecutor.person(FIELDS, personInput4.getUuid()));
     assertThat(personUpdated).isNotNull();
     assertCsi(personUpdated.getCustomSensitiveInformation(),
         person.getCustomSensitiveInformation());
@@ -1046,11 +1050,12 @@ public class PersonResourceTest extends AnetApplicationTest {
 
   private Person checkIllegalSensitiveInformation(final Person person,
       final PersonInput personToUpdate, final PersonInput personToCheck) {
+    // The administrator may edit both people; the illegal changes are refused regardless
     final Integer nrUpdated =
         withCredentials(adminUser, t -> mutationExecutor.updatePerson("", false, personToUpdate));
     assertThat(nrUpdated).isEqualTo(1);
     final Person personUpdated =
-        withCredentials(adminUser, t -> queryExecutor.person(FIELDS, personToCheck.getUuid()));
+        withCredentials(SENSITIVE_USER, t -> queryExecutor.person(FIELDS, personToCheck.getUuid()));
     assertThat(personUpdated).isNotNull();
     assertCsi(personUpdated.getCustomSensitiveInformation(),
         person.getCustomSensitiveInformation());

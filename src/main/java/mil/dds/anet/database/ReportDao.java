@@ -412,13 +412,11 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
     final Handle handle = getDbHandle();
     try {
       final String reportUuidParam = "reportUuid";
-      final String isAuthorParam = "isAuthor";
       final String relatedObjectParam = "userUuid";
       return handle
           .createQuery("/* getReportsWhenAuthorized */ SELECT uuid FROM reports WHERE uuid = :"
-              + reportUuidParam + " AND "
-              + DaoUtils.getReportsWhenAuthorized(isAuthorParam, relatedObjectParam))
-          .bind(reportUuidParam, DaoUtils.getUuid(report)).bind(isAuthorParam, true)
+              + reportUuidParam + " AND " + DaoUtils.getReportsWhenAuthorized(relatedObjectParam))
+          .bind(reportUuidParam, DaoUtils.getUuid(report))
           .bind(relatedObjectParam, DaoUtils.getUuid(user)).mapTo(String.class).set();
     } finally {
       closeDbHandle(handle);

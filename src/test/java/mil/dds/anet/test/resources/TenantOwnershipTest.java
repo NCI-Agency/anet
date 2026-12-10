@@ -17,6 +17,7 @@ import mil.dds.anet.test.client.ApprovalStepType;
 import mil.dds.anet.test.client.Attachment;
 import mil.dds.anet.test.client.AttachmentInput;
 import mil.dds.anet.test.client.AttachmentSearchQueryInput;
+import mil.dds.anet.test.client.AuthorizationGroup;
 import mil.dds.anet.test.client.AuthorizationGroupInput;
 import mil.dds.anet.test.client.EntityAvatarInput;
 import mil.dds.anet.test.client.GenericRelatedObjectInput;
@@ -35,6 +36,7 @@ import mil.dds.anet.test.client.PositionType;
 import mil.dds.anet.test.client.Report;
 import mil.dds.anet.test.client.ReportInput;
 import mil.dds.anet.test.client.ReportPerson;
+import mil.dds.anet.test.client.ReportSensitiveInformationInput;
 import mil.dds.anet.test.client.Status;
 import mil.dds.anet.test.client.TaskInput;
 import mil.dds.anet.test.client.Tenant;
@@ -65,6 +67,9 @@ class TenantOwnershipTest extends AnetApplicationTest {
       "{ uuid name status emailAddresses updatedAt defaultApprovalOrganization { uuid }"
           + " members { uuid familyName givenName } }";
   private static final String OWNED_FIELDS = "{ uuid ownerTenant { uuid name } }";
+  private static final String SENSITIVE_FIELDS =
+      "{ uuid intent state updatedAt allTenants reportSensitiveInformation { uuid text }"
+          + " reportPeople { uuid primary author attendee interlocutor } }";
   private static final String ATTACHMENT_FIELDS =
       "{ uuid fileName mimeType classification caption description isPublic updatedAt }";
   private static final String ATTACHMENT_USAGE_FIELDS =
@@ -550,6 +555,73 @@ class TenantOwnershipTest extends AnetApplicationTest {
   private static EntityAvatarInput createAvatarInput(Location location, String attachmentUuid) {
     return EntityAvatarInput.builder().withApplyCrop(false).withAttachmentUuid(attachmentUuid)
         .withRelatedObjectType("locations").withRelatedObjectUuid(location.getUuid()).build();
+  }
+
+  @Test
+  void testSensitiveInformationNeedToKnow() {
+    final Tenant activeTenant = getTenant(ACTIVE_TENANT);
+    final Person jack = getJackJackson();
+    final Person elizabeth = getElizabethElizawell();
+    // Jack and Elizabeth are both authors; Jack writes the sensitive information
+    final ReportInput reportInput =
+        ReportInput.builder().withIntent("Need to know").withAllTenants(true)
+            .withReportPeople(getReportPeopleInput(
+                List.of(personToPrimaryReportAuthor(jack), personToReportAuthor(elizabeth))))
+            .withReportSensitiveInformation(
+                ReportSensitiveInformationInput.builder().withText("<p>Jack's secret</p>").build())
+            .build();
+    final Report report = withCredentials(jackUser,
+        t -> mutationExecutor.createReport(SENSITIVE_FIELDS, reportInput));
+
+    // TP-33: the writer is recorded as author of the sensitive information and can read it
+    assertThat(report.getReportSensitiveInformation()).isNotNull();
+    final Report jackView =
+        withCredentials(jackUser, t -> queryExecutor.report(SENSITIVE_FIELDS, report.getUuid()));
+    assertThat(jackView.getReportSensitiveInformation()).isNotNull();
+    // Being an author of the report does not suffice
+    final Report elizabethView = withCredentials(getDomainUsername(elizabeth),
+        t -> queryExecutor.report(SENSITIVE_FIELDS, report.getUuid()));
+    assertThat(elizabethView.getReportSensitiveInformation()).isNull();
+    // Nor does being an administrator
+    final Report adminView =
+        withCredentials(adminUser, t -> queryExecutor.report(SENSITIVE_FIELDS, report.getUuid()));
+    assertThat(adminView.getReportSensitiveInformation()).isNull();
+
+    // A person of the report's tenant can be authorized directly (AB#1049)
+    final ReportInput personMember = getInput(jackView, ReportInput.class);
+    personMember.setAuthorizedMembers(List.of(GenericRelatedObjectInput.builder()
+        .withRelatedObjectType("people").withRelatedObjectUuid(elizabeth.getUuid()).build()));
+    withCredentials(jackUser,
+        t -> mutationExecutor.updateReport(SENSITIVE_FIELDS, false, personMember, true));
+    final Report elizabethAuthorizedView = withCredentials(getDomainUsername(elizabeth),
+        t -> queryExecutor.report(SENSITIVE_FIELDS, report.getUuid()));
+    assertThat(elizabethAuthorizedView.getReportSensitiveInformation()).isNotNull();
+
+    final Person otherAdmin =
+        withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_OWNED_FIELDS));
+    final String otherAdminPositionUuid =
+        withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_POSITION_FIELDS)).getPosition()
+            .getUuid();
+    try {
+      // A community of another tenant cannot protect the report
+      moveAdministrator(otherAdmin, activeTenant);
+      final AuthorizationGroupInput foreignCommunityInput = AuthorizationGroupInput.builder()
+          .withName("Need to know Q").withStatus(Status.ACTIVE).build();
+      final AuthorizationGroup foreignCommunity = withCredentials(OTHER_ADMIN,
+          t -> mutationExecutor.createAuthorizationGroup(OWNED_FIELDS, foreignCommunityInput));
+      // The report as it is now, after the update above
+      final Report currentView =
+          withCredentials(jackUser, t -> queryExecutor.report(SENSITIVE_FIELDS, report.getUuid()));
+      final ReportInput foreignMember = getInput(currentView, ReportInput.class);
+      foreignMember.setAuthorizedMembers(
+          List.of(GenericRelatedObjectInput.builder().withRelatedObjectType("authorizationGroups")
+              .withRelatedObjectUuid(foreignCommunity.getUuid()).build()));
+      expectError(WebClientResponseException.BadRequest.class, () -> withCredentials(jackUser,
+          t -> mutationExecutor.updateReport(SENSITIVE_FIELDS, false, foreignMember, true)));
+    } finally {
+      moveAdministratorBack(otherAdmin, otherAdminPositionUuid);
+      withCredentials(jackUser, t -> mutationExecutor.deleteReport("", report.getUuid()));
+    }
   }
 
   private Tenant getTenant(String name) {

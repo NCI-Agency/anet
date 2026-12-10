@@ -322,30 +322,45 @@ public class DaoUtils {
     return sql;
   }
 
-  public static String getReportsWhenAuthorized(String isAuthorParam, String relatedObjectParam) {
-    // Author
-    final String authorQuery =
-        "SELECT \"reportUuid\" FROM \"reportPeople\"" + " WHERE \"isAuthor\" = :" + isAuthorParam
-            + " AND \"personUuid\" = :" + relatedObjectParam;
+  /**
+   * TP-33: SQL condition on {@code reports} for the reports whose sensitive information a person
+   * may read, apart from reading the report itself: they are a recorded author of it, or they are
+   * an authorized member of the report (directly, through their position or organization, or
+   * through a community), where the member must belong to the report's tenant. Ordinary report
+   * authorship grants nothing.
+   */
+  public static String getReportsWhenAuthorized(String relatedObjectParam) {
+    // Recorded author of the sensitive information
+    final String authorQuery = "SELECT rsi.\"reportUuid\" FROM \"reportsSensitiveInformation\" rsi"
+        + " INNER JOIN \"reportsSensitiveInformationAuthors\" rsia"
+        + " ON rsia.\"reportsSensitiveInformationUuid\" = rsi.uuid"
+        + " WHERE rsia.\"personUuid\" = :" + relatedObjectParam;
 
-    // Authorized through person, position or organization
-    final String memberTableAlias = "ram";
-    final String memberSelectClause =
-        "SELECT r.uuid FROM reports r INNER JOIN \"reportAuthorizedMembers\" " + memberTableAlias
-            + " ON r.uuid = " + memberTableAlias + ".\"reportUuid\"";
-    final String mainWhereClause = " WHERE TRUE";
+    // Authorized as person, position or organization of the report's own tenant (AB#1049)
+    final String memberSelectClause = "SELECT r.uuid FROM reports r"
+        + " INNER JOIN \"reportAuthorizedMembers\" ram ON r.uuid = ram.\"reportUuid\"";
+    final String memberWhereClause = " WHERE r.\"ownerTenantUuid\" = CASE ram.\"relatedObjectType\""
+        + " WHEN '" + PersonDao.TABLE_NAME + "' THEN (SELECT \"ownerTenantUuid\" FROM people"
+        + " WHERE uuid = ram.\"relatedObjectUuid\")" + " WHEN '" + PositionDao.TABLE_NAME
+        + "' THEN (SELECT o.\"ownerTenantUuid\""
+        + " FROM positions p INNER JOIN organizations o ON o.uuid = p.\"organizationUuid\""
+        + " WHERE p.uuid = ram.\"relatedObjectUuid\")" + " WHEN '" + OrganizationDao.TABLE_NAME
+        + "' THEN (SELECT \"ownerTenantUuid\""
+        + " FROM organizations WHERE uuid = ram.\"relatedObjectUuid\") END";
     final StringBuilder memberQuery = DaoUtils.getAuthorizationInnerQuery(relatedObjectParam,
-        PersonDao.TABLE_NAME, memberTableAlias, memberSelectClause, mainWhereClause);
+        PersonDao.TABLE_NAME, "ram", memberSelectClause, memberWhereClause);
 
-    // Authorized through community
+    // Member of a protection community of the report's own tenant
     final String communityTableAlias = "agro";
-    final String communitySelectClause =
-        memberSelectClause + " INNER JOIN \"authorizationGroupRelatedObjects\" "
-            + communityTableAlias + " ON " + memberTableAlias + ".\"relatedObjectType\" = '"
-            + AuthorizationGroupDao.TABLE_NAME + "' AND " + memberTableAlias
-            + ".\"relatedObjectUuid\" = " + communityTableAlias + ".\"authorizationGroupUuid\"";
+    final String communitySelectClause = "SELECT r.uuid FROM reports r"
+        + " INNER JOIN \"reportAuthorizedMembers\" ram ON r.uuid = ram.\"reportUuid\""
+        + " AND ram.\"relatedObjectType\" = '" + AuthorizationGroupDao.TABLE_NAME + "'"
+        + " INNER JOIN \"authorizationGroups\" pag ON pag.uuid = ram.\"relatedObjectUuid\""
+        + " AND pag.\"ownerTenantUuid\" = r.\"ownerTenantUuid\""
+        + " INNER JOIN \"authorizationGroupRelatedObjects\" " + communityTableAlias + " ON "
+        + communityTableAlias + ".\"authorizationGroupUuid\" = pag.uuid";
     final StringBuilder communityQuery = DaoUtils.getAuthorizationInnerQuery(relatedObjectParam,
-        PersonDao.TABLE_NAME, communityTableAlias, communitySelectClause, mainWhereClause);
+        PersonDao.TABLE_NAME, communityTableAlias, communitySelectClause, " WHERE TRUE");
 
     return "(reports.uuid IN (" + authorQuery + ") OR reports.uuid IN ("
         + getAuthorizationOuterQuery("") + memberQuery + " UNION ALL " + communityQuery + "))";

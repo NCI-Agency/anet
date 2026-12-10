@@ -45,6 +45,7 @@ import mil.dds.anet.config.ApplicationContextProvider;
 import mil.dds.anet.database.AssessmentDao;
 import mil.dds.anet.database.AssessmentDao.UpdateType;
 import mil.dds.anet.database.AuditTrailDao;
+import mil.dds.anet.database.AuthorizationGroupDao;
 import mil.dds.anet.database.CommentDao;
 import mil.dds.anet.database.OrganizationDao;
 import mil.dds.anet.database.PersonDao;
@@ -78,6 +79,9 @@ public class ReportResource {
 
   private static final Logger logger =
       LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+  private static final Set<String> AUTHORIZED_MEMBER_TYPES =
+      Set.of(AuthorizationGroupDao.TABLE_NAME, PersonDao.TABLE_NAME, PositionDao.TABLE_NAME,
+          OrganizationDao.TABLE_NAME);
 
   private final AnetDictionary dict;
   private final AnetObjectEngine engine;
@@ -180,6 +184,8 @@ public class ReportResource {
     r.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
     // TP-14: authors must be ANET users of the report's tenant
     assertNewAuthorsEligible(r, List.of());
+    // TP-33: sensitive information is shared only within the report's tenant
+    assertAuthorizedMembersInTenant(r.getOwnerTenantUuid(), r.getAuthorizedMembers());
     // Set advisor org
     setReportPrimaryAdvisorOrg(r, false);
     // Set interlocutor org
@@ -367,6 +373,8 @@ public class ReportResource {
       Utils.updateElementsByKey(existingAuthorizedMembers, r.getAuthorizedMembers(),
           GenericRelatedObject::getRelatedObjectUuid, newRelatedObject -> {
             final List<GenericRelatedObject> newRelatedObjects = List.of(newRelatedObject);
+            // TP-33: sensitive information is shared only within the report's tenant
+            assertAuthorizedMembersInTenant(existing.getOwnerTenantUuid(), newRelatedObjects);
             reportDao.insertReportAuthorizedMembers(DaoUtils.getUuid(r), newRelatedObjects);
           }, oldRelatedObject -> {
             final List<GenericRelatedObject> oldRelatedObjects = List.of(oldRelatedObject);
@@ -946,6 +954,25 @@ public class ReportResource {
                   + " report's tenant");
         }
       }
+    }
+  }
+
+  /**
+   * TP-33: a report's sensitive information can be shared with communities, people, positions and
+   * organizations (AB#1049), which must belong to the report's tenant.
+   */
+  private static void assertAuthorizedMembersInTenant(String reportTenantUuid,
+      List<GenericRelatedObject> authorizedMembers) {
+    if (authorizedMembers == null) {
+      return;
+    }
+    for (final GenericRelatedObject member : authorizedMembers) {
+      if (!AUTHORIZED_MEMBER_TYPES.contains(member.getRelatedObjectType())) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            TenantUtils.AUTHORIZED_MEMBER_OUTSIDE_TENANT);
+      }
+      TenantUtils.assertSameTenant(reportTenantUuid, member.getRelatedObjectType(),
+          member.getRelatedObjectUuid(), TenantUtils.AUTHORIZED_MEMBER_OUTSIDE_TENANT);
     }
   }
 

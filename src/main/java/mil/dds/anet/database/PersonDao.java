@@ -414,6 +414,12 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
       updateM2mForMerge("reportAuthorizedMembers", "reportUuid", "relatedObjectUuid", winnerUuid,
           loserUuid);
 
+      // Update sensitive information authorship (TP-33)
+      updateM2mForMerge(ReportSensitiveInformationDao.AUTHORS_TABLE_NAME,
+          "reportsSensitiveInformationUuid", "personUuid", winnerUuid, loserUuid);
+      updateM2mForMerge(CustomSensitiveInformationDao.AUTHORS_TABLE_NAME,
+          "customSensitiveInformationUuid", "personUuid", winnerUuid, loserUuid);
+
       // Update emailAddresses
       final EmailAddressDao emailAddressDao = engine().getEmailAddressDao();
       emailAddressDao.updateEmailAddresses(PersonDao.TABLE_NAME, loserUuid, null);

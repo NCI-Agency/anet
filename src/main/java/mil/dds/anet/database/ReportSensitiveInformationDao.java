@@ -25,6 +25,7 @@ public class ReportSensitiveInformationDao
 
   private static final String[] fields = {"uuid", "text", "reportUuid", "createdAt", "updatedAt"};
   public static final String TABLE_NAME = "reportsSensitiveInformation";
+  public static final String AUTHORS_TABLE_NAME = "reportsSensitiveInformationAuthors";
   public static final String REPORT_SENSITIVE_INFORMATION_FIELDS =
       DaoUtils.buildFieldAliases(TABLE_NAME, fields, true);
 
@@ -73,15 +74,24 @@ public class ReportSensitiveInformationDao
         return null;
       }
       DaoUtils.setInsertFields(rsi);
-      handle
+      final int numRows = handle
           .createUpdate("/* insertReportsSensitiveInformation */ INSERT INTO \"" + TABLE_NAME
               + "\" (uuid, text, \"reportUuid\", \"createdAt\", \"updatedAt\")"
               + " VALUES (:uuid, :text, :reportUuid, :createdAt, :updatedAt)"
-              + " ON CONFLICT (\"reportUuid\") DO UPDATE "
-              + " SET text = :text, \"updatedAt\" = :updatedAt")
+              + " ON CONFLICT (\"reportUuid\") DO NOTHING")
           .bindBean(rsi).bind("createdAt", DaoUtils.asLocalDateTime(rsi.getCreatedAt()))
           .bind("updatedAt", DaoUtils.asLocalDateTime(rsi.getUpdatedAt()))
           .bind("reportUuid", report.getUuid()).execute();
+      if (numRows == 0) {
+        // The report already has sensitive information: this is an update, with its checks
+        rsi.setUuid(handle
+            .createQuery("/* getReportsSensitiveInformationUuid */ SELECT uuid FROM \"" + TABLE_NAME
+                + "\" WHERE \"reportUuid\" = :reportUuid")
+            .bind("reportUuid", report.getUuid()).mapTo(String.class).one());
+        return update(rsi, user, report) > 0 ? rsi : null;
+      }
+      // TP-33: whoever writes the sensitive information is recorded as its author
+      addAuthor(handle, rsi, user);
       AnetAuditLogger.log(AuditTrail.getCreateInstance(user, TABLE_NAME, rsi, null,
           Utils.getLinkedToDetails(TABLE_NAME, report.getUuid())));
       return rsi;
@@ -116,6 +126,9 @@ public class ReportSensitiveInformationDao
                 + " SET text = :text, \"updatedAt\" = :updatedAt WHERE uuid = :uuid")
             .bindBean(rsi).bind("updatedAt", DaoUtils.asLocalDateTime(rsi.getUpdatedAt()))
             .execute();
+        if (numRows > 0) {
+          addAuthor(handle, rsi, user);
+        }
         AnetAuditLogger.log(AuditTrail.getUpdateInstance(user, TABLE_NAME, rsi, null,
             Utils.getLinkedToDetails(TABLE_NAME, report.getUuid())));
       }
@@ -150,8 +163,10 @@ public class ReportSensitiveInformationDao
   }
 
   /**
-   * A user is allowed to access a report's sensitive information if either of the following holds
-   * true: • the user is an author of the report; • the user is an authorized member of the report.
+   * TP-33: a user may access a report's sensitive information when they can read the report, and in
+   * addition are a recorded author of its sensitive information, or a member of one of the report's
+   * protection communities (owned by the report's tenant). Being an author of the report, a
+   * directly authorized person, position or organization, or an administrator does not suffice.
    *
    * @param user the user executing the request
    * @param report the report
@@ -165,7 +180,23 @@ public class ReportSensitiveInformationDao
       return false;
     }
     final ReportDao reportDao = engine().getReportDao();
+    if (reportDao.getByUuid(reportUuid, user) == null) {
+      // Sensitive information is never readable without the report itself
+      return false;
+    }
     return !reportDao.getReportsWhenAuthorized(user, report).isEmpty();
+  }
+
+  private static void addAuthor(Handle handle, ReportSensitiveInformation rsi, Person user) {
+    if (DaoUtils.getUuid(user) == null || Person.isSystemUser(user)) {
+      return;
+    }
+    handle
+        .createUpdate("/* addReportsSensitiveInformationAuthor */ INSERT INTO \""
+            + AUTHORS_TABLE_NAME + "\" (\"reportsSensitiveInformationUuid\", \"personUuid\")"
+            + " VALUES (:rsiUuid, :personUuid) ON CONFLICT DO NOTHING")
+        .bind("rsiUuid", DaoUtils.getUuid(rsi)).bind("personUuid", DaoUtils.getUuid(user))
+        .execute();
   }
 
 }

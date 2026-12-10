@@ -287,10 +287,8 @@ public abstract class AbstractReportSearcher extends AbstractSearcher<Report, Re
     if (query.getSensitiveInfo()) {
       qb.addWhereClause(
           "reports.uuid IN (SELECT \"reportUuid\" FROM \"reportsSensitiveInformation\")");
-      final String isAuthorParam = "isAuthorForSensitiveInfo";
       final String relatedObjectParam = "personUuidForSensitiveInfo";
-      qb.addWhereClause(DaoUtils.getReportsWhenAuthorized(isAuthorParam, relatedObjectParam));
-      qb.addSqlArg(isAuthorParam, true);
+      qb.addWhereClause(DaoUtils.getReportsWhenAuthorized(relatedObjectParam));
       qb.addSqlArg(relatedObjectParam, DaoUtils.getUuid(query.getUser()));
     }
 

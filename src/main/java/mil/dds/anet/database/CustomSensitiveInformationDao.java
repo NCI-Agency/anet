@@ -6,17 +6,12 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import mil.dds.anet.AnetObjectEngine;
 import mil.dds.anet.beans.AuditTrail;
 import mil.dds.anet.beans.CustomSensitiveInformation;
 import mil.dds.anet.beans.Person;
-import mil.dds.anet.beans.Position;
-import mil.dds.anet.beans.Report;
-import mil.dds.anet.beans.ReportPerson;
 import mil.dds.anet.beans.search.AbstractSearchQuery;
 import mil.dds.anet.database.mappers.CustomSensitiveInformationMapper;
 import mil.dds.anet.utils.AnetAuditLogger;
-import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.FkDataLoaderKey;
 import mil.dds.anet.utils.TenantUtils;
@@ -32,6 +27,7 @@ public class CustomSensitiveInformationDao
     extends AnetBaseDao<CustomSensitiveInformation, AbstractSearchQuery<?>> {
 
   public static final String TABLE_NAME = "customSensitiveInformation";
+  public static final String AUTHORS_TABLE_NAME = "customSensitiveInformationAuthors";
 
   public CustomSensitiveInformationDao(DatabaseHandler databaseHandler) {
     super(databaseHandler);
@@ -178,8 +174,9 @@ public class CustomSensitiveInformationDao
           "user tried to insert row which they don't have access to, refused", null, user,
           TABLE_NAME, csi));
     } else {
-      // Insert and audit
+      // Insert and audit; TP-33: the writer is recorded as author of the value
       insert(csi);
+      addAuthor(csi, user);
       AnetAuditLogger.log(AuditTrail.getCreateInstance(user, TABLE_NAME, csi, null,
           Utils.getLinkedToDetails(csi.getRelatedObjectType(), csi.getRelatedObjectUuid())));
     }
@@ -219,55 +216,38 @@ public class CustomSensitiveInformationDao
           "user tried to update row which they don't have access to, refused", null, user,
           TABLE_NAME, csi));
     } else {
-      // Update and audit
+      // Update and audit; TP-33: the writer is recorded as author of the value
       update(csi);
+      addAuthor(csi, user);
       AnetAuditLogger.log(AuditTrail.getUpdateInstance(user, TABLE_NAME, csi, null,
           Utils.getLinkedToDetails(csi.getRelatedObjectType(), csi.getRelatedObjectUuid())));
     }
   }
 
+  /**
+   * TP-33: a user may access a custom sensitive field when they can read the record (for reports;
+   * other records are readable by all), and in addition are a recorded author of its value, or a
+   * member of one of the field's communities (from the dictionary) that belongs to the record's
+   * tenant. Administrator status, counterparts and report authorship do not suffice. A field
+   * without communities in the dictionary is not protected.
+   */
   @Transactional
   public boolean hasCustomSensitiveInformationAuthorization(final Person user,
       final Set<String> userAuthorizationGroupUuids, final CustomSensitiveInformation csi) {
-    // Admins of the owning tenant of the related object always have access
     // Note that system user means this is called through e.g. a worker or a merge function
-    if (Person.isSystemUser(user) || AuthUtils.isAdminFor(user,
-        TenantUtils.getOwnerTenantUuid(csi.getRelatedObjectType(), csi.getRelatedObjectUuid()))) {
+    if (Person.isSystemUser(user)) {
       return true;
     }
-
-    // Check for the user's counterparts
-    final boolean isForPosition = PositionDao.TABLE_NAME.equals(csi.getRelatedObjectType());
-    final boolean isForPerson = PersonDao.TABLE_NAME.equals(csi.getRelatedObjectType());
-    if (isForPosition || isForPerson) {
-      final AnetObjectEngine engine = engine();
-      final Position currentPosition = DaoUtils.getPosition(user);
-      if (currentPosition != null) {
-        final List<Position> associatedPositions =
-            currentPosition.loadAssociatedPositions(engine.getContext()).join();
-        if (associatedPositions.stream()
-            .anyMatch(ap -> (isForPosition && csi.getRelatedObjectUuid().equals(ap.getUuid()))
-                || (isForPerson && csi.getRelatedObjectUuid().equals(ap.getCurrentPersonUuid())))) {
-          // Is one of the user's counterparts
-          return true;
-        }
-      }
+    if (DaoUtils.getUuid(user) == null) {
+      return false;
+    }
+    if (ReportDao.TABLE_NAME.equals(csi.getRelatedObjectType())
+        && engine().getReportDao().getByUuid(csi.getRelatedObjectUuid(), user) == null) {
+      // Never without the report itself
+      return false;
     }
 
-    // If this is for a report, check whether the user is an author
-    if (ReportDao.TABLE_NAME.equals(csi.getRelatedObjectType())) {
-      final AnetObjectEngine engine = engine();
-      final Report report = engine.getReportDao().getByUuid(csi.getRelatedObjectUuid(), user);
-      if (report != null) {
-        final List<ReportPerson> authors = report.loadAuthors(engine.getContext()).join();
-        if (authors.stream().anyMatch(author -> author.getUuid().equals(DaoUtils.getUuid(user)))) {
-          // User is an author of this report
-          return true;
-        }
-      }
-    }
-
-    // Check against the dictionary whether the user is authorized
+    // Check against the dictionary whether the field is protected at all
     final List<String> authorizationGroupUuids =
         getAuthorizationGroupUuids(csi.getRelatedObjectType(), csi.getCustomFieldName());
     if (authorizationGroupUuids == null) {
@@ -275,8 +255,52 @@ public class CustomSensitiveInformationDao
       return true;
     }
 
-    // Check against communities
-    return DaoUtils.isInAuthorizationGroup(userAuthorizationGroupUuids, authorizationGroupUuids);
+    if (isAuthor(csi, user)) {
+      return true;
+    }
+
+    // Check against the protection communities of the record's own tenant
+    final String ownerTenantUuid =
+        TenantUtils.getOwnerTenantUuid(csi.getRelatedObjectType(), csi.getRelatedObjectUuid());
+    final List<String> protectionCommunityUuids = engine().getAuthorizationGroupDao()
+        .getByIds(authorizationGroupUuids).stream().filter(ag -> ag != null
+            && ownerTenantUuid != null && ownerTenantUuid.equals(ag.getOwnerTenantUuid()))
+        .map(DaoUtils::getUuid).toList();
+    return DaoUtils.isInAuthorizationGroup(userAuthorizationGroupUuids, protectionCommunityUuids);
+  }
+
+  private boolean isAuthor(final CustomSensitiveInformation csi, final Person user) {
+    if (DaoUtils.getUuid(csi) == null) {
+      return false;
+    }
+    final Handle handle = getDbHandle();
+    try {
+      return handle
+          .createQuery("/* isCustomSensitiveInformationAuthor */ SELECT COUNT(*) FROM \""
+              + AUTHORS_TABLE_NAME + "\" WHERE \"customSensitiveInformationUuid\" = :csiUuid"
+              + " AND \"personUuid\" = :personUuid")
+          .bind("csiUuid", DaoUtils.getUuid(csi)).bind("personUuid", DaoUtils.getUuid(user))
+          .mapTo(Integer.class).one() > 0;
+    } finally {
+      closeDbHandle(handle);
+    }
+  }
+
+  private void addAuthor(final CustomSensitiveInformation csi, final Person user) {
+    if (DaoUtils.getUuid(user) == null || Person.isSystemUser(user)) {
+      return;
+    }
+    final Handle handle = getDbHandle();
+    try {
+      handle
+          .createUpdate("/* addCustomSensitiveInformationAuthor */ INSERT INTO \""
+              + AUTHORS_TABLE_NAME + "\" (\"customSensitiveInformationUuid\", \"personUuid\")"
+              + " VALUES (:csiUuid, :personUuid) ON CONFLICT DO NOTHING")
+          .bind("csiUuid", DaoUtils.getUuid(csi)).bind("personUuid", DaoUtils.getUuid(user))
+          .execute();
+    } finally {
+      closeDbHandle(handle);
+    }
   }
 
   @SuppressWarnings("unchecked")
