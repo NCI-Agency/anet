@@ -39,7 +39,6 @@ test.describe(() => {
     "Phone",
     "Nationality",
     "Date of birth",
-    "Position on the political spectrum",
     "Rank",
     "Biography"
   ]
@@ -53,7 +52,8 @@ test.describe(() => {
   ]
   test.describe("Show person page", () => {
     test.beforeEach("Should have print button", async () => {
-      await Home.openAsAdminUser()
+      // Jack belongs to the birthday protection community; admin status alone is insufficient.
+      await Home.open("/", "jack")
       await (await Home.getSearchBar()).fill("Roger Rogwell")
       await (await Home.getSubmitSearch()).click()
       await (
@@ -128,6 +128,14 @@ test.describe(() => {
         ).waitFor({
           state: "hidden"
         })
+      })
+      test("Should not print protected fields without community access", async () => {
+        await (await ShowPerson.getOptionalFieldsButton()).click()
+        await (await ShowPerson.getSelectAllButton()).click()
+        await ShowPerson.waitForCompactField(
+          true,
+          "Position on the political spectrum"
+        )
       })
       test("Should select the number of fields on the left", async () => {
         await (await ShowPerson.getOptionalFieldsButton()).click()

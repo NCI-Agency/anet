@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.fail;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Supplier;
 import mil.dds.anet.database.OrganizationDao;
 import mil.dds.anet.database.PersonDao;
@@ -977,6 +979,100 @@ class TenantOwnershipTest extends AnetApplicationTest {
     pending.setUser(true);
     pending.setPendingVerification(true);
     return personDao.insert(pending);
+  }
+
+  @Test
+  void testAutomaticOnboardingRequiresActiveTenant() {
+    final String username = "bonny";
+    final String fields = "{ uuid familyName givenName user users { uuid domainUsername }"
+        + " pendingVerification updatedAt tenant { uuid } ownerTenant { uuid }"
+        + " tenantAccessRequest { uuid } }";
+    final Tenant activeTenant = getTenant(ACTIVE_TENANT);
+    final Tenant inactiveTenant = getTenant(INACTIVE_TENANT);
+    final Person me = withCredentials(username, t -> queryExecutor.me(fields));
+    assertThat(me.getUuid()).isNull();
+    final PersonInput input = getPersonInput(me);
+    input.setPendingVerification(false);
+    try {
+      // Missing or inactive requests must not create a verified, ownerless user.
+      expectError(WebClientResponseException.Forbidden.class,
+          () -> withCredentials(username, t -> mutationExecutor.updateMe("", false, input)));
+      input.setTenantAccessRequest(tenantInput(inactiveTenant));
+      expectError(WebClientResponseException.Forbidden.class,
+          () -> withCredentials(username, t -> mutationExecutor.updateMe("", false, input)));
+      assertThat(withCredentials(username, t -> queryExecutor.me(fields)).getUuid()).isNull();
+
+      input.setTenantAccessRequest(tenantInput(activeTenant));
+      assertThat(
+          this.<Integer>withCredentials(username, t -> mutationExecutor.updateMe("", false, input)))
+          .isOne();
+      final Person admitted = withCredentials(username, t -> queryExecutor.me(fields));
+      assertThat(admitted.getPendingVerification()).isFalse();
+      assertThat(admitted.getTenant().getUuid()).isEqualTo(activeTenant.getUuid());
+      assertOwner(admitted.getOwnerTenant(), activeTenant);
+      assertThat(admitted.getTenantAccessRequest()).isNull();
+
+      // Once verified, asking another tenant for access does not automatically transfer them.
+      final Tenant initialTenant = getTenant(INITIAL_TENANT);
+      final PersonInput request = getPersonInput(admitted);
+      request.setTenantAccessRequest(tenantInput(initialTenant));
+      assertThat(this.<Integer>withCredentials(username,
+          t -> mutationExecutor.updateMe("", false, request))).isOne();
+      final Person requesting = withCredentials(username, t -> queryExecutor.me(fields));
+      assertThat(requesting.getTenant().getUuid()).isEqualTo(activeTenant.getUuid());
+      assertOwner(requesting.getOwnerTenant(), activeTenant);
+      assertThat(requesting.getTenantAccessRequest().getUuid()).isEqualTo(initialTenant.getUuid());
+    } finally {
+      final Person registered = withCredentials(username, t -> queryExecutor.me("{ uuid }"));
+      if (registered.getUuid() != null) {
+        personDao.deletePersonTenantAccessRequest(registered.getUuid());
+        personDao.deleteInternal(registered.getUuid());
+      }
+    }
+  }
+
+  @Test
+  void testAutomaticAdmissionOfPreviouslyPendingUser() {
+    final String username = "bonny";
+    final String fields = "{ uuid familyName givenName user users { uuid domainUsername }"
+        + " pendingVerification updatedAt tenant { uuid } ownerTenant { uuid }"
+        + " tenantAccessRequest { uuid } }";
+    final Tenant activeTenant = getTenant(ACTIVE_TENANT);
+    final Map<String, Object> original = dict.getDictionary();
+    final Map<String, Object> onboardingDictionary = new HashMap<>(original);
+    String registeredUuid = null;
+    try {
+      onboardingDictionary.put("automaticallyAllowAllNewUsers", false);
+      dict.setDictionary(onboardingDictionary);
+      final Person me = withCredentials(username, t -> queryExecutor.me(fields));
+      final PersonInput input = getPersonInput(me);
+      input.setPendingVerification(false);
+      input.setTenantAccessRequest(tenantInput(activeTenant));
+      assertThat(
+          this.<Integer>withCredentials(username, t -> mutationExecutor.updateMe("", false, input)))
+          .isOne();
+      final Person pending = withCredentials(username, t -> queryExecutor.me(fields));
+      registeredUuid = pending.getUuid();
+      assertThat(pending.getPendingVerification()).isTrue();
+      assertThat(pending.getTenant()).isNull();
+      assertThat(pending.getOwnerTenant()).isNull();
+      assertThat(pending.getTenantAccessRequest().getUuid()).isEqualTo(activeTenant.getUuid());
+
+      onboardingDictionary.put("automaticallyAllowAllNewUsers", true);
+      dict.setDictionary(onboardingDictionary);
+      final PersonInput admission = getPersonInput(pending);
+      admission.setPendingVerification(false);
+      admission.setTenantAccessRequest(tenantInput(activeTenant));
+      assertThat(this.<Integer>withCredentials(username,
+          t -> mutationExecutor.updateMe("", false, admission))).isOne();
+      assertApprovedInto(mil.dds.anet.beans.Person.createWithUuid(registeredUuid), activeTenant);
+    } finally {
+      dict.setDictionary(original);
+      if (registeredUuid != null) {
+        personDao.deletePersonTenantAccessRequest(registeredUuid);
+        personDao.deleteInternal(registeredUuid);
+      }
+    }
   }
 
   private void assertApprovedInto(mil.dds.anet.beans.Person pending, Tenant tenant) {

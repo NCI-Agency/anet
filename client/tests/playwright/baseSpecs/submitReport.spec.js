@@ -37,26 +37,26 @@ test.describe(() => {
       })
     })
     test.describe("As admin", async () => {
-      test("Should be able to submit Draft report", async () => {
+      test("Should not be able to submit unless also an eligible author", async () => {
         await ShowReport.openAsAdminUser(DRAFT_REPORT_UUID)
         await ShowReport.waitForShowReportToLoad()
-        await expect(await ShowReport.getSubmitReportButton()).not.toHaveCount(
-          0
-        )
-        // Submit the report
-        await (await ShowReport.getSubmitReportButton()).click()
-        // Should be successful
-
-        // Wait for status text to be updated
+        await expect(await ShowReport.getSubmitReportButton()).toHaveCount(0)
         await expect(await ShowReport.getReportStatus()).toHaveText(
-          ShowReport.REPORT_IS_PENDING_APPROVALS,
-          {
-            useInnerText: true
-          }
+          ShowReport.REPORT_IS_DRAFT,
+          { useInnerText: true }
         )
       })
     })
     test.describe("As author", async () => {
+      test("Should be able to submit Draft report as an eligible author", async () => {
+        await ShowReport.open(DRAFT_REPORT_UUID)
+        await ShowReport.waitForShowReportToLoad()
+        await (await ShowReport.getSubmitReportButton()).click()
+        await expect(await ShowReport.getReportStatus()).toHaveText(
+          ShowReport.REPORT_IS_PENDING_APPROVALS,
+          { useInnerText: true }
+        )
+      })
       test("Should be able to set report back to Draft", async () => {
         await ShowReport.open(DRAFT_REPORT_UUID)
         await ShowReport.waitForShowReportToLoad()

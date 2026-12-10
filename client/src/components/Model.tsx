@@ -976,15 +976,15 @@ export default class Model {
   }
 
   static isAuthorized(user, customSensitiveInformationField) {
-    // Admins are always allowed
-    if (user?.isAdmin()) {
+    const fieldAuthGroupUuids =
+      customSensitiveInformationField?.authorizationGroupUuids
+    // A field without protection communities is unprotected. Administrator status alone
+    // does not grant access to protected information (TP-33).
+    if (!fieldAuthGroupUuids) {
       return true
     }
-    // Else user has to be in the authorizationGroups
     const userAuthorizationGroupUuids =
       user?.authorizationGroups?.map(ag => ag.uuid) ?? []
-    const fieldAuthGroupUuids =
-      customSensitiveInformationField?.authorizationGroupUuids || []
     return fieldAuthGroupUuids.some(uuid =>
       userAuthorizationGroupUuids.includes(uuid)
     )
@@ -998,7 +998,9 @@ export default class Model {
   ) {
     const authorizedFieldsConfig = {}
     Object.entries(customSensitiveInformation).forEach(([k, v]) => {
-      if (isAuthorizedCallback(user, customSensitiveInformation[k], ...args)) {
+      if (
+        isAuthorizedCallback(user, customSensitiveInformation[k], k, ...args)
+      ) {
         authorizedFieldsConfig[k] = v
       }
     })

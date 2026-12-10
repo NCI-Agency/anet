@@ -75,6 +75,9 @@ const GQL_GET_REPORT = gql`
   query($uuid: String!) {
     report(uuid: $uuid) {
       ${gqlAllReportFields}
+      ownerTenant {
+        uuid
+      }
       location {
         ${gqlEntityFieldsMap.Location}
         lat
@@ -328,10 +331,14 @@ const ReportShow = ({ setSearchQuery, pageDispatchers }: ReportShowProps) => {
   // Authors, approvers and admins can always read assessments
   const canReadAssessments = isAuthor || canApprove || isTenantAdmin
 
-  // Only an admin or an author can submit when report is in draft or rejected AND author has an active position
+  // TP-19: only an author who is still a user in the report's tenant can submit.
+  // Administrator status alone does not suffice; a position is not required.
   const hasActivePosition = currentUser.hasActivePosition()
   const canSubmit =
-    (isTenantAdmin || (isAuthor && hasActivePosition)) &&
+    isAuthor &&
+    currentUser.user &&
+    !!report.ownerTenant?.uuid &&
+    report.ownerTenant?.uuid === currentUser.tenant?.uuid &&
     (report.isDraft() || report.isRejected())
 
   const hasAssignedPosition = currentUser.hasAssignedPosition()

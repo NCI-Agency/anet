@@ -101,20 +101,10 @@ test.describe(() => {
           await Search.linkOfPersonFound(COUNTERPART_INTERLOCUTOR.name)
         ).click()
       })
-      test("Should be able to see political position field with the correct value if counterpart", async () => {
-        await (
-          await ShowPerson.getPoliticalPosition()
-        ).waitFor({
-          state: "visible"
-        })
-        await expect(await ShowPerson.getPoliticalPosition()).toHaveText(
-          COUNTERPART_INTERLOCUTOR.politicalPosition,
-          {
-            useInnerText: true
-          }
-        )
+      test("Should not disclose political position based on counterpart status alone", async () => {
+        await expect(await ShowPerson.getPoliticalPosition()).toBeHidden()
       })
-      test("Should be able to see birthday field with the correct value if counterpart", async () => {
+      test("Should be able to see counterpart birthday through community membership", async () => {
         await (
           await ShowPerson.getBirthday()
         ).waitFor({
@@ -200,31 +190,11 @@ test.describe(() => {
           await Search.linkOfPersonFound(NON_COUNTERPART_INTERLOCUTOR.name)
         ).click()
       })
-      test("Should be able to see political position field with the correct value", async () => {
-        await (
-          await ShowPerson.getPoliticalPosition()
-        ).waitFor({
-          state: "visible"
-        })
-        await expect(await ShowPerson.getPoliticalPosition()).toHaveText(
-          NON_COUNTERPART_INTERLOCUTOR.politicalPosition,
-          {
-            useInnerText: true
-          }
-        )
+      test("Should not disclose political position based on admin status alone", async () => {
+        await expect(await ShowPerson.getPoliticalPosition()).toBeHidden()
       })
-      test("Should be able to see birthday field with the correct value", async () => {
-        await (
-          await ShowPerson.getBirthday()
-        ).waitFor({
-          state: "visible"
-        })
-        await expect(await ShowPerson.getBirthday()).toHaveText(
-          NON_COUNTERPART_INTERLOCUTOR.birthday,
-          {
-            useInnerText: true
-          }
-        )
+      test("Should not disclose birthday based on admin status alone", async () => {
+        await expect(await ShowPerson.getBirthday()).toBeHidden()
       })
       test("Should logout", async () => {
         await ShowPerson.logout()
@@ -232,6 +202,44 @@ test.describe(() => {
     })
   })
   test.describe("Creating and editing custom sensitive information", () => {
+    test.describe("Protection community members", () => {
+      test("Should create political position information through community membership", async () => {
+        await CreatePerson.open("/people/new", "bob")
+        await expect(await CreatePerson.getForm()).toBeVisible()
+        await (
+          await CreatePerson.getFamilyName()
+        ).fill("sensitiveCommunityPerson")
+        await (await CreatePerson.getRank()).selectOption("CIV")
+        await (await CreatePerson.getGender()).selectOption("MALE")
+        await (await CreatePerson.getCountryInput()).fill("Türkiye")
+        await CreatePerson.waitForCountryAdvancedSelectToChange("Türkiye")
+        await (await CreatePerson.getCountryAdvancedSelectFirstItem()).click()
+        await expect(await CreatePerson.getBirthday()).toBeHidden()
+        await (await CreatePerson.getLeftButton()).click()
+        await CreatePerson.submitForm()
+        await CreatePerson.waitForAlertSuccessToLoad()
+        await expect(await ShowPerson.getPoliticalPosition()).toHaveText(
+          "Left",
+          {
+            useInnerText: true
+          }
+        )
+      })
+      test("Should edit political position information through community membership", async () => {
+        await (await ShowPerson.getEditButton()).click()
+        await expect(await CreatePerson.getForm()).toBeVisible()
+        await (await CreatePerson.getMiddleButton()).click()
+        await CreatePerson.submitForm()
+        await CreatePerson.waitForAlertSuccessToLoad()
+        await expect(await ShowPerson.getPoliticalPosition()).toHaveText(
+          "Middle",
+          {
+            useInnerText: true
+          }
+        )
+        await CreatePerson.logout()
+      })
+    })
     test.describe("Superusers", () => {
       test("Should be able load a new person form and fill normal required fields", async () => {
         await CreatePerson.openAsSuperuser()
@@ -347,48 +355,23 @@ test.describe(() => {
           state: "detached"
         })
       })
-      test("Should be able to create a new person with sensitive information", async () => {
-        await CreatePerson.deleteInput(CreatePerson.getBirthday())
-        await (await CreatePerson.getBirthday()).fill("01-01-1956")
-        await (await CreatePerson.getFamilyName()).click()
-        await (await CreatePerson.getMiddleButton()).click()
+      test("Should not be able to create protected information based on admin status alone", async () => {
+        await expect(await CreatePerson.getBirthday()).toBeHidden()
+        await expect(
+          await CreatePerson.getPoliticalPositionSensitiveFieldContainer()
+        ).toBeHidden()
         await CreatePerson.submitForm()
         await CreatePerson.waitForAlertSuccessToLoad()
-        await expect(await ShowPerson.getBirthday()).toHaveText(
-          "1 January 1956",
-          {
-            useInnerText: true
-          }
-        )
-        await expect(await ShowPerson.getPoliticalPosition()).toHaveText(
-          "Middle",
-          {
-            useInnerText: true
-          }
-        )
+        await expect(await ShowPerson.getBirthday()).toBeHidden()
+        await expect(await ShowPerson.getPoliticalPosition()).toBeHidden()
       })
-      test("Should be able to edit sensitive information", async () => {
+      test("Should not be able to edit protected information based on admin status alone", async () => {
         await (await ShowPerson.getEditButton()).click()
-        await (
-          await CreatePerson.getForm()
-        ).waitFor({
-          state: "visible"
-        })
-        await CreatePerson.deleteInput(CreatePerson.getBirthday())
-        await (await CreatePerson.getBirthday()).fill("08-06-1963")
-        await (await CreatePerson.getFamilyName()).click()
-        await (await CreatePerson.getLeftButton()).click()
-        await CreatePerson.submitForm()
-        await CreatePerson.waitForAlertSuccessToLoad()
-        await expect(await ShowPerson.getBirthday()).toHaveText("8 June 1963", {
-          useInnerText: true
-        })
-        await expect(await ShowPerson.getPoliticalPosition()).toHaveText(
-          "Left",
-          {
-            useInnerText: true
-          }
-        )
+        await expect(await CreatePerson.getForm()).toBeVisible()
+        await expect(await CreatePerson.getBirthday()).toBeHidden()
+        await expect(
+          await CreatePerson.getPoliticalPositionSensitiveFieldContainer()
+        ).toBeHidden()
       })
       test("Should logout", async () => {
         await CreatePerson.logout()

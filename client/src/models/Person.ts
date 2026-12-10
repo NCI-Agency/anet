@@ -578,6 +578,14 @@ export default class Person extends Model {
       this.getShowPageFieldsOrdered()
         // filter out non-custom fields
         .filter(key => Person?.customSensitiveInformation?.[key])
+        // The server filters protected values by need-to-know, including recorded authors.
+        .filter(
+          key =>
+            !Person.customSensitiveInformation[key].authorizationGroupUuids ||
+            this.customSensitiveInformation?.some(
+              field => field.customFieldName === key
+            )
+        )
         .reduce((accum, key) => {
           accum[key] = Person.customSensitiveInformation[key]
           return accum
@@ -624,26 +632,32 @@ export default class Person extends Model {
     }
   }
 
-  static isAuthorized(user, customSensitiveInformationField, position) {
-    if (Model.isAuthorized(user, customSensitiveInformationField)) {
-      return true
-    }
-    // Else user has to be counterpart
-    return user?.position?.associatedPositions?.find(
-      pos => pos.uuid === position.uuid
+  static isAuthorized(
+    user,
+    customSensitiveInformationField,
+    fieldName,
+    person
+  ) {
+    // Returned values have already been authorized by the server. Their recorded authors
+    // can still edit them after leaving a protection community. Counterpart status does
+    // not grant access to other protected values (TP-33).
+    return (
+      person?.customSensitiveInformation?.some(
+        field => field.customFieldName === fieldName
+      ) || Model.isAuthorized(user, customSensitiveInformationField)
     )
   }
 
   static getAuthorizedSensitiveFields(
     user,
     customSensitiveInformation,
-    position
+    person
   ) {
     return Model.getAuthorizedSensitiveFields(
       Person.isAuthorized,
       user,
       customSensitiveInformation,
-      position
+      person
     )
   }
 }

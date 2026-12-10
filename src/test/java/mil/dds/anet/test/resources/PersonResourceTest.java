@@ -584,6 +584,9 @@ public class PersonResourceTest extends AnetApplicationTest {
     noPosReactivateInput.setUser(false);
     noPosReactivateInput.getUsers().get(0).setDomainUsername("erin");
     noPosReactivateInput.setPendingVerification(false);
+    // Automatic admission requires an explicit request for an active tenant, including
+    // when a previously deactivated user enrolls again.
+    noPosReactivateInput.setTenantAccessRequest(getTenantInput(noPosPerson.getTenant()));
     nrUpdated = withCredentials(noPosDomainUsername,
         t -> mutationExecutor.updateMe("", false, noPosReactivateInput));
     assertThat(nrUpdated).isEqualTo(1);

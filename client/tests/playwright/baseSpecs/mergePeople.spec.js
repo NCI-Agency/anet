@@ -55,8 +55,9 @@ test.describe(() => {
       notes: ["Merge one person note", "A really nice person to work with"],
       colourOptions: "Red",
       numberField: "5",
-      birthday: `${moment("2003-01-31T23:00:00.000Z").format("D MMMM YYYY")}`,
-      politicalPosition: "Middle"
+      // The merging admin has no need-to-know access to these protected values.
+      birthday: "",
+      politicalPosition: ""
     },
     validRight: {
       search: "loser",
@@ -102,8 +103,9 @@ test.describe(() => {
       notes: ["Merge two person note"],
       colourOptions: "Red",
       numberField: "6",
-      birthday: `${moment("2010-11-11T23:00:00.000Z").format("D MMMM YYYY")}`,
-      politicalPosition: "Middle"
+      // Protected values must not be disclosed to the merging admin.
+      birthday: "",
+      politicalPosition: ""
     },
     userRight: {
       search: "andrew",

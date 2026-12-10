@@ -502,6 +502,18 @@ public class PersonResource {
       p.setPendingVerification(existing.getPendingVerification());
     }
 
+    // TP-22: automatic admission, like manual approval, requires an active tenant. Only an
+    // onboarding user may be admitted this way; a verified user's access request must not
+    // silently move their membership. Validate before inserting/updating anything.
+    final boolean automaticallyAdmit = Boolean.TRUE.equals(automaticallyAllowAllNewUsers)
+        && Boolean.TRUE.equals(existing.getPendingVerification())
+        && Boolean.TRUE.equals(p.getUser()) && Boolean.FALSE.equals(p.getPendingVerification());
+    final String joinedTenantUuid = automaticallyAdmit
+        ? TenantUtils.getActiveTenantUuid(DaoUtils.getUuid(p.getTenantAccessRequest()),
+            "Select an active tenant before allowing access")
+        : null;
+    p.setOwnerTenantUuid(automaticallyAdmit ? joinedTenantUuid : existing.getOwnerTenantUuid());
+
     p.setBiography(
         Utils.isEmptyHtml(p.getBiography()) ? null : Utils.sanitizeHtml(p.getBiography()));
 
@@ -517,6 +529,13 @@ public class PersonResource {
     }
 
     emailAddressDao.updateEmailAddresses(PersonDao.TABLE_NAME, p.getUuid(), p.getEmailAddresses());
+
+    if (automaticallyAdmit) {
+      dao.updateTenantForPerson(joinedTenantUuid, p.getUuid(), true);
+      p.setTenantUuid(joinedTenantUuid);
+      p.setTenantAccessRequests(null);
+      MembershipUtils.afterMembershipChange(p, p);
+    }
 
     if (DaoUtils.isNewUser(user)) {
       userDao.updateUsers(p, p.getUsers());
