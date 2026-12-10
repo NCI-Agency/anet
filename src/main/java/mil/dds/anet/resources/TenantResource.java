@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import mil.dds.anet.AnetObjectEngine;
+import mil.dds.anet.beans.MembershipMovePreview;
 import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.Position;
 import mil.dds.anet.beans.Tenant;
@@ -88,17 +89,7 @@ public class TenantResource {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tenant not found");
     }
 
-    final List<Position> existingAdministrativePositions = tenantDao
-        .getAdministrativePositionsForTenant(engine.getContext(), DaoUtils.getUuid(t)).join();
-    // User has to be admin or must hold an administrative position for the tenant
-    if (!AuthUtils.isAdmin(user)) {
-      final Position userPosition = DaoUtils.getPosition(user);
-      final boolean canUpdate = existingAdministrativePositions.stream()
-          .anyMatch(p -> Objects.equals(DaoUtils.getUuid(p), DaoUtils.getUuid(userPosition)));
-      if (!canUpdate) {
-        throw new ResponseStatusException(HttpStatus.FORBIDDEN, AuthUtils.UNAUTH_MESSAGE);
-      }
-    }
+    assertCanAdministrateTenant(user, t.getUuid());
     DaoUtils.assertObjectIsFresh(t, existing, force);
     assertDefaultApprovalOrganizationInTenant(t);
 
@@ -140,10 +131,17 @@ public class TenantResource {
         final Person existingNewPerson = personDao.getByUuid(newPerson.getUuid());
         final Tenant existingTenantAccessRequest =
             existingNewPerson.loadTenantAccessRequest(engine.getContext()).join();
-        // Tenant admins can only add people without tenant or with access request to their tenant
-        if (!AuthUtils.isAdmin(user) && existingNewPerson.getTenantUuid() != null
+        // TP-03: a member of another tenant only joins on their own request; this holds for ANET
+        // administrators too. People without a tenant can be added directly.
+        if (existingNewPerson.getTenantUuid() != null
             && !t.getUuid().equals(DaoUtils.getUuid(existingTenantAccessRequest))) {
           throw new ResponseStatusException(HttpStatus.FORBIDDEN, AuthUtils.UNAUTH_MESSAGE);
+        }
+        // TP-11: consequences for their attachments must be acknowledged first
+        if (Boolean.TRUE.equals(existingNewPerson.getUser()) && !tenantDao
+            .getMembershipMovePreview(existingNewPerson.getUuid(), t.getUuid()).isEmpty()) {
+          throw new ResponseStatusException(HttpStatus.CONFLICT,
+              TenantUtils.MEMBERSHIP_MOVE_NEEDS_ACKNOWLEDGEMENT);
         }
 
         // If person was added directly, and they have a pending access request, remove it
@@ -190,5 +188,86 @@ public class TenantResource {
     // Log the change
     auditTrailDao.logUpdate(user, TenantDao.TABLE_NAME, t);
     return numRows;
+  }
+
+  /**
+   * TP-03, TP-11: what happens to the person's attachments when they join the tenant.
+   */
+  @GraphQLQuery(name = "membershipMovePreview")
+  public MembershipMovePreview getMembershipMovePreview(@GraphQLRootContext GraphQLContext context,
+      @GraphQLArgument(name = "personUuid") String personUuid,
+      @GraphQLArgument(name = "tenantUuid") String tenantUuid) {
+    final Person user = DaoUtils.getUserFromContext(context);
+    assertCanAdministrateTenant(user, tenantUuid);
+    getRequestingPerson(personUuid, tenantUuid);
+    return tenantDao.getMembershipMovePreview(personUuid, tenantUuid);
+  }
+
+  /**
+   * TP-03: the destination tenant's administrator accepts a person's request to join it. The
+   * person's attachments follow TP-11, as acknowledged from the preview; when the consequences have
+   * changed since, nothing changes. A person pending verification is approved as well.
+   */
+  @GraphQLMutation(name = "approveTenantAccessRequest")
+  public MembershipMovePreview approveTenantAccessRequest(
+      @GraphQLRootContext GraphQLContext context,
+      @GraphQLArgument(name = "personUuid") String personUuid,
+      @GraphQLArgument(name = "tenantUuid") String tenantUuid,
+      @GraphQLArgument(name = "acknowledgement") String acknowledgement) {
+    final Person user = DaoUtils.getUserFromContext(context);
+    final Tenant tenant = assertCanAdministrateTenant(user, tenantUuid);
+    final Person person = getRequestingPerson(personUuid, tenantUuid);
+
+    final MembershipMovePreview result = tenantDao.moveMember(person, tenant, acknowledgement);
+    auditTrailDao.logUpdate(user, TenantDao.TABLE_NAME, tenant,
+        "person has been added to this tenant on their request",
+        Utils.getLinkedToDetails(PersonDao.TABLE_NAME, personUuid));
+    if (!result.isEmpty()) {
+      auditTrailDao.logUpdate(user, PersonDao.TABLE_NAME, person,
+          "attachments have been moved or unlinked because the person joined another tenant",
+          Utils.getTextDetails(String.format("%d attachment(s) moved, %d unlinked",
+              result.getTransfers().size(), result.getDetachments().size())));
+    }
+    // Release their primary position in their previous tenant
+    MembershipUtils.afterMembershipChange(user, person);
+    if (Boolean.TRUE.equals(person.getPendingVerification())) {
+      personDao.approve(person);
+      auditTrailDao.logUpdate(user, PersonDao.TABLE_NAME, person, "person has been allowed access");
+    }
+    return result;
+  }
+
+  /**
+   * @return the tenant, if the user is an ANET administrator or holds an administrative position of
+   *         the tenant
+   */
+  private Tenant assertCanAdministrateTenant(Person user, String tenantUuid) {
+    final Tenant tenant = tenantDao.getByUuid(tenantUuid);
+    if (tenant == null) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tenant not found");
+    }
+    if (!AuthUtils.isAdmin(user)) {
+      final List<Position> administrativePositions =
+          tenantDao.getAdministrativePositionsForTenant(engine.getContext(), tenantUuid).join();
+      final Position userPosition = DaoUtils.getPosition(user);
+      final boolean canUpdate = administrativePositions.stream()
+          .anyMatch(p -> Objects.equals(DaoUtils.getUuid(p), DaoUtils.getUuid(userPosition)));
+      if (!canUpdate) {
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, AuthUtils.UNAUTH_MESSAGE);
+      }
+    }
+    return tenant;
+  }
+
+  /**
+   * @return the person, if they have requested to join the tenant (TP-03)
+   */
+  private Person getRequestingPerson(String personUuid, String tenantUuid) {
+    final Person person = personDao.getByUuid(personUuid);
+    if (person == null || !tenantUuid
+        .equals(DaoUtils.getUuid(person.loadTenantAccessRequest(engine.getContext()).join()))) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, TenantUtils.NO_ACCESS_REQUEST);
+    }
+    return person;
   }
 }

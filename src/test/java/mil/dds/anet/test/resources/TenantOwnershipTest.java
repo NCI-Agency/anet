@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
 import mil.dds.anet.database.OrganizationDao;
+import mil.dds.anet.database.PersonDao;
 import mil.dds.anet.database.PositionDao;
 import mil.dds.anet.test.AnetApplicationTest;
 import mil.dds.anet.test.TestData;
@@ -24,6 +25,7 @@ import mil.dds.anet.test.client.EntityAvatarInput;
 import mil.dds.anet.test.client.GenericRelatedObjectInput;
 import mil.dds.anet.test.client.Location;
 import mil.dds.anet.test.client.LocationInput;
+import mil.dds.anet.test.client.MembershipMovePreview;
 import mil.dds.anet.test.client.Note;
 import mil.dds.anet.test.client.NoteInput;
 import mil.dds.anet.test.client.Organization;
@@ -59,6 +61,9 @@ class TenantOwnershipTest extends AnetApplicationTest {
   @Autowired
   private PositionDao positionDao;
 
+  @Autowired
+  private PersonDao personDao;
+
   private static final String INITIAL_TENANT = "Tenant #1";
   private static final String ACTIVE_TENANT = "Department Q";
   private static final String INACTIVE_TENANT = "Test Facility";
@@ -77,6 +82,8 @@ class TenantOwnershipTest extends AnetApplicationTest {
   private static final String TRANSFER_FIELDS = "{ blockers acknowledgement"
       + " transfers { attachmentUuid relatedObjectType relatedObjectUuid avatar }"
       + " detachments { attachmentUuid relatedObjectType relatedObjectUuid avatar } }";
+  private static final String MOVE_FIELDS = "{ acknowledgement"
+      + " transfers { attachmentUuid avatar } detachments { attachmentUuid avatar } }";
   private static final String ATTACHMENT_FIELDS =
       "{ uuid fileName mimeType classification caption description isPublic updatedAt }";
   private static final String ATTACHMENT_USAGE_FIELDS =
@@ -774,12 +781,143 @@ class TenantOwnershipTest extends AnetApplicationTest {
         .stream().filter(o -> shortName.equals(o.getShortName())).findFirst().orElseThrow();
   }
 
+  @Test
+  void testMembershipMoveOnRequest() {
+    final Tenant initialTenant = getTenant(INITIAL_TENANT);
+    final Tenant activeTenant = getTenant(ACTIVE_TENANT);
+    final Person user = withCredentials(MOVING_USER, t -> queryExecutor.me(PERSON_POSITION_FIELDS));
+    final String originalPositionUuid = user.getPosition().getUuid();
+    // An attachment used only by the user, as attachment and as avatar
+    final String ownAttachmentUuid = withCredentials(adminUser, t -> mutationExecutor
+        .createAttachment("", createAttachmentInput("own.png", "people", user.getUuid())));
+    final Integer nrAvatars = withCredentials(adminUser,
+        t -> mutationExecutor.createOrUpdateEntityAvatar("",
+            EntityAvatarInput.builder().withApplyCrop(false).withAttachmentUuid(ownAttachmentUuid)
+                .withRelatedObjectType("people").withRelatedObjectUuid(user.getUuid()).build()));
+    assertThat(nrAvatars).isOne();
+    // An attachment also used by a location
+    final Location location =
+        withCredentials(adminUser, t -> mutationExecutor.createLocation(LOCATION_FIELDS,
+            TestData.createLocationInput("Membership move", 51.5, 5.5)));
+    final AttachmentInput sharedInput =
+        createAttachmentInput("shared.png", "people", user.getUuid());
+    sharedInput.setAttachmentRelatedObjects(List
+        .of(sharedInput.getAttachmentRelatedObjects().get(0), GenericRelatedObjectInput.builder()
+            .withRelatedObjectType("locations").withRelatedObjectUuid(location.getUuid()).build()));
+    final String sharedAttachmentUuid =
+        withCredentials(adminUser, t -> mutationExecutor.createAttachment("", sharedInput));
+
+    // TP-03: not even an ANET administrator can take the user without their request
+    final Tenant target = getTenant(ACTIVE_TENANT);
+    final List<Person> members = new ArrayList<>(target.getMembers());
+    members.add(user);
+    target.setMembers(members);
+    final TenantInput takeInput = getTenantInput(target);
+    expectError(WebClientResponseException.Forbidden.class,
+        () -> withCredentials(adminUser, t -> mutationExecutor.updateTenant("", true, takeInput)));
+    expectError(WebClientResponseException.BadRequest.class,
+        () -> withCredentials(adminUser, t -> queryExecutor.membershipMovePreview(MOVE_FIELDS,
+            user.getUuid(), activeTenant.getUuid())));
+
+    try {
+      // The user requests to join; the request alone changes nothing
+      requestAccess(MOVING_USER, activeTenant);
+      assertOwner(
+          withCredentials(MOVING_USER, t -> queryExecutor.me(PERSON_OWNED_FIELDS)).getOwnerTenant(),
+          initialTenant);
+      // Adding them through the tenant form is refused: the consequences need acknowledgement
+      final TenantInput formInput = getTenantInput(withMember(getTenant(ACTIVE_TENANT), user));
+      expectError(WebClientResponseException.Conflict.class, () -> withCredentials(adminUser,
+          t -> mutationExecutor.updateTenant("", true, formInput)));
+
+      // TP-11: the own attachment moves along, the shared one is unlinked from the user
+      final MembershipMovePreview preview = withCredentials(adminUser, t -> queryExecutor
+          .membershipMovePreview(MOVE_FIELDS, user.getUuid(), activeTenant.getUuid()));
+      assertThat(preview.getTransfers()).hasSize(2)
+          .allMatch(u -> ownAttachmentUuid.equals(u.getAttachmentUuid()));
+      assertThat(preview.getDetachments()).singleElement()
+          .matches(u -> sharedAttachmentUuid.equals(u.getAttachmentUuid()) && !u.getAvatar());
+      // AC-06 likewise: an outdated acknowledgement changes nothing
+      expectError(WebClientResponseException.Conflict.class,
+          () -> withCredentials(adminUser,
+              t -> mutationExecutor.approveTenantAccessRequest(MOVE_FIELDS, "outdated",
+                  user.getUuid(), activeTenant.getUuid())));
+      assertOwner(
+          withCredentials(MOVING_USER, t -> queryExecutor.me(PERSON_OWNED_FIELDS)).getOwnerTenant(),
+          initialTenant);
+
+      withCredentials(adminUser, t -> mutationExecutor.approveTenantAccessRequest(MOVE_FIELDS,
+          preview.getAcknowledgement(), user.getUuid(), activeTenant.getUuid()));
+      assertOwner(
+          withCredentials(MOVING_USER, t -> queryExecutor.me(PERSON_OWNED_FIELDS)).getOwnerTenant(),
+          activeTenant);
+      final Person moved = withCredentials(MOVING_USER,
+          t -> queryExecutor.person(ATTACHMENT_USAGE_FIELDS, user.getUuid()));
+      assertThat(moved.getAttachments()).singleElement()
+          .matches(a -> ownAttachmentUuid.equals(a.getUuid()));
+      assertThat(moved.getEntityAvatar().getAttachmentUuid()).isEqualTo(ownAttachmentUuid);
+      assertOwner(
+          withCredentials(MOVING_USER,
+              t -> queryExecutor.attachment(OWNED_FIELDS, ownAttachmentUuid)).getOwnerTenant(),
+          activeTenant);
+      // The shared attachment stays with its tenant and its other use
+      assertOwner(
+          withCredentials(adminUser,
+              t -> queryExecutor.attachment(OWNED_FIELDS, sharedAttachmentUuid)).getOwnerTenant(),
+          initialTenant);
+      assertThat(withCredentials(adminUser,
+          t -> queryExecutor.location(ATTACHMENT_USAGE_FIELDS, location.getUuid()))
+          .getAttachments()).singleElement().matches(a -> sharedAttachmentUuid.equals(a.getUuid()));
+    } finally {
+      // Back to the initial tenant, again on request
+      requestAccess(MOVING_USER, initialTenant);
+      final MembershipMovePreview back = withCredentials(adminUser, t -> queryExecutor
+          .membershipMovePreview(MOVE_FIELDS, user.getUuid(), initialTenant.getUuid()));
+      withCredentials(adminUser, t -> mutationExecutor.approveTenantAccessRequest(MOVE_FIELDS,
+          back.getAcknowledgement(), user.getUuid(), initialTenant.getUuid()));
+      putPersonInPosition(adminUser, originalPositionUuid, user);
+    }
+  }
+
+  /**
+   * The user requests to join the tenant themselves.
+   */
+  private void requestAccess(String username, Tenant tenant) {
+    final Person me = withCredentials(username, t -> queryExecutor.me(PersonResourceTest.FIELDS));
+    final PersonInput input = getPersonInput(me);
+    input.setTenantAccessRequest(TenantInput.builder().withUuid(tenant.getUuid()).build());
+    final Integer nrUpdated =
+        withCredentials(username, t -> mutationExecutor.updateMe("", true, input));
+    assertThat(nrUpdated).isOne();
+  }
+
+  private static Tenant withMember(Tenant tenant, Person person) {
+    final List<Person> members = new ArrayList<>(tenant.getMembers());
+    members.add(person);
+    tenant.setMembers(members);
+    return tenant;
+  }
+
   private Tenant getTenant(String name) {
     return withCredentials(adminUser, t -> queryExecutor.tenantList(TENANT_FIELDS)).stream()
         .filter(tenant -> name.equals(tenant.getName())).findFirst().orElseThrow();
   }
 
   private void updateMembers(Tenant tenant, Person person, boolean add) {
+    if (add) {
+      // TP-03: join on their own request, acknowledging the consequences for their attachments
+      final Person withTenant = withCredentials(adminUser,
+          t -> queryExecutor.person("{ uuid tenant { uuid } }", person.getUuid()));
+      if (withTenant.getTenant() == null
+          || !tenant.getUuid().equals(withTenant.getTenant().getUuid())) {
+        fileAccessRequest(person, tenant);
+        final MembershipMovePreview preview = withCredentials(adminUser, t -> queryExecutor
+            .membershipMovePreview(MOVE_FIELDS, person.getUuid(), tenant.getUuid()));
+        withCredentials(adminUser, t -> mutationExecutor.approveTenantAccessRequest(MOVE_FIELDS,
+            preview.getAcknowledgement(), person.getUuid(), tenant.getUuid()));
+        return;
+      }
+    }
     final Tenant current = getTenant(tenant.getName());
     final List<Person> members = new ArrayList<>(current.getMembers());
     members.removeIf(p -> p.getUuid().equals(person.getUuid()));
@@ -791,6 +929,17 @@ class TenantOwnershipTest extends AnetApplicationTest {
     final Integer nrUpdated =
         withCredentials(adminUser, t -> mutationExecutor.updateTenant("", true, input));
     assertThat(nrUpdated).isOne();
+  }
+
+  /**
+   * Files the person's request to join the tenant, as they would themselves.
+   */
+  private void fileAccessRequest(Person person, Tenant tenant) {
+    final mil.dds.anet.beans.Person requester = new mil.dds.anet.beans.Person();
+    requester.setUuid(person.getUuid());
+    final mil.dds.anet.beans.Tenant requested = new mil.dds.anet.beans.Tenant();
+    requested.setUuid(tenant.getUuid());
+    personDao.upsertPersonTenantAccessRequest(requested, requester, Instant.now());
   }
 
   /**

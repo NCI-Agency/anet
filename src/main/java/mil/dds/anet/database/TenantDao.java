@@ -3,11 +3,14 @@ package mil.dds.anet.database;
 import static org.jdbi.v3.sqlobject.customizer.BindList.EmptyHandling.NULL_STRING;
 
 import graphql.GraphQLContext;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import mil.dds.anet.beans.AttachmentDetachment;
+import mil.dds.anet.beans.MembershipMovePreview;
 import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.Position;
 import mil.dds.anet.beans.Tenant;
@@ -27,8 +30,10 @@ import org.jdbi.v3.sqlobject.customizer.Bind;
 import org.jdbi.v3.sqlobject.customizer.BindList;
 import org.jdbi.v3.sqlobject.statement.SqlBatch;
 import org.jdbi.v3.sqlobject.statement.SqlUpdate;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 @Component
 public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
@@ -294,6 +299,95 @@ public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
       tb.updateMemberOfTenant(p.getUuid(), null);
       // Evict the person from the domain users cache
       personCache.evictFromCacheByPersonUuid(p.getUuid());
+    } finally {
+      closeDbHandle(handle);
+    }
+  }
+
+  /**
+   * TP-11: the consequences for the person's attachments when they join the destination tenant. An
+   * attachment of another tenant that is used only by the person (as attachment or avatar) moves
+   * along with them; when it is also used elsewhere, only the person's use of it is removed.
+   */
+  @Transactional
+  public MembershipMovePreview getMembershipMovePreview(String personUuid,
+      String destinationTenantUuid) {
+    final Handle handle = getDbHandle();
+    try {
+      final List<AttachmentDetachment> transfers = new ArrayList<>();
+      final List<AttachmentDetachment> detachments = new ArrayList<>();
+      final String usedElsewhere = "(EXISTS (SELECT 1 FROM \"attachmentRelatedObjects\" o"
+          + " WHERE o.\"attachmentUuid\" = a.uuid AND NOT (o.\"relatedObjectType\" = :type"
+          + " AND o.\"relatedObjectUuid\" = :person))"
+          + " OR EXISTS (SELECT 1 FROM \"entityAvatars\" o WHERE o.\"attachmentUuid\" = a.uuid"
+          + " AND NOT (o.\"relatedObjectType\" = :type AND o.\"relatedObjectUuid\" = :person)))"
+          + " AS elsewhere";
+      for (final boolean avatar : List.of(false, true)) {
+        handle
+            .createQuery("/* membershipMove.attachments */ SELECT a.uuid AS attachmentuuid,"
+                + " COALESCE(a.caption, a.\"fileName\") AS caption, " + usedElsewhere + " FROM \""
+                + (avatar ? "entityAvatars" : "attachmentRelatedObjects") + "\" x"
+                + " JOIN attachments a ON a.uuid = x.\"attachmentUuid\""
+                + " WHERE x.\"relatedObjectType\" = :type AND x.\"relatedObjectUuid\" = :person"
+                + " AND a.\"ownerTenantUuid\" IS DISTINCT FROM :dest")
+            .bind("type", PersonDao.TABLE_NAME).bind("person", personUuid)
+            .bind("dest", destinationTenantUuid).mapToMap().forEach(row -> {
+              final AttachmentDetachment usage =
+                  new AttachmentDetachment(String.valueOf(row.get("attachmentuuid")),
+                      (String) row.get("caption"), PersonDao.TABLE_NAME, personUuid, avatar);
+              (Boolean.TRUE.equals(row.get("elsewhere")) ? detachments : transfers).add(usage);
+            });
+      }
+      return new MembershipMovePreview(transfers, detachments);
+    } finally {
+      closeDbHandle(handle);
+    }
+  }
+
+  /**
+   * TP-03: makes the person a member of the tenant (and so its owner, for a user), moving the
+   * attachments only they use and removing their use of the others (TP-11). Everything is checked
+   * again in the same transaction; when the consequences differ from those acknowledged, nothing
+   * changes. The access request is removed.
+   *
+   * @return the consequences, as carried out
+   */
+  @Transactional
+  public MembershipMovePreview moveMember(Person person, Tenant tenant, String acknowledgement) {
+    final Handle handle = getDbHandle();
+    try {
+      // Serialize concurrent changes to this person
+      handle
+          .createQuery("/* membershipMove.lock */ SELECT uuid FROM people"
+              + " WHERE uuid = :person FOR UPDATE")
+          .bind("person", person.getUuid()).mapTo(String.class).one();
+      final MembershipMovePreview preview =
+          getMembershipMovePreview(person.getUuid(), tenant.getUuid());
+      if (!preview.getAcknowledgement().equals(acknowledgement)) {
+        throw new ResponseStatusException(HttpStatus.CONFLICT,
+            "The consequences of joining this tenant have changed; please review them again");
+      }
+      for (final AttachmentDetachment transfer : preview.getTransfers()) {
+        handle
+            .createUpdate("/* membershipMove.transfer */ UPDATE attachments"
+                + " SET \"ownerTenantUuid\" = :dest WHERE uuid = :attachmentUuid")
+            .bind("dest", tenant.getUuid()).bind("attachmentUuid", transfer.getAttachmentUuid())
+            .execute();
+      }
+      for (final AttachmentDetachment detachment : preview.getDetachments()) {
+        handle
+            .createUpdate("/* membershipMove.detach */ DELETE FROM \""
+                + (detachment.isAvatar() ? "entityAvatars" : "attachmentRelatedObjects") + "\""
+                + " WHERE \"attachmentUuid\" = :attachmentUuid"
+                + " AND \"relatedObjectType\" = :type AND \"relatedObjectUuid\" = :person")
+            .bind("attachmentUuid", detachment.getAttachmentUuid())
+            .bind("type", PersonDao.TABLE_NAME).bind("person", person.getUuid()).execute();
+      }
+      final TenantBatch tb = handle.attach(TenantBatch.class);
+      tb.removeAccessRequestFromTenant(person.getUuid(), tenant.getUuid());
+      tb.updateMemberOfTenant(person.getUuid(), tenant.getUuid());
+      personCache.evictFromCacheByPersonUuid(person.getUuid());
+      return preview;
     } finally {
       closeDbHandle(handle);
     }

@@ -6,6 +6,7 @@ import { gql } from "@apollo/client"
 import { DEFAULT_PAGE_PROPS, DEFAULT_SEARCH_PROPS } from "actions"
 import API from "api"
 import AppContext from "components/AppContext"
+import ApproveAccessRequestModal from "components/ApproveAccessRequestModal"
 import DictionaryField from "components/DictionaryField"
 import * as FieldHelper from "components/FieldHelper"
 import Fieldset from "components/Fieldset"
@@ -21,7 +22,8 @@ import {
 } from "components/Page"
 import PositionTable from "components/PositionTable"
 import { Tenant } from "models"
-import { useContext } from "react"
+import { useContext, useState } from "react"
+import { Button, Table } from "react-bootstrap"
 import { legacy_connect as connect } from "react-redux"
 import { useLocation, useParams } from "react-router"
 import Settings from "settings"
@@ -80,7 +82,8 @@ const TenantShow = ({ pageDispatchers }: TenantShowProps) => {
   const routerLocation = useLocation()
   const stateSuccess = routerLocation.state?.success
   const stateError = routerLocation.state?.error
-  const { loading, error, data } = API.useApiQuery(GQL_GET_TENANT, {
+  const [approving, setApproving] = useState(null)
+  const { loading, error, data, refetch } = API.useApiQuery(GQL_GET_TENANT, {
     uuid
   })
   const { done, result } = useBoilerplate({
@@ -159,10 +162,45 @@ const TenantShow = ({ pageDispatchers }: TenantShowProps) => {
           />
         </Fieldset>
         <Fieldset title="Access requests">
-          <NoPaginationPersonTable
-            people={tenant.accessRequests}
-            noPeopleMessage="No pending access requests"
-          />
+          {canEdit && tenant.accessRequests?.length ? (
+            <Table striped hover responsive id="tenant-accessRequests">
+              <tbody>
+                {tenant.accessRequests.map(person => (
+                  <tr key={person.uuid}>
+                    <td>
+                      <LinkTo modelType="Person" model={person} />
+                    </td>
+                    <td className="text-end">
+                      <Button
+                        variant="outline-primary"
+                        size="sm"
+                        onClick={() => setApproving(person)}
+                      >
+                        Approve
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </Table>
+          ) : (
+            <NoPaginationPersonTable
+              people={tenant.accessRequests}
+              noPeopleMessage="No pending access requests"
+            />
+          )}
+          {canEdit && (
+            <ApproveAccessRequestModal
+              person={approving}
+              tenant={tenant}
+              showModal={!!approving}
+              onCancel={() => setApproving(null)}
+              onSuccess={() => {
+                setApproving(null)
+                refetch()
+              }}
+            />
+          )}
         </Fieldset>
         <Fieldset title="Members">
           <NoPaginationPersonTable people={tenant.members} />
