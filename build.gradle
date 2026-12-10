@@ -4,6 +4,17 @@ import io.mateo.cxf.codegen.wsdl2java.Wsdl2Java
 import org.gradle.internal.os.OperatingSystem
 import org.springframework.boot.gradle.plugin.SpringBootPlugin
 
+buildscript {
+	repositories {
+		mavenCentral()
+	}
+	dependencies {
+		// The GraphQL plugin brings in plexus-utils 4, which moved XML classes to plexus-xml.
+		// CycloneDX's Maven dependencies still need these classes on the plugin classpath.
+		classpath 'org.codehaus.plexus:plexus-xml:4.0.0'
+	}
+}
+
 plugins {
 	// https://github.com/bmuschko/gradle-docker-plugin
 	id "com.bmuschko.docker-remote-api" version "10.0.0"
@@ -16,6 +27,13 @@ plugins {
 	id 'io.mateo.cxf-codegen' version '3.0.0'
 	id 'org.cyclonedx.bom' version '3.6.1'
 }
+
+// Set project version to git tag.
+def proc = "git describe".execute(null, projectDir)
+proc.waitFor()
+def projectVersion = proc.text.trim()
+project.version = projectVersion
+project.group = "ncia"
 
 apply plugin: 'java'
 apply plugin: 'eclipse'
@@ -233,12 +251,6 @@ jacocoTestReport {
 	}
 }
 
-//Set project version to git tag
-def proc = "git describe".execute(null, projectDir)
-proc.waitFor()
-def projectVersion = proc.text.trim()
-project.version = projectVersion
-
 runtime {
 	options = ['--vm=server', '--strip-debug', '--compress', 'zip-6', '--no-header-files', '--no-man-pages']
 	modules = [
@@ -279,12 +291,6 @@ processResources {
 	}
 }
 processResources.outputs.upToDateWhen{ false }
-
-def projectBranch = "git rev-parse --abbrev-ref HEAD".execute(null, projectDir)
-projectBranch.waitFor()
-projectBranch = projectBranch.text.trim()
-
-project.group = "ncia"
 
 application {
 	mainClass = "mil.dds.anet.AnetApplication"
