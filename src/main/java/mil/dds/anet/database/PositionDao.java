@@ -637,6 +637,12 @@ public class PositionDao extends AnetSubscribableObjectDao<Position, PositionSea
         deleteForMerge("peoplePositions", "positionUuid", winnerUuid);
         // Move loser's position history to winner
         updateForMerge("peoplePositions", "positionUuid", winnerUuid, loserUuid);
+        // Move loser's current person to winner
+        handle
+            .createUpdate("UPDATE \"positions\" SET \"currentPersonUuid\" = :currentPersonUuid"
+                + " WHERE \"uuid\" = :winnerUuid")
+            .bind("currentPersonUuid", loser.getPersonUuid()).bind("winnerUuid", winnerUuid)
+            .execute();
       }
 
       // Update positionRelationships with given input on winner
