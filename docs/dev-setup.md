@@ -71,7 +71,7 @@ context you want to connect to.
 
 ### Development database backend configuration
 
-1. Only [PostgreSQL](https://www.postgresql.org/) can be used for your database. You can run it entirely on your local machine and develop offline.
+1. Use [PostgreSQL](https://www.postgresql.org/) for your database. You can run it entirely on your local machine and develop offline.
    1. PostgreSQL
         1. This is the default, so you don't need to do anything special
         1. If you want to change any of the default database settings (see `build.gradle` for the defaults), you can paste them as following in your `localSettings.gradle` file (do it for the ones you want to change and with the correct values):
@@ -83,6 +83,12 @@ context you want to connect to.
             ```
 
 ### Setup development database
+
+Gradle creates new development and test containers from `postgres:latest` by default. Set `DB_VERSION` only when you need a specific image tag. `dockerStartDB` starts an existing container with its original image.
+
+To keep data from a container running an older PostgreSQL major version, stop ANET and take the dump while the old container is still running. Stop and rename the old container, then run `./gradlew dockerCreateDB dockerStartDB` to create a container from the current image with a new data volume. Restore the dump before starting ANET. Follow the [PostgreSQL upgrade procedure](INSTALL.md#upgrade-an-existing-postgresql-database-to-18) for the dump, restore, and verification steps.
+
+For disposable databases, run `./gradlew dockerStopDB dockerRemoveDB`, followed by `./gradlew dockerCreateDB dockerStartDB`. Use `-PtestEnv` for the test container.
 
 1. Create the DB Docker container and the initial database: `./gradlew dockerCreateDB`
 1. Start the DB Docker container: `./gradlew dockerStartDB`
