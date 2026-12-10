@@ -6934,11 +6934,11 @@ __metadata:
     resize-observer-polyfill: "npm:1.5.1"
     rxjs: "npm:7.8.2"
     scroll-into-view-if-needed: "npm:3.2.1"
-    slate: "npm:0.147.4"
+    slate: "npm:0.147.8"
     slate-dom: "npm:0.147.3"
     slate-history: "npm:0.144.0"
     slate-hyperscript: "npm:0.138.3"
-    slate-react: "npm:0.147.6"
+    slate-react: "npm:0.147.7"
     style-loader: "npm:4.0.0"
     sync-fetch: "npm:0.7.1"
     thread-loader: "npm:4.0.4"
@@ -15215,9 +15215,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"slate-react@npm:0.147.6":
-  version: 0.147.6
-  resolution: "slate-react@npm:0.147.6"
+"slate-react@npm:0.147.7":
+  version: 0.147.7
+  resolution: "slate-react@npm:0.147.7"
   dependencies:
     "@juggle/resize-observer": "npm:^3.4.0"
     direction: "npm:^1.0.4"
@@ -15237,14 +15237,14 @@ __metadata:
       optional: true
     "@types/react":
       optional: true
-  checksum: 10c0/121cd2615d9ae08bed7c00299a5e31f65d049a76cd3b469937dc01b4b28c3d58a82f557ed2bf170bd835a49e5f2316c80ef4d726cac17ce1f63d2067717c191f
+  checksum: 10c0/094cabc8e2ff63820b017ce61e20b2ef6da76e0efe5f5e6502bcecf3c6d78c0aa02cff73401e88b15f8154bd3cbf98713450954be5b937d6f67af9b739d599f8
   languageName: node
   linkType: hard
 
-"slate@npm:0.147.4":
-  version: 0.147.4
-  resolution: "slate@npm:0.147.4"
-  checksum: 10c0/ea261d599b72aa632cefa250d032bd24235883e0a323e22f7fb65791ed3f20adbc65f03a46345f5b8e123457dd08f663f49d5706434c2422634f3057cc363d3c
+"slate@npm:0.147.8":
+  version: 0.147.8
+  resolution: "slate@npm:0.147.8"
+  checksum: 10c0/f6bf98c936518838809e5f0c4d668f673d05f14cad3794887e97650b7a0caa184dff63cac1eb4c04057c48d29e736e37c119ed088967d6fd1dee2428f79c2d2c
   languageName: node
   linkType: hard
 
