@@ -4,6 +4,7 @@ import graphql.GraphQLContext;
 import io.leangen.graphql.annotations.GraphQLArgument;
 import io.leangen.graphql.annotations.GraphQLEnvironment;
 import io.leangen.graphql.annotations.GraphQLMutation;
+import io.leangen.graphql.annotations.GraphQLNonNull;
 import io.leangen.graphql.annotations.GraphQLQuery;
 import io.leangen.graphql.annotations.GraphQLRootContext;
 import io.leangen.graphql.execution.ResolutionEnvironment;
@@ -370,7 +371,7 @@ public class PersonResource {
   @GraphQLMutation(name = "approvePerson")
   public Integer approvePerson(@GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "uuid") String personUuid,
-      @GraphQLArgument(name = "tenant") Tenant tenant) {
+      @GraphQLNonNull @GraphQLArgument(name = "tenant") Tenant tenant) {
     return approveOrDeletePerson(context, personUuid, tenant, true);
   }
 
@@ -388,9 +389,38 @@ public class PersonResource {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Person not found");
     }
 
-    AuthUtils.assertAdministrator(user);
+    AuthUtils.assertTenantAdministrator(user);
     if (!Boolean.TRUE.equals(person.getPendingVerification())) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Person is not pending verification");
+    }
+    // TP-03: a tenant administrator decides on pending users who asked to join the tenant they act
+    // for, and only admits them to that tenant; ANET administrators decide on all of them
+    final String actingTenantUuid =
+        AuthUtils.isAdmin(user) ? null : TenantUtils.getActingTenantUuid(context);
+    if (actingTenantUuid != null) {
+      final Tenant requested = person.loadTenantAccessRequest(engine.getContext()).join();
+      if (requested == null || !actingTenantUuid.equals(requested.getUuid())
+          || (isApproved && !actingTenantUuid.equals(DaoUtils.getUuid(tenant)))) {
+        throw new ResponseStatusException(HttpStatus.FORBIDDEN, AuthUtils.UNAUTH_MESSAGE);
+      }
+    }
+    // TP-03/TP-22: an approved user joins an active tenant, which then owns their person record;
+    // without one they could log in but see nothing, and nobody could manage them
+    final Tenant joinedTenant =
+        isApproved ? engine.getTenantDao().getByUuid(DaoUtils.getUuid(tenant)) : null;
+    if (isApproved
+        && (joinedTenant == null || joinedTenant.getStatus() != WithStatus.Status.ACTIVE)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "Select an active tenant before allowing access");
+    }
+
+    if (!isApproved && actingTenantUuid != null) {
+      // A tenant administrator declines the request to their tenant; deleting the pending person
+      // is for ANET administrators
+      dao.deletePersonTenantAccessRequest(personUuid);
+      auditTrailDao.logUpdate(user, PersonDao.TABLE_NAME, person,
+          "request to join a tenant has been declined");
+      return 1;
     }
 
     final int numRows = isApproved ? dao.approve(person) : dao.delete(personUuid);
@@ -399,8 +429,8 @@ public class PersonResource {
           "Couldn't " + (isApproved ? "approve" : "delete") + " person");
     }
 
-    if (isApproved && tenant != null) {
-      dao.updateTenantForPerson(tenant.getUuid(), person.getUuid(),
+    if (isApproved) {
+      dao.updateTenantForPerson(joinedTenant.getUuid(), person.getUuid(),
           Boolean.TRUE.equals(person.getUser()));
       dao.deletePersonTenantAccessRequest(personUuid);
     }
@@ -409,7 +439,9 @@ public class PersonResource {
     final String auditTrailUuid;
     if (isApproved) {
       auditTrailUuid = auditTrailDao.logUpdate(user, PersonDao.TABLE_NAME, person,
-          "person has been allowed access");
+          "person has been allowed access",
+          Utils.getTextDetails(String.format("as a member of %s", joinedTenant.getName())));
+      MembershipUtils.afterMembershipChange(user, person);
     } else {
       auditTrailUuid = auditTrailDao.logDelete(user, PersonDao.TABLE_NAME, person,
           "person has been denied access");

@@ -944,7 +944,7 @@ type Mutation {
   ): Comment
   approvePerson(
     """"""
-    tenant: TenantInput
+    tenant: TenantInput!
 
     """"""
     uuid: String
@@ -1630,6 +1630,7 @@ input PersonSearchQueryInput {
   pendingVerification: Boolean
   positionType: [PositionType]
   rank: String
+  requestedTenantUuid: String
   sortBy: PersonSearchSortBy
   sortOrder: SortOrder
   status: Status

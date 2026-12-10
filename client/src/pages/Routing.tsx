@@ -279,28 +279,18 @@ const routes = [
             children: [
               { index: true, element: <AdminIndex /> },
               {
+                // Tenant administrators decide on users asking to join their tenant
                 element: (
                   <ProtectedRoute
-                    authorizationCallback={currentUser =>
-                      currentUser?.isAdmin()
+                    authorizationCallback={() =>
+                      !Settings.automaticallyAllowAllNewUsers
                     }
                   />
                 ),
                 children: [
                   {
-                    element: (
-                      <ProtectedRoute
-                        authorizationCallback={() =>
-                          !Settings.automaticallyAllowAllNewUsers
-                        }
-                      />
-                    ),
-                    children: [
-                      {
-                        path: "usersPendingVerification",
-                        element: <UsersPendingVerification />
-                      }
-                    ]
+                    path: "usersPendingVerification",
+                    element: <UsersPendingVerification />
                   }
                 ]
               },

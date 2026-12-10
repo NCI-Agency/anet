@@ -81,14 +81,23 @@ interface UsersPendingVerificationProps {
 const UsersPendingVerification = ({
   pageDispatchers
 }: UsersPendingVerificationProps) => {
-  const { allTenants } = useContext(AppContext)
+  const { allTenants, currentUser } = useContext(AppContext)
+  // ANET administrators decide on all pending users; tenant administrators on those asking to join
+  // the tenant they act for, and only admit them to that tenant
+  const isAdmin = currentUser?.isAdmin()
+  const actingTenant = currentUser?.currentTenant
   const [pageNum, setPageNum] = useState(0)
   const [stateSuccess, setStateSuccess] = useState(null)
   const [stateError, setStateError] = useState(null)
   const { loading, error, data, refetch } = API.useApiQuery(
     GQL_GET_USERS_PENDING_VERIFICATION,
     {
-      personQuery: { pageNum, pageSize: 25, pendingVerification: true }
+      personQuery: {
+        pageNum,
+        pageSize: 25,
+        pendingVerification: true,
+        ...(isAdmin ? {} : { requestedTenantUuid: actingTenant?.uuid })
+      }
     }
   )
   const { done, result } = useBoilerplate({
@@ -104,13 +113,16 @@ const UsersPendingVerification = ({
   }
 
   const { pageSize, totalCount, list } = data.personList
+  const selectableTenants = isAdmin
+    ? allTenants
+    : allTenants?.filter(t => t?.uuid === actingTenant?.uuid)
   const tenantsFilters = {
     allTenants: {
-      label: "All Tenants",
-      list: allTenants
+      label: isAdmin ? "All Tenants" : "My Tenant",
+      list: selectableTenants
     }
   }
-  const activeTenants = allTenants?.filter(
+  const activeTenants = selectableTenants?.filter(
     t => t?.status === Model.STATUS.ACTIVE
   )
   const defaultTenant = activeTenants?.length === 1 ? activeTenants[0] : null
@@ -198,7 +210,7 @@ const UsersPendingVerification = ({
                             className="ms-2"
                             onClick={() => updateAccess(values, false)}
                           >
-                            Deny Access
+                            {isAdmin ? "Deny Access" : "Decline Request"}
                           </Button>
                         </td>
                       </tr>
@@ -231,7 +243,13 @@ const UsersPendingVerification = ({
               isLink={isApproved}
               showPreview={isApproved}
             />{" "}
-            was successfully {isApproved ? "approved" : "deleted"}.
+            was successfully{" "}
+            {isApproved
+              ? "approved"
+              : isAdmin
+                ? "deleted"
+                : "declined; they remain pending"}
+            .
           </>
         )
         setStateSuccess(msg)

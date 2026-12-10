@@ -34,6 +34,7 @@ import mil.dds.anet.test.client.OrganizationSearchQueryInput;
 import mil.dds.anet.test.client.OrganizationTransferPreview;
 import mil.dds.anet.test.client.Person;
 import mil.dds.anet.test.client.PersonInput;
+import mil.dds.anet.test.client.PersonSearchQueryInput;
 import mil.dds.anet.test.client.Position;
 import mil.dds.anet.test.client.PositionInput;
 import mil.dds.anet.test.client.PositionRole;
@@ -882,6 +883,151 @@ class TenantOwnershipTest extends AnetApplicationTest {
   /**
    * The user requests to join the tenant themselves.
    */
+  @Test
+  void testApprovingPendingUsers() {
+    final Tenant initialTenant = getTenant(INITIAL_TENANT);
+    final Tenant activeTenant = getTenant(ACTIVE_TENANT);
+    final Tenant inactiveTenant = getTenant(INACTIVE_TENANT);
+    // Self-registered users asking to join either tenant
+    final mil.dds.anet.beans.Person forActive = createPendingUser("Active");
+    final mil.dds.anet.beans.Person forInitial = createPendingUser("Initial");
+    final Person tenantAdministrator =
+        withCredentials(MOVING_USER, t -> queryExecutor.me(PERSON_POSITION_FIELDS));
+    final mil.dds.anet.beans.Position originalPosition =
+        positionDao.getByUuid(tenantAdministrator.getPosition().getUuid());
+    try {
+      fileAccessRequest(Person.builder().withUuid(forActive.getUuid()).build(), activeTenant);
+      fileAccessRequest(Person.builder().withUuid(forInitial.getUuid()).build(), initialTenant);
+
+      // TP-03/TP-22: approving without a tenant, or into an inactive one, is refused and changes
+      // nothing
+      expectError(Exception.class, () -> withCredentials(adminUser,
+          t -> mutationExecutor.approvePerson("", null, forActive.getUuid())));
+      expectError(WebClientResponseException.BadRequest.class,
+          () -> withCredentials(adminUser, t -> mutationExecutor.approvePerson("",
+              tenantInput(inactiveTenant), forActive.getUuid())));
+      final Person stillPending = withCredentials(adminUser,
+          t -> queryExecutor.person(
+              "{ uuid pendingVerification tenant { uuid } ownerTenant { uuid } }",
+              forActive.getUuid()));
+      assertThat(stillPending.getPendingVerification()).isTrue();
+      assertThat(stillPending.getTenant()).isNull();
+      assertThat(stillPending.getOwnerTenant()).isNull();
+
+      // A tenant administrator decides only on users asking to join the tenant they act for, and
+      // admits them only to that tenant
+      makeTenantAdministrator(tenantAdministrator, initialTenant);
+      final List<Person> requests = withCredentials(MOVING_USER,
+          t -> queryExecutor.personList(getListFields("{ uuid }"),
+              PersonSearchQueryInput.builder().withPendingVerification(true)
+                  .withRequestedTenantUuid(initialTenant.getUuid()).withPageSize(0).build()))
+          .getList();
+      assertThat(requests).anyMatch(p -> forInitial.getUuid().equals(p.getUuid()))
+          .noneMatch(p -> forActive.getUuid().equals(p.getUuid()));
+      expectError(WebClientResponseException.Forbidden.class,
+          () -> withCredentials(MOVING_USER, t -> mutationExecutor.approvePerson("",
+              tenantInput(initialTenant), forActive.getUuid())));
+      expectError(WebClientResponseException.Forbidden.class, () -> withCredentials(MOVING_USER,
+          t -> mutationExecutor.deletePerson("", forActive.getUuid())));
+      expectError(WebClientResponseException.Forbidden.class,
+          () -> withCredentials(MOVING_USER, t -> mutationExecutor.approvePerson("",
+              tenantInput(activeTenant), forInitial.getUuid())));
+
+      // Declining removes only the request; the user stays pending
+      final Integer nrDeclined = withCredentials(MOVING_USER,
+          t -> mutationExecutor.deletePerson("", forInitial.getUuid()));
+      assertThat(nrDeclined).isOne();
+      final Person declined = withCredentials(adminUser,
+          t -> queryExecutor.person("{ uuid pendingVerification tenantAccessRequest { uuid } }",
+              forInitial.getUuid()));
+      assertThat(declined.getPendingVerification()).isTrue();
+      assertThat(declined.getTenantAccessRequest()).isNull();
+
+      // Approved, the user joins the tenant, which owns their person record; the request is
+      // settled
+      fileAccessRequest(Person.builder().withUuid(forInitial.getUuid()).build(), initialTenant);
+      final Integer nrApprovedByTenantAdministrator =
+          withCredentials(MOVING_USER, t -> mutationExecutor.approvePerson("",
+              tenantInput(initialTenant), forInitial.getUuid()));
+      assertThat(nrApprovedByTenantAdministrator).isOne();
+      assertApprovedInto(forInitial, initialTenant);
+
+      // An ANET administrator admits a user to any active tenant
+      final Integer nrApprovedByAdministrator = withCredentials(adminUser,
+          t -> mutationExecutor.approvePerson("", tenantInput(activeTenant), forActive.getUuid()));
+      assertThat(nrApprovedByAdministrator).isOne();
+      assertApprovedInto(forActive, activeTenant);
+    } finally {
+      // Moving back carries the tenant administrator type along; restore the original one
+      putPersonInPosition(adminUser, originalPosition.getUuid(), tenantAdministrator);
+      setPositionType(originalPosition.getUuid(), originalPosition.getType(),
+          originalPosition.getSuperuserType());
+      for (final mil.dds.anet.beans.Person pending : List.of(forActive, forInitial)) {
+        personDao.deletePersonTenantAccessRequest(pending.getUuid());
+        personDao.deleteInternal(pending.getUuid());
+      }
+    }
+  }
+
+  private mil.dds.anet.beans.Person createPendingUser(String givenName) {
+    final mil.dds.anet.beans.Person pending = new mil.dds.anet.beans.Person();
+    pending.setFamilyName("Pending");
+    pending.setGivenName(givenName);
+    pending.setStatus(mil.dds.anet.beans.WithStatus.Status.ACTIVE);
+    pending.setUser(true);
+    pending.setPendingVerification(true);
+    return personDao.insert(pending);
+  }
+
+  private void assertApprovedInto(mil.dds.anet.beans.Person pending, Tenant tenant) {
+    final Person approved = withCredentials(adminUser,
+        t -> queryExecutor.person("{ uuid pendingVerification tenant { uuid }"
+            + " ownerTenant { uuid } tenantAccessRequest { uuid } }", pending.getUuid()));
+    assertThat(approved.getPendingVerification()).isFalse();
+    assertThat(approved.getTenant().getUuid()).isEqualTo(tenant.getUuid());
+    assertOwner(approved.getOwnerTenant(), tenant);
+    assertThat(approved.getTenantAccessRequest()).isNull();
+  }
+
+  private static TenantInput tenantInput(Tenant tenant) {
+    return TenantInput.builder().withUuid(tenant.getUuid()).build();
+  }
+
+  /**
+   * Gives a user of the tenant a tenant administrator position there; the base data tenant
+   * administrator has no login in the test realm.
+   */
+  private void makeTenantAdministrator(Person person, Tenant tenant) {
+    final mil.dds.anet.beans.Organization organization = new mil.dds.anet.beans.Organization();
+    organization.setShortName("Tenant administrators of " + tenant.getName());
+    organization.setStatus(mil.dds.anet.beans.WithStatus.Status.ACTIVE);
+    organization.setOwnerTenantUuid(tenant.getUuid());
+    final String organizationUuid = organizationDao.insert(organization).getUuid();
+    final mil.dds.anet.beans.Position position = new mil.dds.anet.beans.Position();
+    position.setName("Tenant administrator of " + tenant.getName());
+    position.setType(mil.dds.anet.beans.Position.PositionType.TENANT_ADMINISTRATOR);
+    position.setRole(mil.dds.anet.beans.Position.PositionRole.MEMBER);
+    position.setStatus(mil.dds.anet.beans.WithStatus.Status.ACTIVE);
+    position.setOrganizationUuid(organizationUuid);
+    final String positionUuid = positionDao.insert(position).getUuid();
+    assertThat(putPersonInPosition(adminUser, positionUuid, person)).isOne();
+    // A person keeps their privileges when moving to another primary position, so set the type
+    setPositionType(positionUuid, mil.dds.anet.beans.Position.PositionType.TENANT_ADMINISTRATOR,
+        null);
+    final Person me =
+        withCredentials(MOVING_USER, t -> queryExecutor.me("{ uuid position { uuid type } }"));
+    assertThat(me.getPosition().getUuid()).isEqualTo(positionUuid);
+    assertThat(me.getPosition().getType()).isEqualTo(PositionType.TENANT_ADMINISTRATOR);
+  }
+
+  private void setPositionType(String positionUuid, mil.dds.anet.beans.Position.PositionType type,
+      mil.dds.anet.beans.Position.SuperuserType superuserType) {
+    final mil.dds.anet.beans.Position position = positionDao.getByUuid(positionUuid);
+    position.setType(type);
+    position.setSuperuserType(superuserType);
+    positionDao.update(position);
+  }
+
   private void requestAccess(String username, Tenant tenant) {
     final Person me = withCredentials(username, t -> queryExecutor.me(PersonResourceTest.FIELDS));
     final PersonInput input = getPersonInput(me);

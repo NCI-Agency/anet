@@ -50,6 +50,11 @@ public class PersonSearchQuery extends SubscribableObjectSearchQuery<PersonSearc
   @GraphQLInputField
   Boolean pendingVerification;
 
+  // Find people who asked to join this tenant
+  @GraphQLQuery
+  @GraphQLInputField
+  String requestedTenantUuid;
+
   // Find people who (don't) have the biography filled in
   @GraphQLQuery
   @GraphQLInputField
@@ -133,6 +138,14 @@ public class PersonSearchQuery extends SubscribableObjectSearchQuery<PersonSearc
 
   public void setMatchPositionName(Boolean matchPositionName) {
     this.matchPositionName = matchPositionName;
+  }
+
+  public String getRequestedTenantUuid() {
+    return requestedTenantUuid;
+  }
+
+  public void setRequestedTenantUuid(String requestedTenantUuid) {
+    this.requestedTenantUuid = requestedTenantUuid;
   }
 
   public Boolean getPendingVerification() {

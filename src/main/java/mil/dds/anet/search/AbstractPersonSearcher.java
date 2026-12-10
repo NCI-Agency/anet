@@ -82,6 +82,12 @@ public abstract class AbstractPersonSearcher extends AbstractSearcher<Person, Pe
     qb.addStringEqualsClause("countryUuid", "people.\"countryUuid\"", query.getCountryUuid());
     qb.addObjectEqualsClause("pendingVerification", "people.\"pendingVerification\"",
         query.getPendingVerification());
+    if (!Utils.isEmptyOrNull(query.getRequestedTenantUuid())) {
+      qb.addWhereClause("EXISTS (SELECT 1 FROM \"tenantAccessRequests\" tar"
+          + " WHERE tar.\"personUuid\" = people.uuid"
+          + " AND tar.\"tenantUuid\" = :requestedTenantUuid)");
+      qb.addSqlArg("requestedTenantUuid", query.getRequestedTenantUuid());
+    }
 
     if (!Utils.isEmptyOrNull(query.getOrgUuid())) {
       if (RecurseStrategy.CHILDREN.equals(query.getOrgRecurseStrategy())

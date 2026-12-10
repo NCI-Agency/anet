@@ -505,7 +505,7 @@ const Navigation = ({
           {inAdmin && (
             <Nav className="flex-column">
               <span id="style-nav" style={{ lineHeight: "10pt" }}>
-                {isAdmin && !Settings.automaticallyAllowAllNewUsers && (
+                {!Settings.automaticallyAllowAllNewUsers && (
                   <SidebarLink
                     id="users-pending-verification"
                     linkTo="/admin/usersPendingVerification"
