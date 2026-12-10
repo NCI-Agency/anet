@@ -2649,9 +2649,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@graphql-codegen/visitor-plugin-common@npm:8.0.3, @graphql-codegen/visitor-plugin-common@npm:^8.0.0, @graphql-codegen/visitor-plugin-common@npm:^8.0.1, @graphql-codegen/visitor-plugin-common@npm:^8.0.3":
-  version: 8.0.3
-  resolution: "@graphql-codegen/visitor-plugin-common@npm:8.0.3"
+"@graphql-codegen/visitor-plugin-common@npm:8.0.4, @graphql-codegen/visitor-plugin-common@npm:^8.0.0, @graphql-codegen/visitor-plugin-common@npm:^8.0.1, @graphql-codegen/visitor-plugin-common@npm:^8.0.3":
+  version: 8.0.4
+  resolution: "@graphql-codegen/visitor-plugin-common@npm:8.0.4"
   dependencies:
     "@graphql-codegen/plugin-helpers": "npm:^8.0.0"
     "@graphql-tools/optimize": "npm:^3.0.0"
@@ -2665,7 +2665,7 @@ __metadata:
     tslib: "npm:^2.8.0"
   peerDependencies:
     graphql: ^16.0.0 || ^17.0.0
-  checksum: 10c0/28e09d62dd34fb6e769fcb3b4a83631c74dd00ae9a0d4af1942549c6ea25c99c56dcd6488d64d4d8f1c079c333cfd522e8fa2464a1e0d49560e7ef27e63a9cef
+  checksum: 10c0/f294ece0d7e1803d8df8444ed28799a44d3c0e64e0bf159da76fa68585492fd68b3349b83a3c26a17a15df6a20faf913de9ea3b663d6e6e7b54df4e60e12760a
   languageName: node
   linkType: hard
 
@@ -6836,7 +6836,7 @@ __metadata:
     "@fullcalendar/timegrid": "npm:6.1.22"
     "@graphql-codegen/cli": "npm:8.0.0"
     "@graphql-codegen/schema-ast": "npm:7.0.0"
-    "@graphql-codegen/visitor-plugin-common": "npm:8.0.3"
+    "@graphql-codegen/visitor-plugin-common": "npm:8.0.4"
     "@ianvs/prettier-plugin-sort-imports": "npm:4.7.1"
     "@playwright/test": "npm:1.65.2"
     "@testing-library/dom": "npm:10.4.2"
