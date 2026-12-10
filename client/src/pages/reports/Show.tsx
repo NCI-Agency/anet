@@ -359,6 +359,14 @@ const ReportShow = ({ setSearchQuery, pageDispatchers }: ReportShowProps) => {
             >
               Summary / Print
             </Button>
+            <Button
+              value="downloadPdf"
+              variant="primary"
+              onClick={onPdfClick}
+              title="Open a server-generated PDF of the report, as sent to the archive, in a new tab"
+            >
+              PDF
+            </Button>
             {canEdit && (
               <LinkTo modelType="Report" model={report} edit button="primary">
                 Edit
@@ -1039,6 +1047,16 @@ const ReportShow = ({ setSearchQuery, pageDispatchers }: ReportShowProps) => {
 
   function toggleEmailModal() {
     setShowEmailModal(!showEmailModal)
+  }
+
+  function onPdfClick() {
+    // The browser shows the PDF in a new tab; the request is authenticated
+    // with the ANET session cookie, like attachment images
+    window.open(
+      `/api/report/${encodeURIComponent(report.uuid)}/pdf`,
+      "_blank",
+      "noopener"
+    )
   }
 
   function onCompactClick() {

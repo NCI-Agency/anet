@@ -155,6 +155,9 @@ dependencies {
 	// For sanitizing SVG uploads
 	implementation 'io.github.borewit:svg-sanitizer:0.4.0'
 
+	// Pure-Java, server-side report PDF rendering (PDFBox 3).
+	implementation 'io.github.openhtmltopdf:openhtmltopdf-pdfbox:1.2.4'
+
 	// For parsing HTML to check for 'empty' input
 	implementation 'org.jsoup:jsoup:1.24.1'
 
