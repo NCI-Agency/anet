@@ -1720,9 +1720,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@blueprintjs/core@npm:6.23.3, @blueprintjs/core@npm:^6.23.3":
-  version: 6.23.3
-  resolution: "@blueprintjs/core@npm:6.23.3"
+"@blueprintjs/core@npm:6.24.0, @blueprintjs/core@npm:^6.24.0":
+  version: 6.24.0
+  resolution: "@blueprintjs/core@npm:6.24.0"
   dependencies:
     "@blueprintjs/colors": "npm:^5.1.16"
     "@blueprintjs/icons": "npm:^6.17.0"
@@ -1743,17 +1743,17 @@ __metadata:
   bin:
     upgrade-blueprint-2.0.0-rename: scripts/upgrade-blueprint-2.0.0-rename.sh
     upgrade-blueprint-3.0.0-rename: scripts/upgrade-blueprint-3.0.0-rename.sh
-  checksum: 10c0/6de384ca874550412703bc138f942a1cb5df7d1f9e0dcab2bdbe455823a52c66c544b2795c17bdd41586b728f18f1ff16c385b48e3206d950966f08c41b9f273
+  checksum: 10c0/d9f395e24c6109786b127cd096565f3f958735c7194a96aa63869cc65cc079cd3f8c939044718489383a2096bb4b375a23031127cc9fcfa5fa219156c1fb23c2
   languageName: node
   linkType: hard
 
-"@blueprintjs/datetime@npm:6.3.5":
-  version: 6.3.5
-  resolution: "@blueprintjs/datetime@npm:6.3.5"
+"@blueprintjs/datetime@npm:6.3.6":
+  version: 6.3.6
+  resolution: "@blueprintjs/datetime@npm:6.3.6"
   dependencies:
-    "@blueprintjs/core": "npm:^6.23.3"
+    "@blueprintjs/core": "npm:^6.24.0"
     "@blueprintjs/icons": "npm:^6.17.0"
-    "@blueprintjs/select": "npm:^6.4.5"
+    "@blueprintjs/select": "npm:^6.4.6"
     classnames: "npm:^2.3.1"
     date-fns: "npm:^2.28.0"
     date-fns-tz: "npm:^2.0.0"
@@ -1767,7 +1767,7 @@ __metadata:
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/26d279f6e189fc0df2b8688c5bcc046c21750da0c352eae34d39bb320eff34f366981ed3fbd6a619337b21e51751b3bd52b77f0ed7356d55cdd043d25e0afb19
+  checksum: 10c0/d5723b6f7601d30ab0f5bd1f19252285f4d72f98efb8288ff6c7a3c9cbd58e9fba53505da67afbdbd95e4d9182286e3fe841b98ff5074a405f3d96d471112007
   languageName: node
   linkType: hard
 
@@ -1789,12 +1789,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@blueprintjs/select@npm:^6.4.5":
-  version: 6.4.5
-  resolution: "@blueprintjs/select@npm:6.4.5"
+"@blueprintjs/select@npm:^6.4.6":
+  version: 6.4.6
+  resolution: "@blueprintjs/select@npm:6.4.6"
   dependencies:
     "@blueprintjs/colors": "npm:^5.1.16"
-    "@blueprintjs/core": "npm:^6.23.3"
+    "@blueprintjs/core": "npm:^6.24.0"
     "@blueprintjs/icons": "npm:^6.17.0"
     classnames: "npm:^2.3.1"
     tslib: "npm:~2.6.2"
@@ -1805,7 +1805,7 @@ __metadata:
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/e91c7c62e530e6c88803624c27fe61efcfa7e11ce0d69acc7c4bd1051108ede61a7a557023e298f3b465c3f5d217816069f73d8d0d70f68f29744e01a75e79ff
+  checksum: 10c0/cc40c59840a377b1e97bc2ea33cf5e8d689596d774f97d79df045a068c2387a30e5832bdf7df03307f79760b48bb5bd9173d11f3b5de10299c70c95d52d7cf96
   languageName: node
   linkType: hard
 
@@ -6820,8 +6820,8 @@ __metadata:
     "@babel/preset-env": "npm:8.1.5"
     "@babel/preset-react": "npm:8.1.5"
     "@babel/runtime": "npm:8.1.5"
-    "@blueprintjs/core": "npm:6.23.3"
-    "@blueprintjs/datetime": "npm:6.3.5"
+    "@blueprintjs/core": "npm:6.24.0"
+    "@blueprintjs/datetime": "npm:6.3.6"
     "@colors/colors": "npm:1.6.1"
     "@cyclonedx/yarn-plugin-cyclonedx": "npm:3.4.0"
     "@emotion/react": "npm:11.14.0"
