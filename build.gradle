@@ -11,7 +11,7 @@ buildscript {
 	dependencies {
 		// The GraphQL plugin brings in plexus-utils 4, which moved XML classes to plexus-xml.
 		// CycloneDX's Maven dependencies still need these classes on the plugin classpath.
-		classpath 'org.codehaus.plexus:plexus-xml:4.0.0'
+		classpath 'org.codehaus.plexus:plexus-xml:4.2.2'
 	}
 }
 
