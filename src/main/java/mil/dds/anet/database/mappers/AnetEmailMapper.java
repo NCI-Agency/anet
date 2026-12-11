@@ -35,6 +35,7 @@ public class AnetEmailMapper implements RowMapper<AnetEmail> {
     email.setId(rs.getInt("id"));
     email.setCreatedAt(MapperUtils.getInstantAsLocalDateTime(rs, "createdAt"));
     email.setErrorMessage(rs.getString("errorMessage"));
+    email.setTenantUuid(rs.getString("tenantUuid"));
 
     if (MapperUtils.containsColumnNamed(rs, "totalCount")) {
       ctx.define("totalCount", rs.getInt("totalCount"));

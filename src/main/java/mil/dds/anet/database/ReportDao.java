@@ -19,7 +19,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import mil.dds.anet.AnetObjectEngine;
-import mil.dds.anet.beans.AnetEmail;
 import mil.dds.anet.beans.ApprovalStep;
 import mil.dds.anet.beans.ApprovalStep.ApprovalStepType;
 import mil.dds.anet.beans.AuthorizationGroup;
@@ -91,8 +90,11 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
   public static final String REPORT_FIELDS =
       DaoUtils.buildFieldAliases(TABLE_NAME, allFields, true);
 
-  public ReportDao(DatabaseHandler databaseHandler) {
+  private final PersonDao personDao;
+
+  public ReportDao(DatabaseHandler databaseHandler, PersonDao personDao) {
     super(databaseHandler);
+    this.personDao = personDao;
   }
 
   @Transactional
@@ -761,7 +763,7 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
         SqDataLoaderKey.REPORTS_SEARCH, new ImmutablePair<>(uuid, query));
   }
 
-  public void sendApprovalNeededEmail(Report r, ApprovalStep approvalStep) {
+  public void sendApprovalNeededEmail(Person user, Report r, ApprovalStep approvalStep) {
     final AnetObjectEngine engine = engine();
     final List<ReportPerson> authors = r.loadAuthors(engine.getContext()).join();
     final List<String> authorUuids = authors.stream().map(ReportPerson::getUuid).toList();
@@ -771,29 +773,35 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
     final ApprovalNeededEmail action = new ApprovalNeededEmail();
     action.setReport(r);
     if (!approverUuids.isEmpty()) {
-      sendEmailToReportPeople(action, approverUuids);
+      final List<Person> approvers = personDao.getByIds(approverUuids);
+      sendEmailToReportPeople(user, action, approvers);
     }
   }
 
-  public void sendReportPublishedEmail(Report r) {
+  public void sendReportPublishedEmail(Person user, Report r) {
     final ReportPublishedEmail action = new ReportPublishedEmail();
     action.setReport(r);
-    sendEmailToReportAuthors(action, r);
+    sendEmailToReportAuthors(user, action, r);
   }
 
-  public void sendEmailToReportAuthors(AnetEmailAction action, Report report) {
+  public void sendEmailToReportAuthors(Person user, AnetEmailAction action, Report report) {
     final List<ReportPerson> authors =
         report.loadAuthors(ApplicationContextProvider.getEngine().getContext()).join();
-    final List<String> authorUuids = authors.stream().map(ReportPerson::getUuid).toList();
-    if (!authorUuids.isEmpty()) {
-      sendEmailToReportPeople(action, authorUuids);
+    if (!authors.isEmpty()) {
+      sendEmailToReportPeople(user, action, authors);
     }
   }
 
-  public void sendEmailToReportPeople(AnetEmailAction action, List<String> peopleUuids) {
-    final List<String> emailAddresses = getEmailAddressesBasedOnPreference(peopleUuids,
-        PreferenceDao.PREFERENCE_REPORTS, PreferenceDao.CATEGORY_EMAILING);
-    sendEmailToAddresses(action, emailAddresses);
+  public void sendEmailToReportPeople(Person user, AnetEmailAction action,
+      List<? extends Person> people) {
+    people.forEach(person -> {
+      final List<String> emailAddresses =
+          getEmailAddressesBasedOnPreference(List.of(person.getUuid()),
+              PreferenceDao.PREFERENCE_REPORTS, PreferenceDao.CATEGORY_EMAILING);
+      AnetEmailWorker.sendEmailAsync(action, emailAddresses,
+          user == null || Person.isSystemUser(user) ? person.getTenantUuid()
+              : user.getCurrentTenantUuid());
+    });
   }
 
   public void sendReportToArchive(Report r) {
@@ -804,16 +812,9 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
           (List<String>) dict().getDictionaryEntry("emailArchive.addresses");
       final ReportEmail action = new ReportEmail();
       action.setReport(r);
-      sendEmailToAddresses(action, emailArchiveAddresses);
-    }
-  }
-
-  private static void sendEmailToAddresses(AnetEmailAction action, List<String> emailAddresses) {
-    if (!emailAddresses.isEmpty()) {
-      AnetEmail email = new AnetEmail();
-      email.setAction(action);
-      email.setToAddresses(emailAddresses);
-      AnetEmailWorker.sendEmailAsync(email);
+      // TODO: set tenantUuid
+      AnetEmailWorker.sendEmailAsync(action, emailArchiveAddresses, null);
+      // TODO: send email to tenant archive
     }
   }
 
@@ -871,7 +872,7 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
     r.setReleasedAt(null);
     final int numRows = update(r, user);
     if (numRows != 0 && !Utils.isEmptyOrNull(steps)) {
-      sendApprovalNeededEmail(r, steps.get(0));
+      sendApprovalNeededEmail(user, r, steps.get(0));
       logger.info("Putting report {} into step {}", r.getUuid(), steps.get(0).getUuid());
     }
     return numRows;
@@ -908,7 +909,7 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
         r.loadAuthors(engine().getContext()).join().stream().findFirst();
     final int numRows = update(r, firstAuthor.orElse(null));
     if (numRows != 0 && nextStep != null) {
-      sendApprovalNeededEmail(r, nextStep);
+      sendApprovalNeededEmail(user, r, nextStep);
     }
     return numRows;
   }
@@ -957,7 +958,7 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
         r.loadAuthors(engine().getContext()).join().stream().findFirst();
     final int numRows = update(r, firstAuthor.orElse(null));
     if (numRows != 0) {
-      sendReportPublishedEmail(r);
+      sendReportPublishedEmail(user, r);
       // Also send the report to the archive
       sendReportToArchive(r);
     }

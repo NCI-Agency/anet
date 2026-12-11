@@ -8,7 +8,6 @@ import com.google.common.collect.Lists;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -45,6 +44,7 @@ import mil.dds.anet.test.client.TaskInput;
 import mil.dds.anet.test.integration.utils.EmailResponse;
 import mil.dds.anet.test.integration.utils.FakeSmtpServer;
 import mil.dds.anet.threads.AnetEmailWorker;
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -64,7 +64,8 @@ class TaskApprovalTest extends AnetApplicationTest {
           + EMAIL_ADDRESS_FIELDS + " position " + POSITION_FIELDS + " }";
   private static final String APPROVAL_STEP_FIELDS =
       "{ uuid name restrictedApproval relatedObjectUuid nextStepUuid approvers"
-          + " { uuid name person { uuid familyName givenName rank } } }";
+          + " { uuid name person { uuid familyName givenName rank emailAddresses "
+          + EMAIL_ADDRESS_FIELDS + "} } }";
   private static final String REPORT_FIELDS =
       "{ uuid updatedAt state workflow { type createdAt person { uuid } step "
           + APPROVAL_STEP_FIELDS
@@ -91,9 +92,7 @@ class TaskApprovalTest extends AnetApplicationTest {
   private static AnetEmailWorker emailWorker;
 
   private static List<ApprovalStep> savedPlanningApprovalSteps;
-  private static List<Position> savedPlanningApprovers;
   private static List<ApprovalStep> savedApprovalSteps;
-  private static List<Position> savedApprovers;
   private static List<Organization> savedOrganizations;
 
   @Autowired
@@ -136,23 +135,16 @@ class TaskApprovalTest extends AnetApplicationTest {
   void saveTaskApprovalSteps() {
     final Task task = getTaskFromDb(TEST_TASK_UUID);
     savedPlanningApprovalSteps = Lists.newArrayList(task.getPlanningApprovalSteps());
-    savedPlanningApprovalSteps.stream().findFirst()
-        .ifPresent(as -> savedPlanningApprovers = as.getApprovers());
     savedApprovalSteps = Lists.newArrayList(task.getApprovalSteps());
-    savedApprovalSteps.stream().findFirst().ifPresent(as -> savedApprovers = as.getApprovers());
     savedOrganizations = Lists.newArrayList(task.getTaskedOrganizations());
   }
 
   @AfterAll
   void restoreTaskApprovalSteps() {
-    final TaskInput taskInput = getTaskInput(getTaskFromDb(TEST_TASK_UUID));
+    final TaskInput taskInput = getTaskInput(clearTaskApprovalSteps(TEST_TASK_UUID));
     final List<ApprovalStepInput> pasInput = getApprovalStepsInput(savedPlanningApprovalSteps);
-    pasInput.stream().findFirst()
-        .ifPresent(as -> as.setApprovers(getPositionsInput(savedPlanningApprovers)));
     taskInput.setPlanningApprovalSteps(pasInput);
     final List<ApprovalStepInput> asInput = getApprovalStepsInput(savedApprovalSteps);
-    asInput.stream().findFirst()
-        .ifPresent(as -> as.setApprovers(getPositionsInput(savedApprovers)));
     taskInput.setApprovalSteps(asInput);
     taskInput.setTaskedOrganizations(getOrganizationsInput(savedOrganizations));
     updateTask(taskInput);
@@ -190,8 +182,9 @@ class TaskApprovalTest extends AnetApplicationTest {
     final TaskInput taskInput = getTaskInput(clearTaskApprovalSteps(TEST_TASK_UUID));
 
     final Person approver = getApprover(isPlanned);
-    final TaskInput updatedTaskInput =
-        getTaskInput(updateTaskApprovalSteps(taskInput, approver, isPlanned, false));
+    final Task updatedTask = updateTaskApprovalSteps(taskInput, approver, isPlanned, false);
+    final List<Person> updatedApprovers = getApprovers(updatedTask, isPlanned);
+    final TaskInput updatedTaskInput = getTaskInput(updatedTask);
 
     final Report report = submitReport(text, getPersonFromDb("Erinson", "Erin"), null,
         updatedTaskInput, isPlanned, ReportState.PENDING_APPROVAL);
@@ -200,13 +193,13 @@ class TaskApprovalTest extends AnetApplicationTest {
     // Go through organization approval first
     final Report organizationalApprovedReport = organizationalApproval(report, isPlanned);
 
-    // Check reports pending approval; approver should have received email
-    checkPendingApproval(approver, organizationalApprovedReport, 1, true, null);
+    // Check reports pending approval; approvers should have received email
+    checkPendingApproval(approver, updatedApprovers, organizationalApprovedReport, 1, true, null);
 
     // Approve the report
     approveReport(organizationalApprovedReport, approver, false);
     // Mail queue should be empty
-    assertEmails(0);
+    assertEmails(List.of());
   }
 
   // submitted report, unrestricted approval step for effort has no matching org
@@ -228,8 +221,9 @@ class TaskApprovalTest extends AnetApplicationTest {
 
     // Someone from EF 1.1
     final Person approver = getPersonFromDb("Elizawell", "Elizabeth");
-    final TaskInput updatedTaskInput =
-        getTaskInput(updateTaskApprovalSteps(taskInput, approver, isPlanned, false));
+    final Task updatedTask = updateTaskApprovalSteps(taskInput, approver, isPlanned, false);
+    final List<Person> updatedApprovers = getApprovers(updatedTask, isPlanned);
+    final TaskInput updatedTaskInput = getTaskInput(updatedTask);
 
     final Report report = submitReport(text, getPersonFromDb("Erinson", "Erin"), null,
         updatedTaskInput, isPlanned, ReportState.PENDING_APPROVAL);
@@ -238,13 +232,13 @@ class TaskApprovalTest extends AnetApplicationTest {
     // Go through organization approval first
     final Report organizationalApprovedReport = organizationalApproval(report, isPlanned);
 
-    // Check reports pending approval; approver should have received email
-    checkPendingApproval(approver, organizationalApprovedReport, 1, true, null);
+    // Check reports pending approval; approvers should have received email
+    checkPendingApproval(approver, updatedApprovers, organizationalApprovedReport, 1, true, null);
 
     // Approve the report
     approveReport(organizationalApprovedReport, approver, false);
     // Mail queue should be empty
-    assertEmails(0);
+    assertEmails(List.of());
   }
 
   // submitted report, restricted approval step for effort has no matching org
@@ -266,8 +260,9 @@ class TaskApprovalTest extends AnetApplicationTest {
 
     // Someone from EF 1.1
     final Person approver = getPersonFromDb("Elizawell", "Elizabeth");
-    final TaskInput updatedTaskInput =
-        getTaskInput(updateTaskApprovalSteps(taskInput, approver, isPlanned, true));
+    final Task updatedTask = updateTaskApprovalSteps(taskInput, approver, isPlanned, true);
+    final List<Person> updatedApprovers = getApprovers(updatedTask, isPlanned);
+    final TaskInput updatedTaskInput = getTaskInput(updatedTask);
 
     final Person author = getPersonFromDb("Erinson", "Erin");
     final Report report = submitReport(text, author, null, updatedTaskInput, isPlanned,
@@ -277,8 +272,8 @@ class TaskApprovalTest extends AnetApplicationTest {
     // Go through organization approval first
     final Report organizationalApprovedReport = organizationalApproval(report, isPlanned);
 
-    // Check reports pending approval; approver should not have received email
-    checkPendingApproval(approver, organizationalApprovedReport, 0, true, null);
+    // Check reports pending approval; approvers should not have received email
+    checkPendingApproval(approver, updatedApprovers, organizationalApprovedReport, 0, true, null);
 
     // Try to approve the report
     final Report approvedReport = approveReport(organizationalApprovedReport, approver, true);
@@ -305,8 +300,8 @@ class TaskApprovalTest extends AnetApplicationTest {
     final TaskInput taskInput = getTaskInput(clearTaskApprovalSteps(TEST_TASK_UUID));
 
     final Person approver = getApprover(isPlanned);
-    final TaskInput updatedTaskInput =
-        getTaskInput(updateTaskApprovalSteps(taskInput, approver, isPlanned, true));
+    final Task updatedTask = updateTaskApprovalSteps(taskInput, approver, isPlanned, true);
+    final TaskInput updatedTaskInput = getTaskInput(updatedTask);
 
     final Report report = submitReport(text, getPersonFromDb("Erinson", "Erin"), null,
         updatedTaskInput, isPlanned, ReportState.PENDING_APPROVAL);
@@ -315,13 +310,13 @@ class TaskApprovalTest extends AnetApplicationTest {
     // Go through organization approval first
     final Report organizationalApprovedReport = organizationalApproval(report, isPlanned);
 
-    // Check reports pending approval
-    checkPendingApproval(approver, organizationalApprovedReport, 1, true, null);
+    // Check reports pending approval; only the restricted approvers should have received mail
+    checkPendingApproval(approver, List.of(approver), organizationalApprovedReport, 1, true, null);
 
     // Approve the report
     approveReport(organizationalApprovedReport, approver, false);
     // Mail queue should be empty
-    assertEmails(0);
+    assertEmails(List.of());
   }
 
   // submitted report, restricted approval step for effort has matching org,
@@ -347,8 +342,8 @@ class TaskApprovalTest extends AnetApplicationTest {
     final TaskInput taskInput = getTaskInput(clearTaskApprovalSteps(TEST_TASK_UUID));
 
     final Person approver = getApprover(isPlanned);
-    final TaskInput updatedTaskInput =
-        getTaskInput(updateTaskApprovalSteps(taskInput, approver, isPlanned, true));
+    final Task updatedTask = updateTaskApprovalSteps(taskInput, approver, isPlanned, true);
+    final TaskInput updatedTaskInput = getTaskInput(updatedTask);
 
     final Person author = getPersonFromDb("Erinson", "Erin");
     final Report report =
@@ -358,8 +353,8 @@ class TaskApprovalTest extends AnetApplicationTest {
     // Go through organization approval first
     final Report organizationalApprovedReport = organizationalApproval(report, isPlanned);
 
-    // Check reports pending approval
-    checkPendingApproval(approver, organizationalApprovedReport, 1, true, null);
+    // Check reports pending approval; only the restricted approvers should have received mail
+    checkPendingApproval(approver, List.of(approver), organizationalApprovedReport, 1, true, null);
 
     // Replace the approver from the approval step
     final Task replacedTask = replaceApproversFromTaskApprovalSteps(updatedTaskInput,
@@ -374,8 +369,8 @@ class TaskApprovalTest extends AnetApplicationTest {
     assertThat(taskStep).isPresent();
     assertThat(taskStep.get().getStep().getApprovers()).isEmpty();
 
-    // Check reports pending approval; approver should not have received email
-    checkPendingApproval(approver, report2, 0, true, null);
+    // Check reports pending approval; restricted approvers should not have received email
+    checkPendingApproval(approver, List.of(approver), report2, 0, true, null);
 
     // Try to approve the report
     final Report approvedReport2 = approveReport(report2, approver, true);
@@ -427,7 +422,9 @@ class TaskApprovalTest extends AnetApplicationTest {
     } else {
       taskInput.setApprovalSteps(Lists.newArrayList(as1Input, as2Input, as3Input));
     }
-    final TaskInput updatedTaskInput = getTaskInput(updateTask(taskInput));
+    final Task updatedTask = updateTask(taskInput);
+    final List<Person> updatedApproversStep1 = getApprovers(updatedTask, isPlanned);
+    final TaskInput updatedTaskInput = getTaskInput(updatedTask);
 
     final Report report = submitReport(text, getPersonFromDb("Erinson", "Erin"), null,
         updatedTaskInput, isPlanned, ReportState.PENDING_APPROVAL);
@@ -436,25 +433,26 @@ class TaskApprovalTest extends AnetApplicationTest {
     // Go through organization approval first
     final Report organizationalApprovedReport = organizationalApproval(report, isPlanned);
 
-    // Check reports pending approval; approverStep1 should have received email
-    checkPendingApproval(approverStep1, organizationalApprovedReport, 1, true, null);
+    // Check reports pending approval; approversStep1 should have received email
+    checkPendingApproval(approverStep1, updatedApproversStep1, organizationalApprovedReport, 1,
+        true, null);
 
     // Approve the report
     final Report approvedReport = approveReport(organizationalApprovedReport, approverStep1, false);
 
     // Check reports pending approval; email will be checked for approverStep3
-    checkPendingApproval(approverStep2, approvedReport, 0, false, null);
+    checkPendingApproval(approverStep2, List.of(approverStep2), approvedReport, 0, false, null);
 
     // Try to approve the report
     approveReport(approvedReport, approverStep2, true);
 
-    // Check reports pending approval; approverStep3 should have received email
-    checkPendingApproval(approverStep3, approvedReport, 1, true, null);
+    // Check reports pending approval; only the restricted approversStep3 should have received email
+    checkPendingApproval(approverStep3, List.of(approverStep3), approvedReport, 1, true, null);
 
     // Approve the report
     approveReport(approvedReport, approverStep3, false);
     // Mail queue should be empty
-    assertEmails(0);
+    assertEmails(List.of());
   }
 
   // task T has approvers from org A and B
@@ -471,20 +469,20 @@ class TaskApprovalTest extends AnetApplicationTest {
     final Person author = getPersonFromDb("Erinson", "Erin");
 
     final Person approver1 = getApprover(isPlanned);
-    final TaskInput updatedTaskInput =
-        getTaskInput(updateTaskApprovalSteps(taskInput, approver1, isPlanned, true));
+    final Task updatedTask = updateTaskApprovalSteps(taskInput, approver1, isPlanned, true);
+    final TaskInput updatedTaskInput = getTaskInput(updatedTask);
 
     final Report report1 = submitReport(text + "1", author, null, updatedTaskInput, isPlanned,
         ReportState.PENDING_APPROVAL);
     assertWorkflowSize(report1, updatedTaskInput.getUuid(), 1);
     final Report approvedReport1 = organizationalApproval(report1, isPlanned);
-    checkPendingApproval(approver1, approvedReport1, 1, true, null);
+    checkPendingApproval(approver1, List.of(approver1), approvedReport1, 1, true, null);
 
     final Report report2 = submitReport(text + "2", author, null, updatedTaskInput, isPlanned,
         ReportState.PENDING_APPROVAL);
     assertWorkflowSize(report2, updatedTaskInput.getUuid(), 1);
     final Report approvedReport2 = organizationalApproval(report2, isPlanned);
-    checkPendingApproval(approver1, approvedReport2, 1, true, null);
+    checkPendingApproval(approver1, List.of(approver1), approvedReport2, 1, true, null);
 
     // Someone from EF 1.1
     final Person approver2 = getPersonFromDb("Elizawell", "Elizabeth");
@@ -501,43 +499,43 @@ class TaskApprovalTest extends AnetApplicationTest {
         ReportState.PENDING_APPROVAL);
     assertWorkflowSize(report3, updatedTask2Input.getUuid(), 1);
     final Person org2Approver = getPersonFromDb("Bobtown", "Bob");
-    assertEmails(1, org2Approver);
+    assertEmails(List.of(org2Approver));
     final Report approvedReport3 = approveReport(report3, org2Approver, false);
-    checkPendingApproval(approver2, approvedReport3, 1, true, null);
+    checkPendingApproval(approver2, List.of(approver2), approvedReport3, 1, true, null);
 
     // Check reports pending approval without pagination
     final ReportSearchQueryInput pendingQuery =
         ReportSearchQueryInput.builder().withPageNum(0).withPageSize(0).build();
     final AnetBeanList_Report allResults1 =
-        checkPendingApproval(approver1, report1, 1, false, pendingQuery);
+        checkPendingApproval(approver1, List.of(approver1), report1, 1, false, pendingQuery);
     assertThat(allResults1.getTotalCount()).isEqualTo(2);
-    checkPendingApproval(approver1, report2, 1, false, pendingQuery);
-    checkPendingApproval(approver1, approvedReport3, 0, false, pendingQuery);
+    checkPendingApproval(approver1, List.of(approver1), report2, 1, false, pendingQuery);
+    checkPendingApproval(approver1, List.of(approver1), approvedReport3, 0, false, pendingQuery);
     final AnetBeanList_Report allResults2 =
-        checkPendingApproval(approver2, report1, 0, false, pendingQuery);
+        checkPendingApproval(approver2, List.of(approver2), report1, 0, false, pendingQuery);
     assertThat(allResults2.getTotalCount()).isEqualTo(1);
-    checkPendingApproval(approver2, report2, 0, false, pendingQuery);
-    checkPendingApproval(approver2, approvedReport3, 1, false, pendingQuery);
+    checkPendingApproval(approver2, List.of(approver2), report2, 0, false, pendingQuery);
+    checkPendingApproval(approver2, List.of(approver2), approvedReport3, 1, false, pendingQuery);
 
     // Now try with a pageSize of 1
     pendingQuery.setPageSize(1);
     // Due to sorting, report2 is the first one returned
     final AnetBeanList_Report results1p1 =
-        checkPendingApproval(approver1, report2, 1, false, pendingQuery);
+        checkPendingApproval(approver1, List.of(approver1), report2, 1, false, pendingQuery);
     assertPendingReports(allResults1, results1p1, pendingQuery, pendingQuery.getPageSize());
     // Here, approved report3 should be returned
-    final AnetBeanList_Report results2p1 =
-        checkPendingApproval(approver2, approvedReport3, 1, false, pendingQuery);
+    final AnetBeanList_Report results2p1 = checkPendingApproval(approver2, List.of(approver2),
+        approvedReport3, 1, false, pendingQuery);
     assertPendingReports(allResults2, results2p1, pendingQuery, pendingQuery.getPageSize());
     // Retrieve the next page
     pendingQuery.setPageNum(pendingQuery.getPageNum() + 1);
     // Should return report1
     final AnetBeanList_Report results1p2 =
-        checkPendingApproval(approver1, report1, 1, false, pendingQuery);
+        checkPendingApproval(approver1, List.of(approver1), report1, 1, false, pendingQuery);
     assertPendingReports(allResults1, results1p2, pendingQuery, pendingQuery.getPageSize());
     // Should return an empty page as there are no more results
-    final AnetBeanList_Report results2p2 =
-        checkPendingApproval(approver2, approvedReport3, 0, false, pendingQuery);
+    final AnetBeanList_Report results2p2 = checkPendingApproval(approver2, List.of(approver2),
+        approvedReport3, 0, false, pendingQuery);
     assertPendingReports(allResults2, results2p2, pendingQuery, 0);
 
     // Delete the reports
@@ -555,6 +553,11 @@ class TaskApprovalTest extends AnetApplicationTest {
     assertThat(paginatedResults.getPageNum()).isEqualTo(pendingQuery.getPageNum());
     assertThat(paginatedResults.getPageSize()).isEqualTo(pendingQuery.getPageSize());
     assertThat(paginatedResults.getList()).hasSize(size);
+  }
+
+  private @NonNull List<Person> getApprovers(Task task, boolean isPlanned) {
+    return (isPlanned ? task.getPlanningApprovalSteps() : task.getApprovalSteps()).getFirst()
+        .getApprovers().stream().map(Position::getPerson).toList();
   }
 
   private Task clearTaskApprovalSteps(String uuid) {
@@ -580,23 +583,24 @@ class TaskApprovalTest extends AnetApplicationTest {
     final Person unrelatedApprover = getPersonFromDb("Anderson", "Andrew");
     return ApprovalStepInput.builder().withName("Task approval by " + approver.getFamilyName())
         .withType(isPlanned ? ApprovalStepType.PLANNING_APPROVAL : ApprovalStepType.REPORT_APPROVAL)
-        .withRestrictedApproval(restrictedApproval).withApprovers(getPositionsInput(
-            Lists.newArrayList(approver.getPosition(), unrelatedApprover.getPosition())))
+        .withRestrictedApproval(restrictedApproval)
+        .withApprovers(List.of(getPositionInput(approver.getPosition()),
+            getPositionInput(unrelatedApprover.getPosition())))
         .build();
   }
 
   private Person getApprover(boolean isPlanned) {
     // Both from EF 2.1
-    return getPersonFromDb(isPlanned ? "Jackson" : "Henderson", isPlanned ? "Jack" : "Henry");
+    return isPlanned ? getPersonFromDb("Jackson", "Jack") : getPersonFromDb("Henderson", "Henry");
   }
 
   private Task replaceApproversFromTaskApprovalSteps(TaskInput taskInput, Person approver,
       boolean isPlanned) {
     if (isPlanned) {
-      taskInput.getPlanningApprovalSteps().get(0)
+      taskInput.getPlanningApprovalSteps().getFirst()
           .setApprovers(getPositionsInput(Lists.newArrayList(approver.getPosition())));
     } else {
-      taskInput.getApprovalSteps().get(0)
+      taskInput.getApprovalSteps().getFirst()
           .setApprovers(getPositionsInput(Lists.newArrayList(approver.getPosition())));
     }
     return updateTask(taskInput);
@@ -607,11 +611,11 @@ class TaskApprovalTest extends AnetApplicationTest {
     if (!isPlanned) {
       final Person jacob = getPersonFromDb("Jacobson", "Jacob");
       // jacob should have received email
-      assertEmails(1, jacob);
+      assertEmails(List.of(jacob));
       final Report approvedReport = approveReport(report, jacob, false);
       final Person rebecca = getPersonFromDb("Beccabon", "Rebecca");
       // rebecca should have received email
-      assertEmails(1, rebecca);
+      assertEmails(List.of(rebecca));
       return approveReport(approvedReport, rebecca, false);
     }
     return report;
@@ -636,8 +640,8 @@ class TaskApprovalTest extends AnetApplicationTest {
         t -> queryExecutor.report(REPORT_FIELDS, report.getUuid()));
   }
 
-  private AnetBeanList_Report checkPendingApproval(Person approver, Report report, int size,
-      boolean checkEmails, ReportSearchQueryInput pendingQuery) {
+  private AnetBeanList_Report checkPendingApproval(Person approver, List<Person> approvers,
+      Report report, int size, boolean checkEmails, ReportSearchQueryInput pendingQuery) {
     final ReportSearchQueryInput query =
         Objects.requireNonNullElseGet(pendingQuery, ReportSearchQueryInput::new);
     query.setPendingApprovalOf(approver.getUuid());
@@ -647,11 +651,11 @@ class TaskApprovalTest extends AnetApplicationTest {
         .hasSize(size);
     if (checkEmails) {
       if (size > 0) {
-        // approver should have received email
-        assertEmails(size, approver);
+        // approvers should have received email
+        assertEmails(approvers);
       } else {
-        // approver should not have received email
-        assertEmails(0);
+        // approvers should not have received email
+        assertEmails(List.of());
       }
     }
     return pendingApproval;
@@ -729,15 +733,15 @@ class TaskApprovalTest extends AnetApplicationTest {
         .hasSize(expectedSize);
   }
 
-  private void assertEmails(int expectedNrOfEmails, Person... expectedRecipients) {
+  private void assertEmails(List<Person> expectedRecipients) {
     final List<EmailResponse> emails = getEmailsFromServer();
     // Check the number of email messages
-    assertThat(emails).hasSize(expectedNrOfEmails);
+    assertThat(emails).hasSize(expectedRecipients.size());
     // Check that each message has one of the intended recipients
     emails.forEach(e -> assertThat(expectedRecipients)
         .anyMatch(r -> emailMatchesRecipient(e, r.getEmailAddresses())));
     // Check that each recipient received a message
-    Arrays.asList(expectedRecipients).forEach(
+    expectedRecipients.forEach(
         r -> assertThat(emails).anyMatch(e -> emailMatchesRecipient(e, r.getEmailAddresses())));
     // Clean up
     clearEmailsOnServer();

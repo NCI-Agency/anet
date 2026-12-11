@@ -226,7 +226,7 @@ class EmailTemplateTest extends AnetApplicationTest {
     final int nrOfEmailsOnServer = emailServer.requestAllEmailsFromServer().size();
 
     // Put message in db
-    reportDao.sendEmailToReportPeople(action, List.of(admin.getUuid()));
+    reportDao.sendEmailToReportPeople(null, action, List.of(getAdminBean()));
     assertThat(emailDao.getAll()).hasSize(nrOfEmailsInDb + 1);
 
     // Send message to mail server

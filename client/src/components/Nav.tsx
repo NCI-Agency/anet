@@ -540,23 +540,21 @@ const Navigation = ({
                   ))}
                 </NavDropdown>
                 {isAdmin && (
-                  <>
-                    <SidebarLink
-                      id="audit-trail"
-                      linkTo="/admin/auditTrail"
-                      handleOnClick={resetPages}
-                    >
-                      Audit trail
-                    </SidebarLink>
-                    <SidebarLink
-                      id="email-queue"
-                      linkTo="/admin/pendingEmails"
-                      handleOnClick={resetPages}
-                    >
-                      Pending emails
-                    </SidebarLink>
-                  </>
+                  <SidebarLink
+                    id="audit-trail"
+                    linkTo="/admin/auditTrail"
+                    handleOnClick={resetPages}
+                  >
+                    Audit trail
+                  </SidebarLink>
                 )}
+                <SidebarLink
+                  id="email-queue"
+                  linkTo="/admin/pendingEmails"
+                  handleOnClick={resetPages}
+                >
+                  Pending emails
+                </SidebarLink>
                 <SidebarLink
                   id="access-tokens"
                   linkTo="/admin/accessTokens"

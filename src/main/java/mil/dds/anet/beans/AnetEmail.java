@@ -4,7 +4,6 @@ import com.fasterxml.jackson.annotation.JsonIgnore;
 import io.leangen.graphql.annotations.GraphQLInputField;
 import io.leangen.graphql.annotations.GraphQLQuery;
 import java.time.Instant;
-import java.util.LinkedList;
 import java.util.List;
 import mil.dds.anet.emails.AnetEmailAction;
 
@@ -23,6 +22,8 @@ public class AnetEmail {
   private String comment;
   @GraphQLQuery
   private String errorMessage;
+  @GraphQLQuery
+  private String tenantUuid;
 
   public Integer getId() {
     return id;
@@ -46,13 +47,6 @@ public class AnetEmail {
 
   public void setToAddresses(List<String> toAddresses) {
     this.toAddresses = toAddresses;
-  }
-
-  public void addToAddress(String toAddress) {
-    if (toAddresses == null) {
-      toAddresses = new LinkedList<>();
-    }
-    toAddresses.add(toAddress);
   }
 
   public Instant getCreatedAt() {
@@ -84,5 +78,14 @@ public class AnetEmail {
   @GraphQLQuery(name = "type")
   public String getType() {
     return action == null ? "" : action.getClass().getSimpleName();
+  }
+
+  @JsonIgnore
+  public String getTenantUuid() {
+    return tenantUuid;
+  }
+
+  public void setTenantUuid(String tenantUuid) {
+    this.tenantUuid = tenantUuid;
   }
 }
