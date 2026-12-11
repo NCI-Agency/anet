@@ -18,6 +18,7 @@ import {
 import Fieldset from "components/Fieldset"
 import { MessagesWithConflict } from "components/Messages"
 import Model from "components/Model"
+import MovePersonToTenantModal from "components/MovePersonToTenantModal"
 import NavigationWarning from "components/NavigationWarning"
 import NoPaginationPersonTable from "components/NoPaginationPersonTable"
 import ObjectHistory from "components/ObjectHistory"
@@ -102,6 +103,9 @@ const TenantForm = ({
   const navigate = useNavigate()
   const { currentUser, loadAppData } = useContext(AppContext)
   const [error, setError] = useState(null)
+  // A member of another tenant that a platform administrator is adding (TP-50)
+  const [personToMove, setPersonToMove] = useState(null)
+  const canMovePeople = edit && currentUser?.isPlatformAdmin()
   const statusButtons = [
     {
       id: "statusActiveButton",
@@ -323,6 +327,20 @@ const TenantForm = ({
                   label="Members"
                   component={FieldHelper.SpecialField}
                   onChange={value => {
+                    // TP-50: a platform administrator moves a member of another tenant here,
+                    // after seeing what happens to their attachments; that is not a form change
+                    const fromOtherTenant =
+                      canMovePeople &&
+                      value.find(
+                        p =>
+                          !values.members?.some(m => m.uuid === p.uuid) &&
+                          p.tenant?.uuid &&
+                          p.tenant.uuid !== values.uuid
+                      )
+                    if (fromOtherTenant) {
+                      setPersonToMove(fromOtherTenant)
+                      return
+                    }
                     // validation will be done by setFieldValue
                     setFieldTouched("members", true, false) // onBlur doesn't work when selecting an option
                     setFieldValue("members", value, true)
@@ -349,6 +367,25 @@ const TenantForm = ({
                   }
                 />
               </Fieldset>
+              {canMovePeople && (
+                <MovePersonToTenantModal
+                  person={personToMove}
+                  currentTenantUuid={personToMove?.tenant?.uuid}
+                  tenant={values}
+                  showModal={!!personToMove}
+                  onCancel={() => setPersonToMove(null)}
+                  onSuccess={() => {
+                    // They are a member now; keep them when the tenant is saved
+                    setFieldTouched("members", true, false)
+                    setFieldValue(
+                      "members",
+                      [personToMove, ...values.members],
+                      true
+                    )
+                    setPersonToMove(null)
+                  }}
+                />
+              )}
 
               <div className="submit-buttons">
                 <div>

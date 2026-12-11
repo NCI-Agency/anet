@@ -1,22 +1,14 @@
 import { gql } from "@apollo/client"
 import API from "api"
+import MembershipMoveConsequences, {
+  GQL_MOVE_FIELDS,
+  hasMoveConsequences,
+  MembershipMovePreview
+} from "components/MembershipMoveConsequences"
 import Messages from "components/Messages"
 import { useEffect, useState } from "react"
-import { Button, Form, Modal } from "react-bootstrap"
+import { Button, Modal } from "react-bootstrap"
 
-const GQL_MOVE_FIELDS = `
-  acknowledgement
-  transfers {
-    attachmentUuid
-    attachmentCaption
-    avatar
-  }
-  detachments {
-    attachmentUuid
-    attachmentCaption
-    avatar
-  }
-`
 const GQL_GET_MEMBERSHIP_MOVE_PREVIEW = gql`
   query ($personUuid: String, $tenantUuid: String) {
     membershipMovePreview(personUuid: $personUuid, tenantUuid: $tenantUuid) {
@@ -35,18 +27,6 @@ const GQL_APPROVE_TENANT_ACCESS_REQUEST = gql`
     }
   }
 `
-
-interface AttachmentUse {
-  attachmentUuid: string
-  attachmentCaption?: string
-  avatar: boolean
-}
-
-interface MembershipMovePreview {
-  acknowledgement: string
-  transfers: AttachmentUse[]
-  detachments: AttachmentUse[]
-}
 
 interface ApproveAccessRequestModalProps {
   person: any
@@ -80,10 +60,8 @@ const ApproveAccessRequestModal = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showModal, person?.uuid, tenant?.uuid])
 
-  const hasConsequences =
-    preview && (preview.transfers.length || preview.detachments.length)
   const canApprove =
-    preview && (!hasConsequences || acknowledged) && !submitting
+    preview && (!hasMoveConsequences(preview) || acknowledged) && !submitting
 
   return (
     <Modal backdrop="static" centered show={showModal} onHide={close} size="lg">
@@ -94,28 +72,11 @@ const ApproveAccessRequestModal = ({
       </Modal.Header>
       <Modal.Body>
         <Messages error={error} />
-        {preview && !hasConsequences && (
-          <p>Nothing else changes when they join.</p>
-        )}
-        {hasConsequences && (
-          <div className="alert alert-warning" id="membershipMoveConsequences">
-            {renderUses(
-              preview.transfers,
-              "These attachments are used only by this person and move along to the new tenant:"
-            )}
-            {renderUses(
-              preview.detachments,
-              "These attachments are also used elsewhere; they stay with their tenant and are unlinked from this person:"
-            )}
-            <Form.Check
-              id="membershipMoveAcknowledge"
-              type="checkbox"
-              label="I understand these changes"
-              checked={acknowledged}
-              onChange={e => setAcknowledged(e.target.checked)}
-            />
-          </div>
-        )}
+        <MembershipMoveConsequences
+          preview={preview}
+          acknowledged={acknowledged}
+          setAcknowledged={setAcknowledged}
+        />
       </Modal.Body>
       <Modal.Footer className="justify-content-between">
         <Button onClick={close} variant="outline-secondary">
@@ -132,25 +93,6 @@ const ApproveAccessRequestModal = ({
       </Modal.Footer>
     </Modal>
   )
-
-  function renderUses(uses: AttachmentUse[], title: string) {
-    if (!uses.length) {
-      return null
-    }
-    return (
-      <>
-        {title}
-        <ul>
-          {uses.map(use => (
-            <li key={`${use.avatar}:${use.attachmentUuid}`}>
-              {use.attachmentCaption || use.attachmentUuid}
-              {use.avatar ? " (avatar)" : ""}
-            </li>
-          ))}
-        </ul>
-      </>
-    )
-  }
 
   function loadPreview() {
     setPreview(null)

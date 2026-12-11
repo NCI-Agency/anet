@@ -609,7 +609,11 @@ export default class Person extends Model {
     return Person.assessmentConfig || {}
   }
 
-  static FILTERED_CLIENT_SIDE_FIELDS = ["authorizationGroups", "currentTenant"]
+  static FILTERED_CLIENT_SIDE_FIELDS = [
+    "authorizationGroups",
+    "currentTenant",
+    "ownerTenant"
+  ]
 
   static filterClientSideFields(obj, ...additionalFields) {
     return Model.filterClientSideFields(

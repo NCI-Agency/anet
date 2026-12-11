@@ -113,6 +113,14 @@ public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
         + "WHERE \"tenantUuid\" = :tenantUuid AND \"personUuid\" = :personUuid")
     void removeAccessRequestFromTenant(@Bind("personUuid") String personUuid,
         @Bind("tenantUuid") String tenantUuid);
+
+    @SqlUpdate("DELETE FROM \"tenantAccessRequests\" WHERE \"personUuid\" = :personUuid")
+    void removeAccessRequests(@Bind("personUuid") String personUuid);
+
+    // TP-50: only a platform administrator moves a person who is not a user to another tenant
+    @SqlUpdate("UPDATE people SET \"ownerTenantUuid\" = :tenantUuid WHERE uuid = :personUuid")
+    void updateOwnerTenant(@Bind("personUuid") String personUuid,
+        @Bind("tenantUuid") String tenantUuid);
   }
 
   private static void updateDefaultApprovalOrganization(Handle handle, Tenant t) {
@@ -354,6 +362,25 @@ public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
    */
   @Transactional
   public MembershipMovePreview moveMember(Person person, Tenant tenant, String acknowledgement) {
+    return movePerson(person, tenant, acknowledgement, false);
+  }
+
+  /**
+   * TP-50: a platform administrator moves a person to the tenant, without a request: an ANET user
+   * becomes a member (and so their person record is owned by it), any other person's record only
+   * changes owner. The attachments follow TP-11, as in {@link #moveMember}, and any open access
+   * request of the person is cleared.
+   *
+   * @return the consequences, as carried out
+   */
+  @Transactional
+  public MembershipMovePreview movePersonToTenant(Person person, Tenant tenant,
+      String acknowledgement) {
+    return movePerson(person, tenant, acknowledgement, true);
+  }
+
+  private MembershipMovePreview movePerson(Person person, Tenant tenant, String acknowledgement,
+      boolean byPlatformAdministrator) {
     final Handle handle = getDbHandle();
     try {
       // Serialize concurrent changes to this person
@@ -384,8 +411,17 @@ public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
             .bind("type", PersonDao.TABLE_NAME).bind("person", person.getUuid()).execute();
       }
       final TenantBatch tb = handle.attach(TenantBatch.class);
-      tb.removeAccessRequestFromTenant(person.getUuid(), tenant.getUuid());
-      tb.updateMemberOfTenant(person.getUuid(), tenant.getUuid());
+      if (!byPlatformAdministrator) {
+        tb.removeAccessRequestFromTenant(person.getUuid(), tenant.getUuid());
+        tb.updateMemberOfTenant(person.getUuid(), tenant.getUuid());
+      } else {
+        tb.removeAccessRequests(person.getUuid());
+        if (Boolean.TRUE.equals(person.getUser())) {
+          tb.updateMemberOfTenant(person.getUuid(), tenant.getUuid());
+        } else {
+          tb.updateOwnerTenant(person.getUuid(), tenant.getUuid());
+        }
+      }
       personCache.evictFromCacheByPersonUuid(person.getUuid());
       return preview;
     } finally {

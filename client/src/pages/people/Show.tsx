@@ -30,6 +30,7 @@ import {
   DEFAULT_CUSTOM_FIELDS_PARENT,
   SENSITIVE_CUSTOM_FIELDS_PARENT
 } from "components/Model"
+import MovePersonToTenantModal from "components/MovePersonToTenantModal"
 import NoTenantWarning from "components/NoTenantWarning"
 import ObjectHistory from "components/ObjectHistory"
 import {
@@ -78,6 +79,9 @@ const GQL_GET_PERSON = gql`
       attachments {
         ${gqlAllAttachmentFields}
       }
+      ownerTenant {
+        uuid
+      }
     }
   }
 `
@@ -105,6 +109,8 @@ const PersonShow = ({ pageDispatchers }: PersonShowProps) => {
   const [showAssociatedPositionsModal, setShowAssociatedPositionsModal] =
     useState(false)
   const [showHistoryModal, setShowHistoryModal] = useState(false)
+  const [showMoveModal, setShowMoveModal] = useState(false)
+  const [moveSuccess, setMoveSuccess] = useState(null)
   const { uuid } = useParams()
   const { loading, error, data, refetch } = API.useApiQuery(GQL_GET_PERSON, {
     uuid
@@ -200,6 +206,15 @@ const PersonShow = ({ pageDispatchers }: PersonShowProps) => {
           Merge with other person
         </Link>
       )}
+      {isPlatformAdmin && !person.isPendingVerification() && (
+        <Button
+          id="moveToTenant"
+          variant="outline-secondary"
+          onClick={() => setShowMoveModal(true)}
+        >
+          Move to another tenant
+        </Button>
+      )}
       <Button value="compactView" variant="primary" onClick={onCompactClick}>
         Summary / Print
       </Button>
@@ -231,6 +246,14 @@ const PersonShow = ({ pageDispatchers }: PersonShowProps) => {
       <ObjectHistory objectUuid={person.uuid} />
     </>
   )
+
+  // An ANET user belongs to their membership tenant, anyone else to the owner of their record
+  function getCurrentTenantUuid() {
+    const personData: any = person
+    return personData.user
+      ? personData.tenant?.uuid
+      : personData.ownerTenant?.uuid
+  }
 
   const extraColElems = {
     position: getPositionActions()
@@ -272,7 +295,7 @@ const PersonShow = ({ pageDispatchers }: PersonShowProps) => {
           />
         </div>
         {isPlatformAdmin && <NoTenantWarning person={person} />}
-        <Messages error={stateError} success={stateSuccess} />
+        <Messages error={stateError} success={moveSuccess ?? stateSuccess} />
         <div className="form-horizontal">
           <Fieldset
             id="info"
@@ -391,6 +414,19 @@ const PersonShow = ({ pageDispatchers }: PersonShowProps) => {
                 />
               )}
             </Fieldset>
+          )}
+          {isPlatformAdmin && (
+            <MovePersonToTenantModal
+              person={person}
+              currentTenantUuid={getCurrentTenantUuid()}
+              showModal={showMoveModal}
+              onCancel={() => setShowMoveModal(false)}
+              onSuccess={() => {
+                setShowMoveModal(false)
+                setMoveSuccess("The person has been moved to another tenant")
+                refetch()
+              }}
+            />
           )}
           {isPlatformAdmin && (
             <EditHistory

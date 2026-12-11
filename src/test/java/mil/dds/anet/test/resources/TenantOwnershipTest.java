@@ -858,7 +858,8 @@ class TenantOwnershipTest extends AnetApplicationTest {
     final String sharedAttachmentUuid =
         withCredentials(adminUser, t -> mutationExecutor.createAttachment("", sharedInput));
 
-    // TP-03: not even a platform administrator can take the user without their request
+    // TP-03: not even a platform administrator can take the user through the tenant form, nor
+    // approve without their request (TP-50 is a separate move)
     final Tenant target = getTenant(ACTIVE_TENANT);
     final List<Person> members = new ArrayList<>(target.getMembers());
     members.add(user);
@@ -933,6 +934,97 @@ class TenantOwnershipTest extends AnetApplicationTest {
   /**
    * The user requests to join the tenant themselves.
    */
+  @Test
+  void testPlatformAdministratorMovesPersons() {
+    final Tenant initialTenant = getTenant(INITIAL_TENANT);
+    final Tenant activeTenant = getTenant(ACTIVE_TENANT);
+    final Tenant inactiveTenant = getTenant(INACTIVE_TENANT);
+    final String memberFields = "{ uuid user tenant { uuid } ownerTenant { uuid name }"
+        + " tenantAccessRequest { uuid } position { uuid } }";
+    final Person user = withCredentials(MOVING_USER, t -> queryExecutor.me(memberFields));
+    final mil.dds.anet.beans.Position originalPosition =
+        positionDao.getByUuid(user.getPosition().getUuid());
+    // A contact, who is not an ANET user, with an attachment only they use
+    final PersonInput contactInput = PersonInput.builder().withFamilyName("Moved contact")
+        .withStatus(Status.ACTIVE).withUser(false).build();
+    final Person contact = withCredentials(adminUser,
+        t -> mutationExecutor.createPerson(PERSON_OWNED_FIELDS, contactInput));
+    assertOwner(contact.getOwnerTenant(), initialTenant);
+    final String contactAttachmentUuid = withCredentials(adminUser, t -> mutationExecutor
+        .createAttachment("", createAttachmentInput("contact.png", "people", contact.getUuid())));
+
+    try {
+      // TP-50: an ANET administrator cannot move a person, not even out of their own tenant
+      makeAdministrator(user, initialTenant);
+      expectError(WebClientResponseException.Forbidden.class,
+          () -> withCredentials(MOVING_USER, t -> queryExecutor.personMovePreview(MOVE_FIELDS,
+              contact.getUuid(), activeTenant.getUuid())));
+      expectError(WebClientResponseException.Forbidden.class,
+          () -> withCredentials(MOVING_USER, t -> mutationExecutor.movePersonToTenant(MOVE_FIELDS,
+              "", contact.getUuid(), activeTenant.getUuid())));
+      putPersonInPosition(adminUser, originalPosition.getUuid(), user);
+      setPositionType(originalPosition.getUuid(), originalPosition.getType(),
+          originalPosition.getSuperuserType());
+
+      // Only to an active tenant other than their own
+      expectError(WebClientResponseException.BadRequest.class,
+          () -> withCredentials(adminUser, t -> queryExecutor.personMovePreview(MOVE_FIELDS,
+              contact.getUuid(), inactiveTenant.getUuid())));
+      expectError(WebClientResponseException.BadRequest.class,
+          () -> withCredentials(adminUser, t -> queryExecutor.personMovePreview(MOVE_FIELDS,
+              contact.getUuid(), initialTenant.getUuid())));
+
+      // A platform administrator moves the contact: only its owner changes, and the attachment
+      // only it uses moves along (TP-11)
+      final MembershipMovePreview contactPreview = withCredentials(adminUser, t -> queryExecutor
+          .personMovePreview(MOVE_FIELDS, contact.getUuid(), activeTenant.getUuid()));
+      assertThat(contactPreview.getTransfers()).singleElement()
+          .matches(u -> contactAttachmentUuid.equals(u.getAttachmentUuid()));
+      expectError(WebClientResponseException.Conflict.class,
+          () -> withCredentials(adminUser, t -> mutationExecutor.movePersonToTenant(MOVE_FIELDS,
+              "outdated", contact.getUuid(), activeTenant.getUuid())));
+      withCredentials(adminUser, t -> mutationExecutor.movePersonToTenant(MOVE_FIELDS,
+          contactPreview.getAcknowledgement(), contact.getUuid(), activeTenant.getUuid()));
+      final Person movedContact = withCredentials(adminUser,
+          t -> queryExecutor.person(PERSON_OWNED_FIELDS, contact.getUuid()));
+      assertOwner(movedContact.getOwnerTenant(), activeTenant);
+      assertThat(movedContact.getUser()).isNotEqualTo(Boolean.TRUE);
+      assertOwner(
+          withCredentials(adminUser,
+              t -> queryExecutor.attachment(OWNED_FIELDS, contactAttachmentUuid)).getOwnerTenant(),
+          activeTenant);
+
+      // A user with an open request is moved without its approval; the request is cleared and
+      // their primary position in the former tenant released
+      requestAccess(MOVING_USER, activeTenant);
+      final MembershipMovePreview userPreview = withCredentials(adminUser, t -> queryExecutor
+          .personMovePreview(MOVE_FIELDS, user.getUuid(), activeTenant.getUuid()));
+      withCredentials(adminUser, t -> mutationExecutor.movePersonToTenant(MOVE_FIELDS,
+          userPreview.getAcknowledgement(), user.getUuid(), activeTenant.getUuid()));
+      final Person movedUser = withCredentials(MOVING_USER, t -> queryExecutor.me(memberFields));
+      assertThat(movedUser.getTenant().getUuid()).isEqualTo(activeTenant.getUuid());
+      assertOwner(movedUser.getOwnerTenant(), activeTenant);
+      assertThat(movedUser.getTenantAccessRequest()).isNull();
+      assertThat(movedUser.getPosition()).isNull();
+      // Moving them to where they already are is refused
+      expectError(WebClientResponseException.BadRequest.class,
+          () -> withCredentials(adminUser, t -> queryExecutor.personMovePreview(MOVE_FIELDS,
+              user.getUuid(), activeTenant.getUuid())));
+    } finally {
+      // Back to the initial tenant, and their original position
+      final Person current = withCredentials(MOVING_USER, t -> queryExecutor.me(memberFields));
+      if (!initialTenant.getUuid().equals(current.getTenant().getUuid())) {
+        final MembershipMovePreview back = withCredentials(adminUser, t -> queryExecutor
+            .personMovePreview(MOVE_FIELDS, user.getUuid(), initialTenant.getUuid()));
+        withCredentials(adminUser, t -> mutationExecutor.movePersonToTenant(MOVE_FIELDS,
+            back.getAcknowledgement(), user.getUuid(), initialTenant.getUuid()));
+      }
+      putPersonInPosition(adminUser, originalPosition.getUuid(), user);
+      setPositionType(originalPosition.getUuid(), originalPosition.getType(),
+          originalPosition.getSuperuserType());
+    }
+  }
+
   @Test
   void testApprovingPendingUsers() {
     final Tenant initialTenant = getTenant(INITIAL_TENANT);

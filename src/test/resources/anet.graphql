@@ -1149,6 +1149,16 @@ type Mutation {
     """"""
     winnerTask: TaskInput
   ): Int
+  movePersonToTenant(
+    """"""
+    acknowledgement: String
+
+    """"""
+    personUuid: String
+
+    """"""
+    tenantUuid: String
+  ): MembershipMovePreview
   publishReport(
     """"""
     uuid: String
@@ -1942,6 +1952,13 @@ type Query {
     """"""
     query: PersonSearchQueryInput
   ): AnetBeanList_Person
+  personMovePreview(
+    """"""
+    personUuid: String
+
+    """"""
+    tenantUuid: String
+  ): MembershipMovePreview
   position(
     """"""
     uuid: String

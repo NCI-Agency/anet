@@ -14,6 +14,7 @@ import mil.dds.anet.beans.MembershipMovePreview;
 import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.Position;
 import mil.dds.anet.beans.Tenant;
+import mil.dds.anet.beans.WithStatus;
 import mil.dds.anet.database.AuditTrailDao;
 import mil.dds.anet.database.OrganizationDao;
 import mil.dds.anet.database.PersonDao;
@@ -236,6 +237,89 @@ public class TenantResource {
       auditTrailDao.logUpdate(user, PersonDao.TABLE_NAME, person, "person has been allowed access");
     }
     return result;
+  }
+
+  /**
+   * TP-50, TP-11: what happens to the person's attachments when a platform administrator moves them
+   * to the tenant.
+   */
+  @GraphQLQuery(name = "personMovePreview")
+  public MembershipMovePreview getPersonMovePreview(@GraphQLRootContext GraphQLContext context,
+      @GraphQLArgument(name = "personUuid") String personUuid,
+      @GraphQLArgument(name = "tenantUuid") String tenantUuid) {
+    final Person user = DaoUtils.getUserFromContext(context);
+    AuthUtils.assertPlatformAdministrator(user);
+    getMovablePerson(personUuid, getActiveTenant(tenantUuid));
+    return tenantDao.getMembershipMovePreview(personUuid, tenantUuid);
+  }
+
+  /**
+   * TP-50: a platform administrator moves a person (an ANET user or not) to another active tenant,
+   * without a request from the person and without approval by an ANET administrator. The move has
+   * the effects of an approved request (TP-03, TP-11), clears any open access request of the person
+   * and is recorded in the history only.
+   */
+  @GraphQLMutation(name = "movePersonToTenant")
+  public MembershipMovePreview movePersonToTenant(@GraphQLRootContext GraphQLContext context,
+      @GraphQLArgument(name = "personUuid") String personUuid,
+      @GraphQLArgument(name = "tenantUuid") String tenantUuid,
+      @GraphQLArgument(name = "acknowledgement") String acknowledgement) {
+    final Person user = DaoUtils.getUserFromContext(context);
+    AuthUtils.assertPlatformAdministrator(user);
+    final Tenant tenant = getActiveTenant(tenantUuid);
+    final Person person = getMovablePerson(personUuid, tenant);
+
+    final MembershipMovePreview result =
+        tenantDao.movePersonToTenant(person, tenant, acknowledgement);
+    auditTrailDao.logUpdate(user, TenantDao.TABLE_NAME, tenant,
+        "person has been moved to this tenant by a platform administrator",
+        Utils.getLinkedToDetails(PersonDao.TABLE_NAME, personUuid));
+    auditTrailDao.logUpdate(user, PersonDao.TABLE_NAME, person,
+        "person has been moved to another tenant by a platform administrator",
+        Utils.getLinkedToDetails(TenantDao.TABLE_NAME, tenantUuid));
+    if (!result.isEmpty()) {
+      auditTrailDao.logUpdate(user, PersonDao.TABLE_NAME, person,
+          "attachments have been moved or unlinked because the person moved to another tenant",
+          Utils.getTextDetails(String.format("%d attachment(s) moved, %d unlinked",
+              result.getTransfers().size(), result.getDetachments().size())));
+    }
+    // Release their primary position in their previous tenant
+    MembershipUtils.afterPersonMove(user, person);
+    return result;
+  }
+
+  private Tenant getActiveTenant(String tenantUuid) {
+    final Tenant tenant = tenantDao.getByUuid(tenantUuid);
+    if (tenant == null) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tenant not found");
+    }
+    if (tenant.getStatus() != WithStatus.Status.ACTIVE) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "A person can only be moved to an active tenant");
+    }
+    return tenant;
+  }
+
+  /**
+   * @return the person, when they can be moved to the tenant: not pending verification (they are
+   *         approved instead, TP-03) and not already in that tenant
+   */
+  private Person getMovablePerson(String personUuid, Tenant tenant) {
+    final Person person = personDao.getByUuid(personUuid);
+    if (person == null) {
+      throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Person not found");
+    }
+    if (Boolean.TRUE.equals(person.getPendingVerification())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "This person is pending verification; approve them into a tenant instead");
+    }
+    final String currentTenantUuid = Boolean.TRUE.equals(person.getUser()) ? person.getTenantUuid()
+        : person.getOwnerTenantUuid();
+    if (tenant.getUuid().equals(currentTenantUuid)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          "This person already belongs to this tenant");
+    }
+    return person;
   }
 
   /**
