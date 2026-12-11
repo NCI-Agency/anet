@@ -796,6 +796,30 @@ public class PersonResourceTest extends AnetApplicationTest {
   }
 
   @Test
+  void testCreatePersonWithCustomSensitiveInformation() {
+    // Rebecca, a superuser, has a need to know birthdays: she can give one to a person she creates
+    final CustomSensitiveInformationInput csiInput =
+        CustomSensitiveInformationInput.builder().withCustomFieldName(BIRTHDAY_FIELD)
+            .withCustomFieldValue(getCustomFieldValue(BIRTHDAY_FIELD, UUID.randomUUID().toString()))
+            .build();
+    final PersonInput personInput =
+        PersonInput.builder().withFamilyName("Test person with sensitive information")
+            .withStatus(Status.ACTIVE).withCustomSensitiveInformation(List.of(csiInput)).build();
+    final Person created =
+        withCredentials("rebecca", t -> mutationExecutor.createPerson(FIELDS, personInput));
+    assertThat(created).isNotNull();
+    try {
+      final Person person =
+          withCredentials("rebecca", t -> queryExecutor.person(FIELDS, created.getUuid()));
+      assertThat(person.getCustomSensitiveInformation()).hasSize(1);
+      assertJsonEquals(csiInput.getCustomFieldValue(),
+          person.getCustomSensitiveInformation().get(0).getCustomFieldValue());
+    } finally {
+      customSensitiveInformationDao.deleteFor(created.getUuid());
+    }
+  }
+
+  @Test
   void testUpdatePersonHistory() {
     final OrganizationSearchQueryInput query =
         OrganizationSearchQueryInput.builder().withText("EF 6").build();

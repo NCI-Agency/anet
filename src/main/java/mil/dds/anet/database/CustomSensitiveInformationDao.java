@@ -261,12 +261,39 @@ public class CustomSensitiveInformationDao
 
     // Check against the protection communities of the record's own tenant
     final String ownerTenantUuid =
-        TenantUtils.getOwnerTenantUuid(csi.getRelatedObjectType(), csi.getRelatedObjectUuid());
+        getRecordOwnerTenantUuid(csi.getRelatedObjectType(), csi.getRelatedObjectUuid());
     final List<String> protectionCommunityUuids = engine().getAuthorizationGroupDao()
         .getByIds(authorizationGroupUuids).stream().filter(ag -> ag != null
             && ownerTenantUuid != null && ownerTenantUuid.equals(ag.getOwnerTenantUuid()))
         .map(DaoUtils::getUuid).toList();
     return DaoUtils.isInAuthorizationGroup(userAuthorizationGroupUuids, protectionCommunityUuids);
+  }
+
+  private static final Set<String> OWNER_TENANT_TABLES = Set.of(PersonDao.TABLE_NAME,
+      OrganizationDao.TABLE_NAME, LocationDao.TABLE_NAME, TaskDao.TABLE_NAME, ReportDao.TABLE_NAME);
+
+  /**
+   * @return the owning tenant of the record, read within the current transaction: the record may
+   *         have been created in the same request, so it is not visible to the data loaders yet
+   */
+  private String getRecordOwnerTenantUuid(final String relatedObjectType,
+      final String relatedObjectUuid) {
+    final String sql;
+    if (PositionDao.TABLE_NAME.equals(relatedObjectType)) {
+      sql = "SELECT o.\"ownerTenantUuid\" FROM positions p"
+          + " JOIN organizations o ON o.uuid = p.\"organizationUuid\" WHERE p.uuid = :uuid";
+    } else if (OWNER_TENANT_TABLES.contains(relatedObjectType)) {
+      sql = "SELECT \"ownerTenantUuid\" FROM \"" + relatedObjectType + "\" WHERE uuid = :uuid";
+    } else {
+      return TenantUtils.getOwnerTenantUuid(relatedObjectType, relatedObjectUuid);
+    }
+    final Handle handle = getDbHandle();
+    try {
+      return handle.createQuery("/* customSensitiveInformationOwnerTenant */ " + sql)
+          .bind("uuid", relatedObjectUuid).mapTo(String.class).findOne().orElse(null);
+    } finally {
+      closeDbHandle(handle);
+    }
   }
 
   private boolean isAuthor(final CustomSensitiveInformation csi, final Person user) {
