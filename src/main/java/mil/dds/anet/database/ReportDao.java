@@ -53,6 +53,7 @@ import mil.dds.anet.threads.AnetEmailWorker;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.FkDataLoaderKey;
 import mil.dds.anet.utils.SqDataLoaderKey;
+import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.utils.Utils;
 import mil.dds.anet.views.ForeignKeyFetcher;
 import mil.dds.anet.views.SearchQueryFetcher;
@@ -825,7 +826,7 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
     // Someone must be able to approve every step of the primary route, or the report would wait
     // until reportWorkflow.nbOfHoursApprovalTimeout expires
     assertPrimaryStepsHaveApprovers(context, r.computePrimaryApprovalSteps(context, engine).join(),
-        steps);
+        steps, "Nobody can approve this report");
 
     // Write the submission action
     final boolean futureEngagement = r.isFutureEngagement();
@@ -881,6 +882,17 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
 
   @Transactional
   public int approve(Report r, Person user, ApprovalStep step) {
+    final ApprovalStep nextStep = getNextStep(r, step);
+    if (user != null && nextStep != null) {
+      // TP-24: validate again before moving on; approvers may have left since the submission
+      final GraphQLContext context = engine().getContext();
+      final List<ApprovalStep> nextPrimarySteps = r.computePrimaryApprovalSteps(context, engine())
+          .join().stream()
+          .filter(s -> Objects.equals(DaoUtils.getUuid(s), DaoUtils.getUuid(nextStep))).toList();
+      assertPrimaryStepsHaveApprovers(context, nextPrimarySteps, List.of(nextStep),
+          "This report cannot be approved, nobody could approve it next");
+    }
+
     // Write the approval action
     final ReportAction action = new ReportAction();
     action.setReportUuid(r.getUuid());
@@ -892,7 +904,6 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
     engine().getReportActionDao().insert(action);
 
     // Update the report
-    final ApprovalStep nextStep = getNextStep(r, step);
     r.setApprovalStepUuid(DaoUtils.getUuid(nextStep));
     // Clear release date
     r.setReleasedAt(null);
@@ -916,12 +927,12 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
   }
 
   /**
-   * Every step of the primary (organization or tenant default) route must have an approver position
-   * that someone holds; vacant positions do not count. Objective and location steps are secondary
-   * and not checked.
+   * Every step of the primary (organization or tenant default) route must have an eligible
+   * approver: a position of the step's tenant held by a member of that tenant (TP-21); vacant
+   * positions do not count. Objective and location steps are secondary and not checked.
    */
   private void assertPrimaryStepsHaveApprovers(GraphQLContext context,
-      List<ApprovalStep> primarySteps, List<ApprovalStep> steps) {
+      List<ApprovalStep> primarySteps, List<ApprovalStep> steps, String reason) {
     for (final ApprovalStep primaryStep : primarySteps) {
       // The step as it ends up in the route (restricted steps have their approvers filtered)
       final ApprovalStep routeStep = steps.stream()
@@ -929,7 +940,8 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
           .findFirst().orElse(null);
       final List<Position> approvers =
           routeStep == null ? List.of() : routeStep.loadApprovers(context).join();
-      if (approvers.stream().noneMatch(p -> p.getPersonUuid() != null)) {
+      if (approvers.stream()
+          .noneMatch(p -> TenantUtils.isEligibleApprover(context, primaryStep, p).join())) {
         final Organization organization =
             engine().getOrganizationDao().getByUuid(primaryStep.getRelatedObjectUuid());
         final String stepName =
@@ -937,8 +949,8 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
         final String organizationName =
             organization == null ? primaryStep.getRelatedObjectUuid() : organization.getShortName();
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-            "Nobody can approve this report: approval step " + stepName + "of organization "
-                + organizationName + " has no approver position that is held by someone;"
+            reason + ": approval step " + stepName + "of organization " + organizationName
+                + " has no approver position that is held by a member of its tenant;"
                 + " please contact your administrator!");
       }
     }

@@ -56,6 +56,7 @@ import mil.dds.anet.database.UserDao;
 import mil.dds.anet.utils.BatchingUtils;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.IdDataLoaderKey;
+import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.utils.Utils;
 import mil.dds.anet.views.UuidFetcher;
 import org.springframework.stereotype.Component;
@@ -237,6 +238,20 @@ public class AnetObjectEngine {
       // User does not match approver
       return CompletableFuture.completedFuture(false);
     }
+    return TenantUtils.isEligibleApprover(context, approvalStep, approverPosition)
+        .thenCompose(isEligible -> {
+          if (!isEligible) {
+            // TP-21: the position or its holder is no longer in the step's tenant
+            return CompletableFuture.completedFuture(false);
+          }
+          return checkRestrictedApproval(context, approvalStep, taskedAdvisorOrgParentUuids,
+              approverPosition);
+        });
+  }
+
+  private CompletableFuture<Boolean> checkRestrictedApproval(GraphQLContext context,
+      ApprovalStep approvalStep, Set<String> taskedAdvisorOrgParentUuids,
+      Position approverPosition) {
     if (!approvalStep.isRestrictedApproval()) {
       // Approval is not restricted
       return CompletableFuture.completedFuture(true);

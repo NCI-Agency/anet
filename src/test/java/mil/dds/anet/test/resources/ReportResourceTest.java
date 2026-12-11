@@ -1114,6 +1114,139 @@ public class ReportResourceTest extends AnetApplicationTest {
     validateReportApprovalStep(submittedReport2, ef6.get().getUuid());
   }
 
+  @Test
+  void testApprovalRevalidatedAfterSubmission() {
+    final Person jack = getJackJackson();
+    final Person roger = getRogerRogwell();
+    final Person bob = getBobBobtown();
+    final Person nick = getNickNicholson();
+    final String initialTenantUuid = tenantDao.getByName("Tenant #1").getFirst().getUuid();
+    final String otherTenantUuid = tenantDao.getAll().stream()
+        .filter(t -> !t.getUuid().equals(initialTenantUuid)
+            && t.getStatus() == mil.dds.anet.beans.WithStatus.Status.ACTIVE)
+        .findFirst().orElseThrow().getUuid();
+
+    // A two-step workflow of the tenant: bob approves first, then nick (in additional positions)
+    final String workflowOrgUuid = createOrganization("Revalidation approvers", initialTenantUuid);
+    final String foreignOrgUuid = createOrganization("Revalidation elsewhere", otherTenantUuid);
+    final mil.dds.anet.beans.Position firstApprover =
+        createApproverPosition("Revalidation first approver", workflowOrgUuid);
+    final mil.dds.anet.beans.Position secondApprover =
+        createApproverPosition("Revalidation second approver", workflowOrgUuid);
+    final mil.dds.anet.beans.ApprovalStep firstStep =
+        createApprovalStep("Revalidation first step", workflowOrgUuid, firstApprover);
+    final mil.dds.anet.beans.ApprovalStep secondStep =
+        createApprovalStep("Revalidation second step", workflowOrgUuid, secondApprover);
+    positionDao.setPersonInPosition(bob.getUuid(), firstApprover.getUuid(), false, null,
+        Instant.now());
+    positionDao.setPersonInPosition(nick.getUuid(), secondApprover.getUuid(), false, null,
+        Instant.now());
+
+    final String defaultOrgUuid =
+        tenantDao.getByName("Tenant #1").getFirst().getDefaultApprovalOrganizationUuid();
+    try {
+      // Jack's organization has no workflow, so the tenant default applies
+      setDefaultApprovalOrganization(workflowOrgUuid);
+      final ReportInput rInput = ReportInput.builder().withIntent("Approval revalidation")
+          .withAllTenants(true).withAtmosphere(Atmosphere.NEUTRAL)
+          .withReportPeople(getReportPeopleInput(
+              List.of(personToPrimaryReportPerson(roger, true), personToPrimaryReportAuthor(jack))))
+          .withReportText("Approvers leave after the report has been submitted")
+          .withKeyOutcomes("Summary for the key outcomes")
+          .withNextSteps("Summary for the next steps").withEngagementDate(Instant.now())
+          .withDuration(15).build();
+      final Report r =
+          withCredentials(jackUser, t -> mutationExecutor.createReport(FIELDS, rInput));
+      final Integer nrSubmitted =
+          withCredentials(jackUser, t -> mutationExecutor.submitReport("", r.getUuid()));
+      assertThat(nrSubmitted).isOne();
+      assertApprovalStep(r, firstStep);
+
+      // TP-24/AC-10: the second approver leaves; approving the first step would leave the report
+      // waiting for nobody, so it is refused and nothing changes
+      positionDao.removePersonFromPosition(secondApprover);
+      failApproval(r, bob, WebClientResponseException.BadRequest.class);
+      assertApprovalStep(r, firstStep);
+      positionDao.setPersonInPosition(nick.getUuid(), secondApprover.getUuid(), false, null,
+          Instant.now());
+
+      // TP-21: the first approver position moves to another tenant's organization; its holder
+      // can no longer approve for the tenant's step
+      setOrganization(firstApprover, foreignOrgUuid);
+      failApproval(r, bob, WebClientResponseException.Forbidden.class);
+      assertApprovalStep(r, firstStep);
+      setOrganization(firstApprover, workflowOrgUuid);
+
+      // Back in place, both approve
+      final Integer nrApproved1 = withCredentials(getDomainUsername(bob),
+          t -> mutationExecutor.approveReport("", null, r.getUuid()));
+      assertThat(nrApproved1).isOne();
+      assertApprovalStep(r, secondStep);
+      final Integer nrApproved2 = withCredentials(getDomainUsername(nick),
+          t -> mutationExecutor.approveReport("", null, r.getUuid()));
+      assertThat(nrApproved2).isOne();
+      final Report approved =
+          withCredentials(jackUser, t -> queryExecutor.report(FIELDS, r.getUuid()));
+      assertThat(approved.getState()).isEqualTo(ReportState.APPROVED);
+    } finally {
+      setDefaultApprovalOrganization(defaultOrgUuid);
+      setOrganization(firstApprover, workflowOrgUuid);
+      positionDao.removePersonFromPosition(positionDao.getByUuid(firstApprover.getUuid()));
+      positionDao.removePersonFromPosition(positionDao.getByUuid(secondApprover.getUuid()));
+    }
+  }
+
+  private void assertApprovalStep(Report r, mil.dds.anet.beans.ApprovalStep expected) {
+    final Report current =
+        withCredentials(jackUser, t -> queryExecutor.report(FIELDS, r.getUuid()));
+    assertThat(current.getState()).isEqualTo(ReportState.PENDING_APPROVAL);
+    assertThat(current.getApprovalStep().getUuid()).isEqualTo(expected.getUuid());
+  }
+
+  private void failApproval(Report r, Person approver, Class<? extends Exception> expected) {
+    try {
+      withCredentials(getDomainUsername(approver),
+          t -> mutationExecutor.approveReport("", null, r.getUuid()));
+      fail("Expected an Exception");
+    } catch (Exception expectedException) {
+      assertThat(ExceptionUtils.getRootCause(expectedException)).isInstanceOf(expected);
+    }
+  }
+
+  private String createOrganization(String shortName, String ownerTenantUuid) {
+    final mil.dds.anet.beans.Organization organization = new mil.dds.anet.beans.Organization();
+    organization.setShortName(shortName);
+    organization.setStatus(mil.dds.anet.beans.WithStatus.Status.ACTIVE);
+    organization.setOwnerTenantUuid(ownerTenantUuid);
+    return organizationDao.insert(organization).getUuid();
+  }
+
+  private mil.dds.anet.beans.Position createApproverPosition(String name, String organizationUuid) {
+    final mil.dds.anet.beans.Position position = new mil.dds.anet.beans.Position();
+    position.setName(name);
+    position.setType(mil.dds.anet.beans.Position.PositionType.REGULAR);
+    position.setRole(mil.dds.anet.beans.Position.PositionRole.MEMBER);
+    position.setStatus(mil.dds.anet.beans.WithStatus.Status.ACTIVE);
+    position.setOrganizationUuid(organizationUuid);
+    return positionDao.insert(position);
+  }
+
+  private mil.dds.anet.beans.ApprovalStep createApprovalStep(String name, String organizationUuid,
+      mil.dds.anet.beans.Position approver) {
+    final mil.dds.anet.beans.ApprovalStep step = new mil.dds.anet.beans.ApprovalStep();
+    step.setName(name);
+    step.setType(mil.dds.anet.beans.ApprovalStep.ApprovalStepType.REPORT_APPROVAL);
+    step.setRelatedObjectUuid(organizationUuid);
+    step.setApprovers(List.of(approver));
+    return approvalStepDao.insertAtEnd(step);
+  }
+
+  private void setOrganization(mil.dds.anet.beans.Position position, String organizationUuid) {
+    final mil.dds.anet.beans.Position current = positionDao.getByUuid(position.getUuid());
+    current.setOrganizationUuid(organizationUuid);
+    assertThat(positionDao.update(current)).isOne();
+  }
+
   private void validateReportApprovalStep(Report report, String organizationUuid) {
     assertThat(report.getState()).isEqualTo(ReportState.PENDING_APPROVAL);
     assertThat(report.getApprovalStep()).isNotNull();

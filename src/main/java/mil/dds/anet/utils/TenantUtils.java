@@ -6,13 +6,17 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 import mil.dds.anet.AnetObjectEngine;
 import mil.dds.anet.beans.ApprovalStep;
 import mil.dds.anet.beans.Attachment;
 import mil.dds.anet.beans.AuditTrail;
 import mil.dds.anet.beans.GenericRelatedObject;
+import mil.dds.anet.beans.Location;
+import mil.dds.anet.beans.Organization;
 import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.Position;
+import mil.dds.anet.beans.Task;
 import mil.dds.anet.beans.Tenant;
 import mil.dds.anet.beans.WithOwnerTenant;
 import mil.dds.anet.beans.WithStatus;
@@ -278,6 +282,53 @@ public class TenantUtils {
       assertSameTenant(ownerTenantUuid, PositionDao.TABLE_NAME, step.getApprovers(),
           APPROVER_OUTSIDE_TENANT);
     }
+  }
+
+  /**
+   * @return the tenant of the organization, objective or location an approval step belongs to, or
+   *         null when it cannot be determined; read directly, not through the data loaders, so it
+   *         can be used within an asynchronous approval check
+   */
+  public static String getApprovalStepOwnerTenantUuid(ApprovalStep step) {
+    final String relatedObjectUuid = step == null ? null : step.getRelatedObjectUuid();
+    if (relatedObjectUuid == null) {
+      return null;
+    }
+    final AnetObjectEngine engine = ApplicationContextProvider.getEngine();
+    final Organization organization = engine.getOrganizationDao().getByUuid(relatedObjectUuid);
+    if (organization != null) {
+      return organization.getOwnerTenantUuid();
+    }
+    final Task task = engine.getTaskDao().getByUuid(relatedObjectUuid);
+    if (task != null) {
+      return task.getOwnerTenantUuid();
+    }
+    final Location location = engine.getLocationDao().getByUuid(relatedObjectUuid);
+    return location == null ? null : location.getOwnerTenantUuid();
+  }
+
+  /**
+   * TP-21: an approver position is eligible for a step when someone holds it, it belongs to the
+   * step's tenant (through its organization), and its holder is a member of that tenant. Positions
+   * and people may have changed since the workflow was configured or the report was submitted. The
+   * organization and the holder are loaded through the context, so that checking the steps of many
+   * reports costs no query per report.
+   */
+  public static CompletableFuture<Boolean> isEligibleApprover(GraphQLContext context,
+      ApprovalStep step, Position approverPosition) {
+    final String stepTenantUuid = getApprovalStepOwnerTenantUuid(step);
+    if (stepTenantUuid == null || approverPosition == null
+        || approverPosition.getPersonUuid() == null
+        || approverPosition.getOrganizationUuid() == null) {
+      return CompletableFuture.completedFuture(false);
+    }
+    return approverPosition.loadOrganization(context).thenCompose(organization -> {
+      if (organization == null || !stepTenantUuid.equals(organization.getOwnerTenantUuid())) {
+        return CompletableFuture.completedFuture(false);
+      }
+      return approverPosition.loadPerson(context)
+          .thenApply(person -> person != null && stepTenantUuid.equals(person.getTenantUuid()));
+    });
   }
 
   /**
