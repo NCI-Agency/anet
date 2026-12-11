@@ -313,7 +313,7 @@ const ReportForm = ({
   }
 
   let recentTasksVarUser
-  if (currentUser?.isAdmin()) {
+  if (currentUser?.isPlatformAdmin()) {
     recentTasksVarUser = recentTasksVarCommon
   } else {
     recentTasksVarUser = {
@@ -343,7 +343,8 @@ const ReportForm = ({
   const attachmentsEnabled = !Settings.fields.attachment.featureDisabled
   const attachmentEditEnabled =
     attachmentsEnabled &&
-    (!Settings.fields.attachment.restrictToAdmins || currentUser.isAdmin())
+    (!Settings.fields.attachment.restrictToAdmins ||
+      currentUser.isPlatformAdmin())
   const canCreateLocation =
     Settings.regularUsersCanCreateLocations || currentUser.isSuperuser()
   const classificationButtons = utils.getConfidentialityLabelChoices()
@@ -527,7 +528,7 @@ const ReportForm = ({
           }
         }
 
-        if (currentUser.isTenantAdmin()) {
+        if (currentUser.isAdmin()) {
           tasksFilters.allTasks = {
             label: `All ${tasksLabel}`,
             queryVars: {

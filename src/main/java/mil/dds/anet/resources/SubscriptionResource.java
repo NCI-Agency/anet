@@ -102,8 +102,9 @@ public class SubscriptionResource {
   private void checkPermission(Subscription s, Person user) {
     final Position position = DaoUtils.getPosition(user);
     // A subscription belongs to the subscriber position's tenant, through its organization
-    if (!s.getSubscriberUuid().equals(DaoUtils.getUuid(position)) && !AuthUtils.isAdminFor(user,
-        TenantUtils.getOwnerTenantUuid(PositionDao.TABLE_NAME, s.getSubscriberUuid()))) {
+    if (!s.getSubscriberUuid().equals(DaoUtils.getUuid(position))
+        && !AuthUtils.isPlatformAdminFor(user,
+            TenantUtils.getOwnerTenantUuid(PositionDao.TABLE_NAME, s.getSubscriberUuid()))) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN,
           "Only the subscriber or an admin can do this");
     }

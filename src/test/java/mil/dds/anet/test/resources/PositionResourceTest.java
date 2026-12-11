@@ -364,7 +364,7 @@ public class PositionResourceTest extends AnetApplicationTest {
         .hasSameElementsAs(searchResults);
 
     // Search for text= advisor and type = admin should be empty.
-    query1.setType(List.of(PositionType.ADMINISTRATOR));
+    query1.setType(List.of(PositionType.PLATFORM_ADMINISTRATOR));
     searchResults =
         withCredentials(jackUser, t -> queryExecutor.positionList(getListFields(FIELDS), query1))
             .getList();
@@ -659,7 +659,7 @@ public class PositionResourceTest extends AnetApplicationTest {
   private void updatePosition(Person user) {
     final Position position = user.getPosition();
     final boolean isSuperuser = position.getType() == PositionType.SUPERUSER;
-    final boolean isAdmin = position.getType() == PositionType.ADMINISTRATOR;
+    final boolean isPlatformAdmin = position.getType() == PositionType.PLATFORM_ADMINISTRATOR;
 
     // try to update a position from the user's org
     final Organization userOrg = withCredentials(getDomainUsername(user),
@@ -671,7 +671,7 @@ public class PositionResourceTest extends AnetApplicationTest {
     try {
       final Integer nrUpdated = withCredentials(getDomainUsername(user),
           t -> mutationExecutor.updatePosition("", false, getPositionInput(p1)));
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         assertThat(nrUpdated).isEqualTo(1);
       } else if (isSuperuser) {
         assertThat(nrUpdated).isEqualTo(1);
@@ -679,7 +679,7 @@ public class PositionResourceTest extends AnetApplicationTest {
         fail("Expected an Exception");
       }
     } catch (Exception expectedException) {
-      if (isAdmin || isSuperuser) {
+      if (isPlatformAdmin || isSuperuser) {
         fail("Unexpected Exception", expectedException);
       }
     }
@@ -699,13 +699,13 @@ public class PositionResourceTest extends AnetApplicationTest {
     try {
       final Integer nrUpdated = withCredentials(getDomainUsername(user),
           t -> mutationExecutor.updatePosition("", false, getPositionInput(newPosition)));
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         assertThat(nrUpdated).isEqualTo(1);
       } else {
         fail("Expected an Exception");
       }
     } catch (Exception expectedException) {
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         fail("Unexpected Exception", expectedException);
       }
     }
@@ -718,13 +718,13 @@ public class PositionResourceTest extends AnetApplicationTest {
       p3.setType(PositionType.SUPERUSER);
       final Integer nrUpdated = withCredentials(getDomainUsername(user),
           t -> mutationExecutor.updatePosition("", false, p3));
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         assertThat(nrUpdated).isEqualTo(1);
       } else {
         fail("Expected an Exception");
       }
     } catch (Exception expectedException) {
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         fail("Unexpected Exception", expectedException);
       }
     }

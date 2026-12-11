@@ -147,7 +147,7 @@ const RelatedObjectNotes = ({
                 Settings.dateFormats.forms.displayShort.withTime
               )
               const byMe = Person.isEqual(currentUser, note.author)
-              const canEdit = byMe || currentUser.isAdmin()
+              const canEdit = byMe || currentUser.isPlatformAdmin()
               return (
                 <Card
                   key={note.uuid}

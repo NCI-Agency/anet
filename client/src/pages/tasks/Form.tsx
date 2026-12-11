@@ -148,7 +148,7 @@ const TaskForm = ({
         setSubmitting,
         submitForm
       }) => {
-        const isTenantAdmin = currentUser?.isTenantAdmin()
+        const isAdmin = currentUser?.isAdmin()
         const isResponsibleForParentTask =
           _isEmpty(values.parentTask) ||
           currentUser?.isResponsibleForTask(values.parentTask)
@@ -157,7 +157,7 @@ const TaskForm = ({
           : isResponsibleForParentTask
         const taskSearchQuery = {}
         // Superusers can select parent organizations among the ones their position is administrating
-        if (!isTenantAdmin) {
+        if (!isAdmin) {
           const responsibleTasksUuids =
             currentUser.position.responsibleTasks.map(t => t.uuid)
           taskSearchQuery.parentTaskUuid = [...responsibleTasksUuids]
@@ -375,7 +375,7 @@ const TaskForm = ({
               <Fieldset
                 title={Settings.fields.task.responsiblePositions?.label}
               >
-                {!isTenantAdmin ? (
+                {!isAdmin ? (
                   <PositionTable
                     positions={values.responsiblePositions}
                     showLocation

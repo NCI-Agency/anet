@@ -43,7 +43,7 @@ public class AuditTrailResource {
    * entities with history, only reports restrict who can read them.
    */
   private boolean canReadEntity(Person user, String relatedObjectUuid) {
-    if (Utils.isEmptyOrNull(relatedObjectUuid) || AuthUtils.isAdmin(user)) {
+    if (Utils.isEmptyOrNull(relatedObjectUuid) || AuthUtils.isPlatformAdmin(user)) {
       return true;
     }
     return reportDao.getByUuid(relatedObjectUuid, Person.SYSTEM_USER) == null

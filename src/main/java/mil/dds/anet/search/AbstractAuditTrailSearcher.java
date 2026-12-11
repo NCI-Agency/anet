@@ -50,7 +50,7 @@ public abstract class AbstractAuditTrailSearcher
     if (!Utils.isEmptyOrNull(Utils.trimStringReturnNull(query.getRelatedObjectUuid()))) {
       qb.addStringEqualsClause("relatedObjectUuid", quotedTableName + ".\"relatedObjectUuid\"",
           query.getRelatedObjectUuid());
-      if (!AuthUtils.isAdmin(query.getUser())) {
+      if (!AuthUtils.isPlatformAdmin(query.getUser())) {
         // History recorded for another tenant stays with that tenant, also after the entity moved
         final String actingTenantUuid = TenantUtils.findActingTenantUuid(query.getUser());
         if (actingTenantUuid == null) {
@@ -63,7 +63,7 @@ public abstract class AbstractAuditTrailSearcher
       }
     } else {
       // Must be admin to see everything
-      AuthUtils.assertAdministrator(query.getUser());
+      AuthUtils.assertPlatformAdministrator(query.getUser());
     }
 
     addOrderByClauses(qb, query);

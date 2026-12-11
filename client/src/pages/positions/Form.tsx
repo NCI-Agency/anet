@@ -93,7 +93,8 @@ const PositionForm = ({
   const attachmentsEnabled = !Settings.fields.attachment.featureDisabled
   const attachmentEditEnabled =
     attachmentsEnabled &&
-    (!Settings.fields.attachment.restrictToAdmins || currentUser.isAdmin())
+    (!Settings.fields.attachment.restrictToAdmins ||
+      currentUser.isPlatformAdmin())
   const avatarMimeTypes = Settings.fields.attachment.fileTypes
     .filter(fileType => fileType.avatar)
     .map(fileType => fileType.mimeType)
@@ -126,23 +127,23 @@ const PositionForm = ({
       label: Settings.fields.regular.position.type
     }
   ]
-  const tenantAdminPermissionsButtons = nonAdminPermissionsButtons.concat([
+  const adminPermissionsButtons = nonAdminPermissionsButtons.concat([
     {
       id: "permsSuperuserButton",
       value: Position.TYPE.SUPERUSER,
       label: Settings.fields.superuser.position.type
     },
     {
-      id: "permsTenantAdminButton",
-      value: Position.TYPE.TENANT_ADMINISTRATOR,
-      label: Settings.fields.tenantAdministrator.position.type
-    }
-  ])
-  const adminPermissionsButtons = tenantAdminPermissionsButtons.concat([
-    {
       id: "permsAdminButton",
       value: Position.TYPE.ADMINISTRATOR,
       label: Settings.fields.administrator.position.type
+    }
+  ])
+  const platformAdminPermissionsButtons = adminPermissionsButtons.concat([
+    {
+      id: "permsPlatformAdminButton",
+      value: Position.TYPE.PLATFORM_ADMINISTRATOR,
+      label: Settings.fields.platformAdministrator.position.type
     }
   ])
   const nonAdminRolesButtons = [
@@ -218,19 +219,19 @@ const PositionForm = ({
         setSubmitting,
         submitForm
       }) => {
-        const isAdmin = currentUser?.isAdmin()
-        const isTenantAdmin = currentUser?.isTenantAdmin() && !isAdmin
-        const permissionsButtons = isAdmin
-          ? adminPermissionsButtons
-          : isTenantAdmin
-            ? tenantAdminPermissionsButtons
+        const isPlatformAdmin = currentUser?.isPlatformAdmin()
+        const isAdmin = currentUser?.isAdmin() && !isPlatformAdmin
+        const permissionsButtons = isPlatformAdmin
+          ? platformAdminPermissionsButtons
+          : isAdmin
+            ? adminPermissionsButtons
             : nonAdminPermissionsButtons
         const administratingOrgUuids =
           currentUser.position.organizationsAdministrated.map(org => org.uuid)
-        const isSuperuser = currentUser?.isSuperuser() && !isTenantAdmin
+        const isSuperuser = currentUser?.isSuperuser() && !isAdmin
         // Only superuser and above can assign high role (other than member role) to a position
         const positionRoleButtons =
-          isAdmin || isTenantAdmin || isSuperuser
+          isPlatformAdmin || isAdmin || isSuperuser
             ? adminRolesButtons
             : nonAdminRolesButtons
         const positionSuperuserTypeButtons = superUserTypeButtons

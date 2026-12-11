@@ -55,13 +55,13 @@ public class PositionResource {
   }
 
   public static boolean hasPermission(final Person user, final Position position) {
-    if (position.getType() == PositionType.ADMINISTRATOR) {
-      return AuthUtils.isAdmin(user);
+    if (position.getType() == PositionType.PLATFORM_ADMINISTRATOR) {
+      return AuthUtils.isPlatformAdmin(user);
     }
-    if (position.getType() == PositionType.TENANT_ADMINISTRATOR) {
-      if (AuthUtils.isAdmin(user)) {
+    if (position.getType() == PositionType.ADMINISTRATOR) {
+      if (AuthUtils.isPlatformAdmin(user)) {
         return true;
-      } else if (AuthUtils.isTenantAdmin(user)) {
+      } else if (AuthUtils.isAdmin(user)) {
         // Only in organizations of the tenant they act for (TP-04)
         if (!AuthUtils.isInActingTenant(user,
             AuthUtils.getOrganizationOwnerTenantUuid(position.getOrganizationUuid()))) {
@@ -123,7 +123,7 @@ public class PositionResource {
           "Position must belong to an organization");
     }
     // only admins can make superuser positions
-    if (!AuthUtils.isTenantAdmin(user) && (pos.getType() == PositionType.SUPERUSER)) {
+    if (!AuthUtils.isAdmin(user) && (pos.getType() == PositionType.SUPERUSER)) {
       final Position existingPos = dao.getByUuid(pos.getUuid());
       if (existingPos.getType() != PositionType.SUPERUSER) {
         throw new ResponseStatusException(HttpStatus.FORBIDDEN,
@@ -225,7 +225,7 @@ public class PositionResource {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Couldn't process position update");
     }
 
-    if (AuthUtils.isAdmin(user) && pos.getOrganizationsAdministrated() != null
+    if (AuthUtils.isPlatformAdmin(user) && pos.getOrganizationsAdministrated() != null
         && existing != null) {
       Utils.addRemoveElementsByUuid(
           existing.loadOrganizationsAdministrated(engine.getContext()).join(),
@@ -269,12 +269,12 @@ public class PositionResource {
       @GraphQLArgument(name = "position") Position pos) {
     final Person user = DaoUtils.getUserFromContext(context);
     final Position existing = dao.getByUuid(pos.getUuid());
-    // TODO: tenant admins should also be allowed?
-    AuthUtils.assertAdministrator(user);
+    // TODO: ANET admins should also be allowed?
+    AuthUtils.assertPlatformAdministrator(user);
     if (existing == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Position not found");
     }
-    AuthUtils.assertTenantAdministratorFor(user,
+    AuthUtils.assertAdministratorFor(user,
         AuthUtils.getOrganizationOwnerTenantUuid(existing.getOrganizationUuid()));
 
     ResourceUtils.validateHistoryInput(pos.getUuid(), pos.getPreviousPeople(), false,
@@ -309,8 +309,8 @@ public class PositionResource {
     AuthUtils.assertCanAdministrateOrg(user, pos.getOrganizationUuid());
     // Filling a position may evict its current occupant, and a person moving to another primary
     // position takes their position type along: the user must be allowed to manage the target
-    // position as well as the one the person leaves (so e.g. a tenant administrator can neither
-    // fill nor vacate an ANET administrator position)
+    // position as well as the one the person leaves (so e.g. an ANET administrator can neither
+    // fill nor vacate a platform administrator position)
     assertPermission(user, pos);
     final String personUuid = DaoUtils.getUuid(person);
     final Position leftPosition =
@@ -351,7 +351,7 @@ public class PositionResource {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Position not found");
     }
     AuthUtils.assertCanAdministrateOrg(user, pos.getOrganizationUuid());
-    // E.g. a tenant administrator cannot vacate an ANET administrator position
+    // E.g. an ANET administrator cannot vacate a platform administrator position
     assertPermission(user, pos);
 
     final Person person = pos.loadPerson(engine.getContext()).join();
@@ -429,7 +429,7 @@ public class PositionResource {
           defaultValue = "true") boolean useWinnerPersonHistory)
       throws ResponseStatusException {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertTenantAdministrator(user);
+    AuthUtils.assertAdministrator(user);
 
     final String winnerPositionUuid = DaoUtils.getUuid(winnerPosition);
     if (loserUuid.equals(winnerPositionUuid)) {
@@ -452,21 +452,21 @@ public class PositionResource {
         AuthUtils.getOrganizationOwnerTenantUuid(loserPosition.getOrganizationUuid()));
     // TP-04: owned by the tenant the administrator acts for
     for (final Position position : List.of(existingWinnerPosition, loserPosition)) {
-      AuthUtils.assertTenantAdministratorFor(user,
+      AuthUtils.assertAdministratorFor(user,
           AuthUtils.getOrganizationOwnerTenantUuid(position.getOrganizationUuid()));
     }
 
-    if (!AuthUtils.isAdmin(user)) {
-      if (isAdminPosition(winnerPosition) || isAdminPosition(existingWinnerPosition)
-          || isAdminPosition(loserPosition)) {
-        // Tenant admins can't merge administrator positions
+    if (!AuthUtils.isPlatformAdmin(user)) {
+      if (isPlatformAdminPosition(winnerPosition) || isPlatformAdminPosition(existingWinnerPosition)
+          || isPlatformAdminPosition(loserPosition)) {
+        // ANET admins can't merge administrator positions
         throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, AuthUtils.UNAUTH_MESSAGE);
       }
 
       if (winnerPosition.getPersonUuid() != null) {
         final Person winnerPerson = personDao.getByUuid(winnerPosition.getPersonUuid());
         if (!AuthUtils.isFromSameTenant(user, winnerPerson)) {
-          // Tenant admins can only merge occupied position if the person is in their own tenant
+          // ANET admins can only merge occupied position if the person is in their own tenant
           throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, AuthUtils.UNAUTH_MESSAGE);
         }
       }
@@ -509,8 +509,8 @@ public class PositionResource {
     return numRows;
   }
 
-  private boolean isAdminPosition(Position position) {
-    return PositionType.ADMINISTRATOR.equals(position.getType());
+  private boolean isPlatformAdminPosition(Position position) {
+    return PositionType.PLATFORM_ADMINISTRATOR.equals(position.getType());
   }
 
   private void arePositionsMergeable(Position existingWinnerPos, Position loserPos,

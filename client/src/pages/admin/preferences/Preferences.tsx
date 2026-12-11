@@ -22,7 +22,7 @@ const Preferences = () => {
       saveSuccess={saveSuccess}
       saveError={saveError}
       title={title}
-      disabled={!currentUser?.isAdmin()}
+      disabled={!currentUser?.isPlatformAdmin()}
     />
   )
 

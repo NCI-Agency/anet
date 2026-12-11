@@ -65,7 +65,8 @@ const EventSeriesForm = ({
   const attachmentsEnabled = !Settings.fields.attachment.featureDisabled
   const attachmentEditEnabled =
     attachmentsEnabled &&
-    (!Settings.fields.attachment.restrictToAdmins || currentUser.isAdmin())
+    (!Settings.fields.attachment.restrictToAdmins ||
+      currentUser.isPlatformAdmin())
   const avatarMimeTypes = Settings.fields.attachment.fileTypes
     .filter(fileType => fileType.avatar)
     .map(fileType => fileType.mimeType)
@@ -102,10 +103,10 @@ const EventSeriesForm = ({
         setSubmitting,
         submitForm
       }) => {
-        const isTenantAdmin = currentUser?.isTenantAdmin()
+        const isAdmin = currentUser?.isAdmin()
         const adminOrgSearchQuery = {}
         // Superusers can select parent organizations among the ones their position is administrating
-        if (!isTenantAdmin) {
+        if (!isAdmin) {
           const orgsAdministratedUuids =
             currentUser.position.organizationsAdministrated.map(org => org.uuid)
           adminOrgSearchQuery.parentOrgUuid = [...orgsAdministratedUuids]

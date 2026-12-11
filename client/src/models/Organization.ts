@@ -124,7 +124,7 @@ export default class Organization extends Model {
   }
 
   isAuthorizedForAssessment(user, assessmentKey, forReading) {
-    if (user.isTenantAdmin()) {
+    if (user.isAdmin()) {
       return true
     }
     return super.isAuthorizedForAssessment(user, assessmentKey, forReading)

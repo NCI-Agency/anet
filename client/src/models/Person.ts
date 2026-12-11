@@ -336,22 +336,22 @@ export default class Person extends Model {
     return this.isPendingVerification() || !this.tenant?.uuid
   }
 
-  isAdmin() {
-    return this.position?.type === Position.TYPE.ADMINISTRATOR
+  isPlatformAdmin() {
+    return this.position?.type === Position.TYPE.PLATFORM_ADMINISTRATOR
   }
 
-  isTenantAdmin() {
+  isAdmin() {
     return [
-      Position.TYPE.TENANT_ADMINISTRATOR,
-      Position.TYPE.ADMINISTRATOR
+      Position.TYPE.ADMINISTRATOR,
+      Position.TYPE.PLATFORM_ADMINISTRATOR
     ].includes(this.position?.type)
   }
 
   isSuperuser() {
     return [
       Position.TYPE.SUPERUSER,
-      Position.TYPE.TENANT_ADMINISTRATOR,
-      Position.TYPE.ADMINISTRATOR
+      Position.TYPE.ADMINISTRATOR,
+      Position.TYPE.PLATFORM_ADMINISTRATOR
     ].includes(this.position?.type)
   }
 
@@ -360,8 +360,8 @@ export default class Person extends Model {
       (this.position?.type === Position.TYPE.SUPERUSER &&
         this.position?.superuserType !== Position.SUPERUSER_TYPE.REGULAR) ||
       [
-        Position.TYPE.TENANT_ADMINISTRATOR,
-        Position.TYPE.ADMINISTRATOR
+        Position.TYPE.ADMINISTRATOR,
+        Position.TYPE.PLATFORM_ADMINISTRATOR
       ].includes(this.position?.type)
     )
   }
@@ -423,7 +423,7 @@ export default class Person extends Model {
     if (!task) {
       return false
     }
-    if (this.isTenantAdmin()) {
+    if (this.isAdmin()) {
       return true
     }
     if (
@@ -598,8 +598,8 @@ export default class Person extends Model {
   }
 
   isAuthorizedForAssessment(user, assessmentKey, forReading) {
-    if (user.isTenantAdmin()) {
-      // Tenant admin is authorized for assessments of tenant-less person or person in same tenant
+    if (user.isAdmin()) {
+      // ANET admin is authorized for assessments of tenant-less person or person in same tenant
       return utils.isFromNoOrSameTenant(user, this)
     }
     return super.isAuthorizedForAssessment(user, assessmentKey, forReading)

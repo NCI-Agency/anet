@@ -896,7 +896,7 @@ fields:
     emailAddresses:
       label: Archive email addresses
     administrativePositions:
-      label: Tenant administrators
+      label: ANET administrators
 
   advisor:
     person:
@@ -936,15 +936,15 @@ fields:
       name: Superuser
       type: ANET Superuser
 
-  tenantAdministrator:
-    position:
-      name: Tenant Administrator
-      type: ANET Tenant Administrator
-
   administrator:
     position:
       name: Administrator
       type: ANET Administrator
+
+  platformAdministrator:
+    position:
+      name: Platform Administrator
+      type: ANET Platform Administrator
 
   regular:
     person:

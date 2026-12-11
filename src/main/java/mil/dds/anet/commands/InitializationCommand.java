@@ -1,6 +1,6 @@
 package mil.dds.anet.commands;
 
-import static mil.dds.anet.beans.Position.PositionType.ADMINISTRATOR;
+import static mil.dds.anet.beans.Position.PositionType.PLATFORM_ADMINISTRATOR;
 import static mil.dds.anet.commands.Utils.ANET_COMMAND_GROUP;
 
 import java.lang.invoke.MethodHandles;
@@ -134,7 +134,7 @@ public class InitializationCommand {
 
     // Create admin position
     Position adminPos = new Position();
-    adminPos.setType(ADMINISTRATOR);
+    adminPos.setType(PLATFORM_ADMINISTRATOR);
     adminPos.setOrganizationUuid(adminOrg.getUuid());
     adminPos.setName(adminPosName);
     adminPos.setStatus(Status.ACTIVE);

@@ -92,7 +92,8 @@ const OrganizationForm = ({
   const attachmentsEnabled = !Settings.fields.attachment.featureDisabled
   const attachmentEditEnabled =
     attachmentsEnabled &&
-    (!Settings.fields.attachment.restrictToAdmins || currentUser.isAdmin())
+    (!Settings.fields.attachment.restrictToAdmins ||
+      currentUser.isPlatformAdmin())
   initialValues.emailAddresses = initializeEmailAddresses(
     initialValues.emailAddresses
   )
@@ -129,20 +130,20 @@ const OrganizationForm = ({
         setSubmitting,
         submitForm
       }) => {
-        const isTenantAdmin = currentUser?.isTenantAdmin()
+        const isAdmin = currentUser?.isAdmin()
         const canAdministrateParentOrg =
-          isTenantAdmin ||
+          isAdmin ||
           _isEmpty(values.parentOrg) ||
           currentUser?.hasAdministrativePermissionsForOrganization(
             values.parentOrg
           )
         const canAdministrateOrg = edit
-          ? isTenantAdmin ||
+          ? isAdmin ||
             currentUser?.hasAdministrativePermissionsForOrganization(values)
           : canAdministrateParentOrg
         const orgSearchQuery = {}
         // Superusers can select parent organizations among the ones their position is administrating
-        if (!isTenantAdmin) {
+        if (!isAdmin) {
           const orgsAdministratedUuids =
             currentUser.position.organizationsAdministrated.map(org => org.uuid)
           orgSearchQuery.parentOrgUuid = [...orgsAdministratedUuids]
@@ -593,7 +594,7 @@ const OrganizationForm = ({
                       title={Settings.fields.task.longLabel}
                       className="tasks-selector"
                     >
-                      {!isTenantAdmin ? (
+                      {!isAdmin ? (
                         <NoPaginationTaskTable tasks={values.tasks} />
                       ) : (
                         <FastField

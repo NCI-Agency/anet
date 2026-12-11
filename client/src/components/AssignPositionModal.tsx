@@ -200,17 +200,17 @@ const AssignPositionModal = ({
   const positionSearchQuery = {
     type: [Position.TYPE.REGULAR]
   }
-  if (currentUser.isAdmin()) {
+  if (currentUser.isPlatformAdmin()) {
     // only admins can put people in admin billets
     positionSearchQuery.type.push(
+      Position.TYPE.PLATFORM_ADMINISTRATOR,
       Position.TYPE.ADMINISTRATOR,
-      Position.TYPE.TENANT_ADMINISTRATOR,
       Position.TYPE.SUPERUSER
     )
-  } else if (currentUser.isTenantAdmin()) {
-    // tenant admins can put people in tenant admin billets
+  } else if (currentUser.isAdmin()) {
+    // ANET admins can put people in ANET admin billets
     positionSearchQuery.type.push(
-      Position.TYPE.TENANT_ADMINISTRATOR,
+      Position.TYPE.ADMINISTRATOR,
       Position.TYPE.SUPERUSER
     )
   } else if (currentUser.isSuperuser()) {

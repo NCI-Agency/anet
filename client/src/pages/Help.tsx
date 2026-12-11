@@ -106,7 +106,7 @@ const HelpFetchSuperusers = ({
   currentUser,
   pageDispatchers
 }: HelpFetchSuperusersProps) => {
-  // Retrieve superusers and admins
+  // Retrieve superusers and platform administrators
   const { loading, error, data, refetch } = API.useApiQuery(
     GQL_GET_SUPERUSERS_AND_ADMINS,
     {
@@ -114,7 +114,7 @@ const HelpFetchSuperusers = ({
       personQuery: {
         pageSize: 0,
         pendingVerification: false,
-        positionType: Position.TYPE.ADMINISTRATOR,
+        positionType: Position.TYPE.PLATFORM_ADMINISTRATOR,
         sortBy: "NAME",
         sortOrder: "ASC",
         status: Model.STATUS.ACTIVE
@@ -169,17 +169,17 @@ const HelpConditional = ({
   }
 
   let superusers = []
-  let tenantAdmins = []
   let admins = []
+  let platformAdmins = []
   if (data) {
     superusers = getAllSuperusers(data.organization)
       .filter(p => p.person)
       .map(p => p.person)
-    tenantAdmins =
+    admins =
       data.me.currentTenant?.administrativePositions
         ?.map(ap => ap.person)
         .filter(p => p?.status === Model.STATUS.ACTIVE) ?? []
-    admins = data.personList?.list
+    platformAdmins = data.personList?.list
   }
 
   return (
@@ -206,10 +206,10 @@ const HelpConditional = ({
         />
 
         <h2>
-          Contact your superuser, tenant administrator or ANET administrator
+          Contact your superuser, ANET administrator or platform administrator
         </h2>
         <p>
-          Your organization's superusers, tenant administrators and ANET
+          Your organization's superusers, ANET administrators and platform
           administrators are able to modify a lot of data in the system
           regarding how your organization, position and profile are set up.
         </p>
@@ -228,19 +228,6 @@ const HelpConditional = ({
             {superusers.length === 0 && <em>No superusers found</em>}
           </div>
           <div>
-            {tenantAdmins.length > 0 && (
-              <>
-                <b>Your tenant admins:</b>
-                <div className="tenant-admins-list d-flex flex-column gap-2 p-2">
-                  {tenantAdmins.map(user => (
-                    <LinkTo modelType="Person" model={user} key={user.uuid} />
-                  ))}
-                </div>
-              </>
-            )}
-            {tenantAdmins.length === 0 && <em>No tenant admins found</em>}
-          </div>
-          <div>
             {admins.length > 0 && (
               <>
                 <b>Your ANET admins:</b>
@@ -251,7 +238,20 @@ const HelpConditional = ({
                 </div>
               </>
             )}
-            {admins.length === 0 && <em>No admins found</em>}
+            {admins.length === 0 && <em>No ANET admins found</em>}
+          </div>
+          <div>
+            {platformAdmins.length > 0 && (
+              <>
+                <b>Your platform admins:</b>
+                <div className="platform-admins-list d-flex flex-column gap-2 p-2">
+                  {platformAdmins.map(user => (
+                    <LinkTo modelType="Person" model={user} key={user.uuid} />
+                  ))}
+                </div>
+              </>
+            )}
+            {platformAdmins.length === 0 && <em>No platform admins found</em>}
           </div>
         </div>
       </Fieldset>

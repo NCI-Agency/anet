@@ -30,7 +30,8 @@ class MartImportedReportsResourceTest extends AnetApplicationTest {
   }
 
   private void testMartImportedReportsList(Person user) {
-    final boolean isAdmin = user.getPosition().getType() == PositionType.ADMINISTRATOR;
+    final boolean isPlatformAdmin =
+        user.getPosition().getType() == PositionType.PLATFORM_ADMINISTRATOR;
 
     try {
       final MartImportedReportSearchQueryInput query = MartImportedReportSearchQueryInput.builder()
@@ -40,20 +41,21 @@ class MartImportedReportsResourceTest extends AnetApplicationTest {
           t -> queryExecutor.martImportedReportList(getListFields(
               "{ sequence person { uuid } report { uuid } receivedAt submittedAt state errors }"),
               query));
-      if (!isAdmin) {
+      if (!isPlatformAdmin) {
         fail("Expected an Exception");
       }
       assertThat(martImportedReports.getTotalCount()).isOne();
       assertThat(martImportedReports.getList()).hasSize(1);
     } catch (Exception expectedException) {
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         fail("Unexpected Exception", expectedException);
       }
     }
   }
 
   private void testMartImportedReportsHistory(Person user) {
-    final boolean isAdmin = user.getPosition().getType() == PositionType.ADMINISTRATOR;
+    final boolean isPlatformAdmin =
+        user.getPosition().getType() == PositionType.PLATFORM_ADMINISTRATOR;
 
     try {
       final MartImportedReportSearchQueryInput query =
@@ -64,13 +66,13 @@ class MartImportedReportsResourceTest extends AnetApplicationTest {
           t -> queryExecutor.martImportedReportList(getListFields(
               "{ sequence person { uuid } report { uuid } receivedAt submittedAt state errors }"),
               query));
-      if (!isAdmin) {
+      if (!isPlatformAdmin) {
         fail("Expected an Exception");
       }
       assertThat(martImportedReports.getTotalCount()).isOne();
       assertThat(martImportedReports.getList()).hasSize(1);
     } catch (Exception expectedException) {
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         fail("Unexpected Exception", expectedException);
       }
     }

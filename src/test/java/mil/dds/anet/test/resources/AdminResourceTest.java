@@ -78,7 +78,7 @@ class AdminResourceTest extends AnetApplicationTest {
 
   private void saveSettings(Person user) {
     final Position position = user.getPosition();
-    final boolean isAdmin = position.getType() == PositionType.ADMINISTRATOR;
+    final boolean isPlatformAdmin = position.getType() == PositionType.PLATFORM_ADMINISTRATOR;
 
     final List<AdminSetting> settings =
         withCredentials(getDomainUsername(user), t -> queryExecutor.adminSettings("{ key value }"));
@@ -90,20 +90,21 @@ class AdminResourceTest extends AnetApplicationTest {
     try {
       final Integer nrUpdated = withCredentials(getDomainUsername(user),
           t -> mutationExecutor.saveAdminSettings("", input));
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         assertThat(nrUpdated).isEqualTo(input.size());
       } else {
         fail("Expected an Exception");
       }
     } catch (Exception expectedException) {
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         fail("Unexpected Exception", expectedException);
       }
     }
   }
 
   private void clearCache(Person user) {
-    final boolean isAdmin = user.getPosition().getType() == PositionType.ADMINISTRATOR;
+    final boolean isPlatformAdmin =
+        user.getPosition().getType() == PositionType.PLATFORM_ADMINISTRATOR;
 
     // Cache a person
     personDao.findByDomainUsername(getDomainUsername(user), true);
@@ -111,31 +112,32 @@ class AdminResourceTest extends AnetApplicationTest {
     try {
       final String result =
           withCredentials(getDomainUsername(user), t -> mutationExecutor.clearCache(""));
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         assertThat(result).isEqualTo(AnetConstants.USERCACHE_MESSAGE);
       } else {
         fail("Expected an Exception");
       }
     } catch (Exception expectedException) {
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         fail("Unexpected Exception", expectedException);
       }
     }
   }
 
   private void reloadDictionary(Person user) {
-    final boolean isAdmin = user.getPosition().getType() == PositionType.ADMINISTRATOR;
+    final boolean isPlatformAdmin =
+        user.getPosition().getType() == PositionType.PLATFORM_ADMINISTRATOR;
 
     try {
       final String result =
           withCredentials(getDomainUsername(user), t -> mutationExecutor.reloadDictionary(""));
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         assertThat(result).isEqualTo(AnetConstants.DICTIONARY_RELOAD_SUCCEEDED_MESSAGE);
       } else {
         fail("Expected an Exception");
       }
     } catch (Exception expectedException) {
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         fail("Unexpected Exception", expectedException);
       }
     }
@@ -146,19 +148,20 @@ class AdminResourceTest extends AnetApplicationTest {
         "user { uuid rank familyName givenName } activity { time ip request }";
     final String fields =
         String.format("{ byActivity { %1$s } byUser { %1$s } }", recentActivityFields);
-    final boolean isAdmin = user.getPosition().getType() == PositionType.ADMINISTRATOR;
+    final boolean isPlatformAdmin =
+        user.getPosition().getType() == PositionType.PLATFORM_ADMINISTRATOR;
 
     try {
       final RecentActivities recentActivities =
           withCredentials(getDomainUsername(user), t -> queryExecutor.recentActivities(fields));
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         assertThat(recentActivities.getByUser()).isNotEmpty();
         assertThat(recentActivities.getByActivity()).isNotEmpty();
       } else {
         fail("Expected an Exception");
       }
     } catch (Exception expectedException) {
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         fail("Unexpected Exception", expectedException);
       }
     }

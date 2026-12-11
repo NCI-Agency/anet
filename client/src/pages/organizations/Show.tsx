@@ -270,9 +270,9 @@ const OrganizationShow = ({ pageDispatchers }: OrganizationShowProps) => {
   const allTasks = data?.taskList?.list ?? []
   const allEventSeries = data?.eventSeriesList?.list ?? []
 
-  const isTenantAdmin = currentUser?.isTenantAdmin()
+  const isAdmin = currentUser?.isAdmin()
   const canAdministrateOrg =
-    isTenantAdmin ||
+    isAdmin ||
     currentUser?.hasAdministrativePermissionsForOrganization(organization)
   const attachmentsEnabled = !Settings.fields.attachment.featureDisabled
   const avatar =
@@ -343,7 +343,7 @@ const OrganizationShow = ({ pageDispatchers }: OrganizationShowProps) => {
   ].join(" ")
   const action = (
     <>
-      {isTenantAdmin && (
+      {isAdmin && (
         <Link
           id="mergeWithOther"
           to="/admin/merge/organizations"
@@ -353,7 +353,7 @@ const OrganizationShow = ({ pageDispatchers }: OrganizationShowProps) => {
           Merge with other organization
         </Link>
       )}
-      {currentUser?.isAdmin() && (
+      {currentUser?.isPlatformAdmin() && (
         <Button
           id="transferToTenant"
           variant="outline-secondary"
@@ -725,7 +725,7 @@ const OrganizationShow = ({ pageDispatchers }: OrganizationShowProps) => {
             refetch()
           }}
         />
-        {currentUser?.isAdmin() && (
+        {currentUser?.isPlatformAdmin() && (
           <TransferOrganizationModal
             organization={organization}
             showModal={showTransferModal}

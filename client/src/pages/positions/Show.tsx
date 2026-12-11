@@ -124,22 +124,22 @@ const PositionShow = ({ pageDispatchers }: PositionShowProps) => {
   const position = new Position(data ? data.position : {})
 
   const isSuperuser = position.type === Position.TYPE.SUPERUSER
-  const isTenantAdmin = currentUser?.isTenantAdmin()
   const isAdmin = currentUser?.isAdmin()
-  // Only an ANET administrator manages an ANET administrator position
-  const isProtectedAdminPosition =
-    position.type === Position.TYPE.ADMINISTRATOR && !isAdmin
+  const isPlatformAdmin = currentUser?.isPlatformAdmin()
+  // Only a platform administrator manages a platform administrator position
+  const isProtectedPlatformAdminPosition =
+    position.type === Position.TYPE.PLATFORM_ADMINISTRATOR && !isPlatformAdmin
   const canAdmin =
     // Admins can edit anybody
-    isAdmin ||
-    // Tenant admins can edit positions if not occupied by someone from a different tenant
-    (isTenantAdmin &&
-      !isProtectedAdminPosition &&
+    isPlatformAdmin ||
+    // ANET admins can edit positions if not occupied by someone from a different tenant
+    (isAdmin &&
+      !isProtectedPlatformAdminPosition &&
       utils.isFromNoOrSameTenant(currentUser, position.person))
   const canEdit =
     canAdmin ||
     // Superusers can edit positions if they have administrative permissions for the organization of the position
-    (!isProtectedAdminPosition &&
+    (!isProtectedPlatformAdminPosition &&
       position?.organization?.uuid &&
       currentUser.hasAdministrativePermissionsForOrganization(
         position.organization
@@ -149,7 +149,7 @@ const PositionShow = ({ pageDispatchers }: PositionShowProps) => {
     attachments?.some(a => a.uuid === position?.entityAvatar?.attachmentUuid) &&
     position.entityAvatar
   const canDelete =
-    isTenantAdmin &&
+    isAdmin &&
     position.status === Model.STATUS.INACTIVE &&
     position.uuid &&
     (!position.person || !position.person.uuid)
@@ -466,11 +466,11 @@ const PositionShow = ({ pageDispatchers }: PositionShowProps) => {
           <Fieldset title="Previous position holders" id="previous-people">
             <PreviousPeople
               history={position.previousPeople}
-              canEditHistory={isTenantAdmin}
+              canEditHistory={isAdmin}
               action={() => setShowEditHistoryModal(true)}
             />
           </Fieldset>
-          {isTenantAdmin && (
+          {isAdmin && (
             <EditHistory
               historyEntityType="person"
               parentEntityUuid={position.uuid}
@@ -490,7 +490,7 @@ const PositionShow = ({ pageDispatchers }: PositionShowProps) => {
                 Settings.fields.position.organizationsAdministrated.label
               )}
               action={
-                isTenantAdmin && (
+                isAdmin && (
                   <Button
                     onClick={() => setShowOrganizationsAdministratedModal(true)}
                     variant="outline-secondary"

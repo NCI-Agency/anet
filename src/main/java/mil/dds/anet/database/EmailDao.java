@@ -37,7 +37,7 @@ public class EmailDao extends AbstractDao {
           new StringBuilder("/* PendingEmailCheck */ SELECT * FROM \"pendingEmails\"");
       if (!Person.isSystemUser(user)) {
         sql.append(" WHERE \"tenantUuid\" = :tenantUuid");
-        if (AuthUtils.isAdmin(user)) {
+        if (AuthUtils.isPlatformAdmin(user)) {
           sql.append(" OR \"tenantUuid\" IS NULL");
         }
       }

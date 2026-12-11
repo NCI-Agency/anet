@@ -42,7 +42,7 @@ You should have the following information on hand for the installation:
 1. Add an application.yml and anet-dictionary.yml file with appropriate settings to the application folder (i.e. `/opt/anet`). Descriptions of each of the settings in `application.yml` can be found in the ANET Configuration section below.
 1. Modify application.yml following the ANET Configuration section below.
 1. Verify that your configuration file is valid with ```bin/anet check```
-1. Seed the Database: Run ```bin/anet init```. This will show you which options this command expects; there are four values you need to supply:
+1. Seed the Database: Run ```bin/anet init```. The administrator it creates is a platform administrator, who manages the tenants and can make others ANET administrators of a tenant. This will show you which options this command expects; there are four values you need to supply:
     * `--adminOrgName ADMINORGNAME` i.e. _Name of Administrator Organization_: This is the name of the Organization that will be created for the Administrator. We recommend using something like `ANET Administrators`.
     * `--adminPosName ADMINPOSNAME` i.e. _Name of Administrator Position_: This is the name of the position that will be created for the Administrator. We recommend `ANET Administrator`.
     * `--adminFamilyName ADMINFAMILYNAME` i.e. _Your Family Name_: This is the family name that will be set for the ANET Administrator, who you presumably are.

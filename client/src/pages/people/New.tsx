@@ -28,8 +28,8 @@ const PersonNew = ({ pageDispatchers }: PersonNewProps) => {
 
   const person = new Person()
 
-  if (currentUser?.isTenantAdmin() && !currentUser?.isAdmin()) {
-    // Tenant admin can only create new people in their own tenant
+  if (currentUser?.isAdmin() && !currentUser?.isPlatformAdmin()) {
+    // ANET admin can only create new people in their own tenant
     person.tenant = currentUser?.tenant
   }
   // mutates the object

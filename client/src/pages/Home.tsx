@@ -169,7 +169,7 @@ const HomeTiles = ({
   )
 
   function getQueriesForUser(currentUser) {
-    if (currentUser.isAdmin()) {
+    if (currentUser.isPlatformAdmin()) {
       return adminQueries(currentUser)
     } else if (currentUser.position && currentUser.position.isApprover) {
       return approverQueries(currentUser)
@@ -681,12 +681,13 @@ const Home = ({
         />
       </Fieldset>
 
-      {!Settings.automaticallyAllowAllNewUsers && currentUser?.isAdmin() && (
-        <UsersPendingVerification
-          pageDispatchers={pageDispatchers}
-          clearSearchQuery={clearSearchQuery}
-        />
-      )}
+      {!Settings.automaticallyAllowAllNewUsers &&
+        currentUser?.isPlatformAdmin() && (
+          <UsersPendingVerification
+            pageDispatchers={pageDispatchers}
+            clearSearchQuery={clearSearchQuery}
+          />
+        )}
 
       {!_isEmpty(currentUser?.position?.tenantsAdministrated) && (
         <PendingTenantAccessRequests />

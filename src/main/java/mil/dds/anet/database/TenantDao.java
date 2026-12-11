@@ -399,15 +399,14 @@ public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
         + " FROM positions"
         + " INNER JOIN \"peoplePositions\" ON \"peoplePositions\".\"positionUuid\" = positions.uuid"
         + " INNER JOIN people ON people.uuid = \"peoplePositions\".\"personUuid\""
-        + " WHERE positions.type = :tenantAdminType"
+        + " WHERE positions.type = :adminType"
         + " AND \"peoplePositions\".primary IS TRUE AND \"peoplePositions\".\"endedAt\" IS NULL"
         + " AND people.\"user\" IS TRUE AND people.\"ownerTenantUuid\" IN ( <foreignKeys> )"
         + " ORDER BY positions.name, positions.uuid";
     private static final Map<String, Object> additionalParams = new HashMap<>();
 
     static {
-      additionalParams.put("tenantAdminType",
-          DaoUtils.getEnumId(Position.PositionType.TENANT_ADMINISTRATOR));
+      additionalParams.put("adminType", DaoUtils.getEnumId(Position.PositionType.ADMINISTRATOR));
     }
 
     public TenantAdministrativePositionsBatcher() {
@@ -436,11 +435,11 @@ public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
           + " AND people.\"user\" IS TRUE"
           + " INNER JOIN \"peoplePositions\" ON \"peoplePositions\".\"personUuid\" = people.uuid"
           + " INNER JOIN positions ON positions.uuid = \"peoplePositions\".\"positionUuid\""
-          + " WHERE positions.uuid = :positionUuid AND positions.type = :tenantAdminType"
+          + " WHERE positions.uuid = :positionUuid AND positions.type = :adminType"
           + " AND \"peoplePositions\".primary IS TRUE AND \"peoplePositions\".\"endedAt\" IS NULL"
           + " ORDER BY tenants.name";
       return handle.createQuery(sql).bind("positionUuid", positionUuid)
-          .bind("tenantAdminType", DaoUtils.getEnumId(Position.PositionType.TENANT_ADMINISTRATOR))
+          .bind("adminType", DaoUtils.getEnumId(Position.PositionType.ADMINISTRATOR))
           .map(new TenantMapper()).list();
     } finally {
       closeDbHandle(handle);

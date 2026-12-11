@@ -130,7 +130,7 @@ class TenantHistoryTest extends AnetApplicationTest {
 
     // An access request email belongs to the requested tenant
     final mil.dds.anet.beans.Tenant otherTenant = tenantDao.getByName(OTHER_TENANT).getFirst();
-    personDao.sendEmailToTenantAdministrators(otherTenant, new TenantAccessRequestEmail());
+    personDao.sendEmailToAdministrators(otherTenant, new TenantAccessRequestEmail());
     final List<AnetEmail> requested = emailDao.getAll();
     assertThat(requested).hasSize(nrQueued + 2);
     assertThat(requested.getLast().getTenantUuid()).isEqualTo(otherTenant.getUuid());

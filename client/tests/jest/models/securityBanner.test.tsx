@@ -8,7 +8,7 @@ const Wrapper = connection => {
   const currentUser = {
     uuid: "unit_test_uuid",
     name: "unit_test",
-    isAdmin: () => false
+    isPlatformAdmin: () => false
   }
 
   return (

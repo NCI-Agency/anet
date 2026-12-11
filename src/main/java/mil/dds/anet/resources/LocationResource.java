@@ -217,12 +217,12 @@ public class LocationResource {
     final Person user = DaoUtils.getUserFromContext(context);
     final Location loserLocation = dao.getByUuid(loserUuid);
 
-    AuthUtils.assertTenantAdministrator(user);
+    AuthUtils.assertAdministrator(user);
     final Location existingWinnerLocation = dao.getByUuid(DaoUtils.getUuid(winnerLocation));
     // TP-39: only locations of the same tenant can be merged
     TenantUtils.assertSameOwner(existingWinnerLocation, loserLocation);
     // TP-04: owned by the tenant the administrator acts for
-    AuthUtils.assertTenantAdministratorForAll(user, loserLocation, existingWinnerLocation);
+    AuthUtils.assertAdministratorForAll(user, loserLocation, existingWinnerLocation);
     assertApproversInTenant(existingWinnerLocation.getOwnerTenantUuid(), winnerLocation);
     // Check that given two locations can be merged
     areLocationsMergeable(winnerLocation, loserLocation);

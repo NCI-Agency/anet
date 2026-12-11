@@ -441,14 +441,14 @@ export const searchFilters = function (
           options: [
             Position.TYPE.REGULAR,
             Position.TYPE.SUPERUSER,
-            Position.TYPE.TENANT_ADMINISTRATOR,
-            Position.TYPE.ADMINISTRATOR
+            Position.TYPE.ADMINISTRATOR,
+            Position.TYPE.PLATFORM_ADMINISTRATOR
           ],
           labels: [
             Settings.fields.regular.position.name,
             Settings.fields.superuser.position.name,
-            Settings.fields.tenantAdministrator.position.name,
-            Settings.fields.administrator.position.name
+            Settings.fields.administrator.position.name,
+            Settings.fields.platformAdministrator.position.name
           ]
         }
       },
@@ -527,14 +527,14 @@ export const searchFilters = function (
           options: [
             Position.TYPE.REGULAR,
             Position.TYPE.SUPERUSER,
-            Position.TYPE.TENANT_ADMINISTRATOR,
-            Position.TYPE.ADMINISTRATOR
+            Position.TYPE.ADMINISTRATOR,
+            Position.TYPE.PLATFORM_ADMINISTRATOR
           ],
           labels: [
             Settings.fields.regular.position.name,
             Settings.fields.superuser.position.name,
-            Settings.fields.tenantAdministrator.position.name,
-            Settings.fields.administrator.position.name
+            Settings.fields.administrator.position.name,
+            Settings.fields.platformAdministrator.position.name
           ]
         }
       },

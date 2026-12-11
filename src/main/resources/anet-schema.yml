@@ -714,7 +714,7 @@ properties:
     type: object
     additionalProperties: false
     required: [task, attachment, authorizationGroup, eventSeries, event, report, person,
-               position, organization, tenant, advisor, interlocutor, regular, superuser, tenantAdministrator, administrator]
+               position, organization, tenant, advisor, interlocutor, regular, superuser, administrator, platformAdministrator]
     properties:
 
       task:
@@ -1377,10 +1377,10 @@ properties:
       superuser:
         "$ref": "#/$defs/privilegedPosition"
 
-      tenantAdministrator:
+      administrator:
         "$ref": "#/$defs/privilegedPosition"
 
-      administrator:
+      platformAdministrator:
         "$ref": "#/$defs/privilegedPosition"
 
   pinned_ORGs:

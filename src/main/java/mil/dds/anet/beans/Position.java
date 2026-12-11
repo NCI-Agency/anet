@@ -26,7 +26,7 @@ public class Position extends AbstractEmailableAnetBean
     implements RelatableObject, SubscribableObject, WithStatus {
 
   public enum PositionType {
-    REGULAR, SUPERUSER, TENANT_ADMINISTRATOR, ADMINISTRATOR
+    REGULAR, SUPERUSER, ADMINISTRATOR, PLATFORM_ADMINISTRATOR
   }
 
   public static enum SuperuserType {

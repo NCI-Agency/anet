@@ -50,7 +50,7 @@ public class PreferencesResource {
   public Integer updatePreferences(@GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "preferences") List<Preference> preferences) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertAdministrator(user);
+    AuthUtils.assertPlatformAdministrator(user);
     int numRows = 0;
     for (Preference preference : preferences) {
       numRows += dao.updatePreferenceValue(preference);

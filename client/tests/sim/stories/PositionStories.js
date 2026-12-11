@@ -125,8 +125,8 @@ function getPositionType() {
     : fuzzy.withProbability(0.9)
       ? Position.TYPE.SUPERUSER
       : fuzzy.withProbability(0.9)
-        ? Position.TYPE.TENANT_ADMINISTRATOR
-        : Position.TYPE.ADMINISTRATOR
+        ? Position.TYPE.ADMINISTRATOR
+        : Position.TYPE.PLATFORM_ADMINISTRATOR
 }
 
 function getPositionRole() {
@@ -540,7 +540,7 @@ const deletePersonFromPosition = async function (user) {
       !(p.person.users ?? []).some(
         u => u.domainUsername === specialUser.name
       ) &&
-      p.type !== Position.TYPE.ADMINISTRATOR
+      p.type !== Position.TYPE.PLATFORM_ADMINISTRATOR
   )
   const position = faker.helpers.arrayElement(positions)
 

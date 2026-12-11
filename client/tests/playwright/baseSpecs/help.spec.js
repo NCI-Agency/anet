@@ -10,11 +10,11 @@ test.describe(() => {
     Help = new HelpPageObject(page)
   })
   const ERIN_SUPERUSERS = ["CTR Rebecca Beccabon", "CIV Jacob Jacobson"]
-  const ERIN_TENANT_ADMINS = ["CIV Mads Madsen"]
-  const ERIN_ADMINS = ["CIV Arthur Dmin", "CIV Michael Scott"]
+  const ERIN_ADMINS = ["CIV Mads Madsen"]
+  const ERIN_PLATFORM_ADMINS = ["CIV Arthur Dmin", "CIV Michael Scott"]
   const HELP_TEXT = "This is a help text"
   test.describe("When checking the help page", () => {
-    test("Should see links to the user's superusers, tenant administrators and administrators", async () => {
+    test("Should see links to the user's superusers, ANET administrators and platform administrators", async () => {
       await Help.open()
       const superusers = await Help.getSuperuserLinks()
       for (const name of ERIN_SUPERUSERS) {
@@ -24,15 +24,15 @@ test.describe(() => {
         await expect(link).toBeVisible()
         await expect(link).toHaveText(name)
       }
-      const tenantAdministrators = await Help.getTenantAdministratorLinks()
-      for (const name of ERIN_TENANT_ADMINS) {
-        const link = tenantAdministrators.filter({ hasText: name })
-        await expect(link).toBeVisible()
-        await expect(link).toHaveText(name)
-      }
       const administrators = await Help.getAdministratorLinks()
       for (const name of ERIN_ADMINS) {
         const link = administrators.filter({ hasText: name })
+        await expect(link).toBeVisible()
+        await expect(link).toHaveText(name)
+      }
+      const platformAdministrators = await Help.getPlatformAdministratorLinks()
+      for (const name of ERIN_PLATFORM_ADMINS) {
+        const link = platformAdministrators.filter({ hasText: name })
         await expect(link).toBeVisible()
         await expect(link).toHaveText(name)
       }

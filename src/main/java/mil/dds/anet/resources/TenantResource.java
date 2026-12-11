@@ -62,7 +62,7 @@ public class TenantResource {
   public Tenant createTenant(@GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "tenant") Tenant t) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertAdministrator(user);
+    AuthUtils.assertPlatformAdministrator(user);
     assertDefaultApprovalOrganizationInTenant(t);
     final Tenant created = tenantDao.insert(t);
 
@@ -105,9 +105,10 @@ public class TenantResource {
           tenantDao.getAccessRequestsForTenant(engine.getContext(), t.getUuid()).join();
       Utils.addRemoveElementsByUuid(existingAccessRequests, t.getAccessRequests(), null,
           oldPerson -> {
-            // Tenant admins can only update access requests for their own tenant
-            if (!AuthUtils.isAdmin(user) && !Objects.equals(DaoUtils.getUuid(user.getTenant()),
-                DaoUtils.getUuid(oldPerson.getTenantAccessRequest()))) {
+            // ANET admins can only update access requests for their own tenant
+            if (!AuthUtils.isPlatformAdmin(user)
+                && !Objects.equals(DaoUtils.getUuid(user.getTenant()),
+                    DaoUtils.getUuid(oldPerson.getTenantAccessRequest()))) {
               throw new ResponseStatusException(HttpStatus.FORBIDDEN, AuthUtils.UNAUTH_MESSAGE);
             }
 
@@ -238,15 +239,15 @@ public class TenantResource {
   }
 
   /**
-   * @return the tenant, if the user is an ANET administrator or holds an administrative position of
-   *         the tenant
+   * @return the tenant, if the user is a platform administrator or holds an administrative position
+   *         of the tenant
    */
   private Tenant assertCanAdministrateTenant(Person user, String tenantUuid) {
     final Tenant tenant = tenantDao.getByUuid(tenantUuid);
     if (tenant == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Tenant not found");
     }
-    if (!AuthUtils.isAdmin(user)) {
+    if (!AuthUtils.isPlatformAdmin(user)) {
       final List<Position> administrativePositions =
           tenantDao.getAdministrativePositionsForTenant(engine.getContext(), tenantUuid).join();
       final Position userPosition = DaoUtils.getPosition(user);

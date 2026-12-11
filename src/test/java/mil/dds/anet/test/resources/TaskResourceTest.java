@@ -511,7 +511,7 @@ public class TaskResourceTest extends AnetApplicationTest {
   private void createTask(Person user) {
     final String orgFields = "{ uuid shortName longName status identificationCode }";
     final Position position = user.getPosition();
-    final boolean isAdmin = position.getType() == PositionType.ADMINISTRATOR;
+    final boolean isPlatformAdmin = position.getType() == PositionType.PLATFORM_ADMINISTRATOR;
     final Organization organization = position.getOrganization();
 
     // interlocutor organization
@@ -529,14 +529,14 @@ public class TaskResourceTest extends AnetApplicationTest {
     try {
       final Task createdTask = withCredentials(getDomainUsername(user),
           t -> mutationExecutor.createTask(FIELDS, taskInterlocutorInput));
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         assertThat(createdTask).isNotNull();
         assertThat(createdTask.getUuid()).isNotNull();
       } else {
         fail("Expected an Exception");
       }
     } catch (Exception expectedException) {
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         fail("Unexpected Exception", expectedException);
       }
     }
@@ -549,14 +549,14 @@ public class TaskResourceTest extends AnetApplicationTest {
     try {
       final Task createdTask = withCredentials(getDomainUsername(user),
           t -> mutationExecutor.createTask(FIELDS, taskOwnInput));
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         assertThat(createdTask).isNotNull();
         assertThat(createdTask.getUuid()).isNotNull();
       } else {
         fail("Expected an Exception");
       }
     } catch (Exception expectedException) {
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         fail("Unexpected Exception", expectedException);
       }
     }
@@ -578,14 +578,14 @@ public class TaskResourceTest extends AnetApplicationTest {
     try {
       final Task createdTask = withCredentials(getDomainUsername(user),
           t -> mutationExecutor.createTask(FIELDS, taskOtherInput));
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         assertThat(createdTask).isNotNull();
         assertThat(createdTask.getUuid()).isNotNull();
       } else {
         fail("Expected an Exception");
       }
     } catch (Exception expectedException) {
-      if (isAdmin) {
+      if (isPlatformAdmin) {
         fail("Unexpected Exception", expectedException);
       }
     }

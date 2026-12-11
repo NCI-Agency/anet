@@ -45,7 +45,7 @@ public class EventSeriesResource {
     if (ownerTenantUuid != null && !AuthUtils.isInActingTenant(user, ownerTenantUuid)) {
       return false;
     }
-    return AuthUtils.isTenantAdmin(user)
+    return AuthUtils.isAdmin(user)
         || AuthUtils.canAdministrateOrg(user, eventSeries.getAdminOrgUuid());
   }
 
@@ -141,14 +141,14 @@ public class EventSeriesResource {
       @GraphQLArgument(name = "loserUuid") String loserUuid,
       @GraphQLArgument(name = "winnerEventSeries") EventSeries winnerEventSeries) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertTenantAdministrator(user);
+    AuthUtils.assertAdministrator(user);
 
     final var loserEventSeries = dao.getByUuid(loserUuid);
     final var existingWinnerEventSeries = dao.getByUuid(DaoUtils.getUuid(winnerEventSeries));
     // TP-39: only event series of the same tenant can be merged
     TenantUtils.assertSameOwner(existingWinnerEventSeries, loserEventSeries);
     // TP-04: owned by the tenant the administrator acts for
-    AuthUtils.assertTenantAdministratorForAll(user, loserEventSeries, existingWinnerEventSeries);
+    AuthUtils.assertAdministratorForAll(user, loserEventSeries, existingWinnerEventSeries);
     // TP-30: the administrative organization grants edit rights, so it must be the owner's
     TenantUtils.assertSameTenant(existingWinnerEventSeries.getOwnerTenantUuid(),
         OrganizationDao.TABLE_NAME, winnerEventSeries.getAdminOrgUuid(),

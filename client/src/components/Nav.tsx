@@ -224,8 +224,8 @@ const Navigation = ({
   const externalDocumentationUrlText =
     appSettings.EXTERNAL_DOCUMENTATION_LINK_TEXT
 
+  const isPlatformAdmin = currentUser?.isPlatformAdmin()
   const isAdmin = currentUser?.isAdmin()
-  const isTenantAdmin = currentUser?.isTenantAdmin()
 
   const routerLocation = useLocation()
   const path = routerLocation.pathname
@@ -413,7 +413,7 @@ const Navigation = ({
               My Communities
             </SidebarLink>
           )}
-          {(isAdmin ||
+          {(isPlatformAdmin ||
             !_isEmpty(currentUser?.position?.organizationsAdministrated)) && (
             <SidebarLink
               id="my-events-nav"
@@ -488,7 +488,7 @@ const Navigation = ({
         Daily Rollup
       </SidebarLink>
 
-      {isTenantAdmin && (
+      {isAdmin && (
         <Nav.Item>
           <SidebarLink
             id="admin-pages"
@@ -539,7 +539,7 @@ const Navigation = ({
                     </SidebarContainer>
                   ))}
                 </NavDropdown>
-                {isAdmin && (
+                {isPlatformAdmin && (
                   <SidebarLink
                     id="audit-trail"
                     linkTo="/admin/auditTrail"
@@ -575,7 +575,7 @@ const Navigation = ({
                   handleOnClick={resetPages}
                   isActive={inTenants}
                 >
-                  {isAdmin ? (
+                  {isPlatformAdmin ? (
                     "Tenants"
                   ) : (
                     <>

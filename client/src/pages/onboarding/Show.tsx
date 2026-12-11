@@ -105,7 +105,7 @@ const OnboardingShow = ({ pageDispatchers }: OnboardingShowProps) => {
     <div>
       <Alert variant="warning">
         Your access to ANET has been requested. Your account is pending approval
-        by a Tenant administrator.
+        by an ANET administrator.
       </Alert>
       <Messages error={stateError} success={stateSuccess} />
       <div className="form-horizontal">

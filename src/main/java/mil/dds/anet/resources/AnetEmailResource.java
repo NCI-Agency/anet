@@ -26,7 +26,7 @@ public class AnetEmailResource {
       @GraphQLArgument(name = "pageNum", defaultValue = "0") int pageNum,
       @GraphQLArgument(name = "pageSize", defaultValue = "0") int pageSize) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertTenantAdministrator(user);
+    AuthUtils.assertAdministrator(user);
     return emailDao.getAll(user, pageNum, pageSize);
   }
 

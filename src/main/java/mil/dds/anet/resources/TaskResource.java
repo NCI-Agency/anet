@@ -172,7 +172,7 @@ public class TaskResource {
     // Check for loops in the hierarchy
     checkForLoops(t.getUuid(), t.getParentTaskUuid());
 
-    if (!AuthUtils.isTenantAdmin(user)
+    if (!AuthUtils.isAdmin(user)
         && !AuthUtils.isSuperUserThatCanEditAllOrganizationsOrTasks(user)) {
       // Check if user holds a responsible position for the task that will be
       // modified with the parent task update
@@ -213,7 +213,7 @@ public class TaskResource {
       }
 
       // Update positions:
-      if (AuthUtils.isTenantAdmin(user) && t.getResponsiblePositions() != null) {
+      if (AuthUtils.isAdmin(user) && t.getResponsiblePositions() != null) {
         logger.debug("Editing responsible positions for {}", t);
         final List<Position> existingResponsiblePositions =
             dao.getResponsiblePositionsForTask(engine.getContext(), DaoUtils.getUuid(t)).join();
@@ -285,14 +285,14 @@ public class TaskResource {
       @GraphQLArgument(name = "loserUuid") String loserUuid,
       @GraphQLArgument(name = "winnerTask") Task winnerTask) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertTenantAdministrator(user);
+    AuthUtils.assertAdministrator(user);
 
     final var loserTask = dao.getByUuid(loserUuid);
     final var existingWinnerTask = dao.getByUuid(DaoUtils.getUuid(winnerTask));
     // TP-39: only objectives of the same tenant can be merged
     TenantUtils.assertSameOwner(existingWinnerTask, loserTask);
     // TP-04: owned by the tenant the administrator acts for
-    AuthUtils.assertTenantAdministratorForAll(user, loserTask, existingWinnerTask);
+    AuthUtils.assertAdministratorForAll(user, loserTask, existingWinnerTask);
     assertBindingsInTenant(existingWinnerTask.getOwnerTenantUuid(), winnerTask);
     checkWhetherTasksAreMergeable(winnerTask, loserTask);
     // Check for loops in the hierarchy

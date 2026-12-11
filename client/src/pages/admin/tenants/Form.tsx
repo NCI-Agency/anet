@@ -127,7 +127,7 @@ const TenantForm = ({
       }
     }
   }
-  if (currentUser?.isAdmin()) {
+  if (currentUser?.isPlatformAdmin()) {
     if (edit) {
       peopleFilters = {
         ...peopleFilters,

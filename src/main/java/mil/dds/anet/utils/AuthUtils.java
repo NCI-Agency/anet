@@ -34,17 +34,17 @@ public class AuthUtils {
 
   private AuthUtils() {}
 
-  public static void assertAdministrator(Person user) {
+  public static void assertPlatformAdministrator(Person user) {
     logger.debug("Asserting admin status for {}", user);
-    if (isAdmin(user)) {
+    if (isPlatformAdmin(user)) {
       return;
     }
     throw new ResponseStatusException(HttpStatus.FORBIDDEN, UNAUTH_MESSAGE);
   }
 
-  public static void assertTenantAdministrator(Person user) {
-    logger.debug("Asserting tenant admin status for {}", user);
-    if (isTenantAdmin(user)) {
+  public static void assertAdministrator(Person user) {
+    logger.debug("Asserting ANET admin status for {}", user);
+    if (isAdmin(user)) {
       return;
     }
     throw new ResponseStatusException(HttpStatus.FORBIDDEN, UNAUTH_MESSAGE);
@@ -66,33 +66,33 @@ public class AuthUtils {
   }
 
   /**
-   * @return whether the user is an ANET administrator acting for the tenant that owns a record
+   * @return whether the user is a platform administrator acting for the tenant that owns a record
+   */
+  public static boolean isPlatformAdminFor(Person user, String ownerTenantUuid) {
+    return isPlatformAdmin(user) && isInActingTenant(user, ownerTenantUuid);
+  }
+
+  /**
+   * @return whether the user is an administrator acting for the tenant that owns a record
    */
   public static boolean isAdminFor(Person user, String ownerTenantUuid) {
     return isAdmin(user) && isInActingTenant(user, ownerTenantUuid);
   }
 
-  /**
-   * @return whether the user is a (tenant) administrator acting for the tenant that owns a record
-   */
-  public static boolean isTenantAdminFor(Person user, String ownerTenantUuid) {
-    return isTenantAdmin(user) && isInActingTenant(user, ownerTenantUuid);
-  }
-
-  public static void assertTenantAdministratorFor(Person user, String ownerTenantUuid) {
-    logger.debug("Asserting tenant admin status for {} in tenant {}", user, ownerTenantUuid);
-    if (!isTenantAdminFor(user, ownerTenantUuid)) {
+  public static void assertAdministratorFor(Person user, String ownerTenantUuid) {
+    logger.debug("Asserting ANET admin status for {} in tenant {}", user, ownerTenantUuid);
+    if (!isAdminFor(user, ownerTenantUuid)) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, UNAUTH_MESSAGE);
     }
   }
 
   /**
-   * Assert that the user is a (tenant) administrator acting for the owning tenant of every given
-   * record (e.g. both sides of a merge); a missing record or owner is refused.
+   * Assert that the user is an administrator acting for the owning tenant of every given record
+   * (e.g. both sides of a merge); a missing record or owner is refused.
    */
-  public static void assertTenantAdministratorForAll(Person user, WithOwnerTenant... records) {
+  public static void assertAdministratorForAll(Person user, WithOwnerTenant... records) {
     for (final WithOwnerTenant owned : records) {
-      assertTenantAdministratorFor(user, owned == null ? null : owned.getOwnerTenantUuid());
+      assertAdministratorFor(user, owned == null ? null : owned.getOwnerTenantUuid());
     }
   }
 
@@ -129,12 +129,12 @@ public class AuthUtils {
           user);
       return false;
     }
-    if (position.getType() == PositionType.ADMINISTRATOR) {
+    if (position.getType() == PositionType.PLATFORM_ADMINISTRATOR) {
       logger.debug("User {} is an administrator, can automatically administrate org", user);
       return true;
     }
-    if (position.getType() == PositionType.TENANT_ADMINISTRATOR) {
-      logger.debug("User {} is a tenant administrator, can automatically administrate org", user);
+    if (position.getType() == PositionType.ADMINISTRATOR) {
+      logger.debug("User {} is an ANET administrator, can automatically administrate org", user);
       return true;
     }
     logger.debug("Position for user {} is {}", user, position);
@@ -174,8 +174,8 @@ public class AuthUtils {
    * first saves looking up the owner of the record for everyone else.
    */
   private static boolean isPrivileged(final Position position) {
-    return position.getType() == PositionType.ADMINISTRATOR
-        || position.getType() == PositionType.TENANT_ADMINISTRATOR
+    return position.getType() == PositionType.PLATFORM_ADMINISTRATOR
+        || position.getType() == PositionType.ADMINISTRATOR
         || position.getType() == PositionType.SUPERUSER;
   }
 
@@ -190,7 +190,7 @@ public class AuthUtils {
 
   public static boolean canCreateSubOrg(final Person user, final String parentOrganizationUuid) {
     // Admins can create any organization
-    if (AuthUtils.isTenantAdmin(user)) {
+    if (AuthUtils.isAdmin(user)) {
       return true;
     }
 
@@ -221,13 +221,12 @@ public class AuthUtils {
       logger.debug("Task {} is not owned by the acting tenant of {}", taskUuid, user);
       return false;
     }
-    if (position.getType() == PositionType.ADMINISTRATOR) {
+    if (position.getType() == PositionType.PLATFORM_ADMINISTRATOR) {
       logger.debug("User {} is an administrator, is automatically responsible for task", user);
       return true;
     }
-    if (position.getType() == PositionType.TENANT_ADMINISTRATOR) {
-      logger.debug("User {} is a tenant administrator, is automatically responsible for task",
-          user);
+    if (position.getType() == PositionType.ADMINISTRATOR) {
+      logger.debug("User {} is an ANET administrator, is automatically responsible for task", user);
       return true;
     }
     logger.debug("Position for user {} is {}", user, position);
@@ -263,7 +262,7 @@ public class AuthUtils {
 
   public static boolean canCreateSubTask(final Person user, final String parentTaskUuid) {
     // Admins can create any task
-    if (AuthUtils.isTenantAdmin(user)) {
+    if (AuthUtils.isAdmin(user)) {
       return true;
     }
 
@@ -286,8 +285,8 @@ public class AuthUtils {
   public static boolean isSuperuser(Person user) {
     Position position = DaoUtils.getPosition(user);
     return position != null && (position.getType() == PositionType.SUPERUSER
-        || position.getType() == PositionType.TENANT_ADMINISTRATOR
-        || position.getType() == PositionType.ADMINISTRATOR);
+        || position.getType() == PositionType.ADMINISTRATOR
+        || position.getType() == PositionType.PLATFORM_ADMINISTRATOR);
   }
 
   public static boolean isEnhancedSuperuser(Person user) {
@@ -296,15 +295,15 @@ public class AuthUtils {
         && position.getSuperuserType() != Position.SuperuserType.REGULAR);
   }
 
-  public static boolean isTenantAdmin(Person user) {
-    Position position = DaoUtils.getPosition(user);
-    return (position != null) && (position.getType() == PositionType.TENANT_ADMINISTRATOR
-        || position.getType() == PositionType.ADMINISTRATOR);
-  }
-
   public static boolean isAdmin(Person user) {
     Position position = DaoUtils.getPosition(user);
-    return (position != null) && (position.getType() == PositionType.ADMINISTRATOR);
+    return (position != null) && (position.getType() == PositionType.ADMINISTRATOR
+        || position.getType() == PositionType.PLATFORM_ADMINISTRATOR);
+  }
+
+  public static boolean isPlatformAdmin(Person user) {
+    Position position = DaoUtils.getPosition(user);
+    return (position != null) && (position.getType() == PositionType.PLATFORM_ADMINISTRATOR);
   }
 
   public static boolean isSuperUserThatCanEditAllOrganizationsOrTasks(Person user) {

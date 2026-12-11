@@ -55,7 +55,7 @@ public class AuthorizationGroupResource {
   public AuthorizationGroup createAuthorizationGroup(@GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "authorizationGroup") AuthorizationGroup a) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertTenantAdministrator(user);
+    AuthUtils.assertAdministrator(user);
     if (a.getName() == null || a.getName().trim().isEmpty()) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Community name must not be empty");
     }
@@ -90,7 +90,7 @@ public class AuthorizationGroupResource {
     TenantUtils.assertSameTenant(existing.getOwnerTenantUuid(), PositionDao.TABLE_NAME,
         a.getAdministrativePositions(), TenantUtils.BINDING_OUTSIDE_TENANT);
     // User has to be admin or must hold an administrative position for the community
-    if (!AuthUtils.isTenantAdmin(user)) {
+    if (!AuthUtils.isAdmin(user)) {
       final Position userPosition = DaoUtils.getPosition(user);
       final boolean canUpdate = existingAdministrativePositions.stream()
           .anyMatch(p -> Objects.equals(DaoUtils.getUuid(p), DaoUtils.getUuid(userPosition)));

@@ -495,10 +495,10 @@ function getPositionFilters(currentUser, mergeState, align) {
   const organizationUuid = mergeState[getOtherSide(align)]?.organization?.uuid
   const type =
     mergeState[getOtherSide(align)]?.type ??
-    (currentUser?.isAdmin()
+    (currentUser?.isPlatformAdmin()
       ? undefined
       : [
-          Position.TYPE.TENANT_ADMINISTRATOR,
+          Position.TYPE.ADMINISTRATOR,
           Position.TYPE.SUPERUSER,
           Position.TYPE.REGULAR
         ])
@@ -558,7 +558,7 @@ const PositionColumn = ({
           onChange={value => {
             value?.fixupFields()
             if (
-              !currentUser?.isAdmin() &&
+              !currentUser?.isPlatformAdmin() &&
               !utils.isFromNoOrSameTenant(currentUser, value?.person)
             ) {
               toast.warning(

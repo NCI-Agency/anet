@@ -56,9 +56,9 @@ interface TenantsListProps {
 
 const TenantsList = ({ pageDispatchers }: TenantsListProps) => {
   const { currentUser } = useContext(AppContext)
-  const isAdmin = currentUser?.isAdmin()
+  const isPlatformAdmin = currentUser?.isPlatformAdmin()
   const { loading, error, data } = API.useApiQuery(
-    isAdmin ? GQL_GET_TENANT_LIST : GQL_GET_MY_TENANTS
+    isPlatformAdmin ? GQL_GET_TENANT_LIST : GQL_GET_MY_TENANTS
   )
   const { done, result } = useBoilerplate({
     loading,
@@ -67,19 +67,20 @@ const TenantsList = ({ pageDispatchers }: TenantsListProps) => {
     searchProps: DEFAULT_SEARCH_PROPS,
     pageDispatchers
   })
-  usePageTitle(isAdmin ? "Tenants" : "My Tenant")
+  usePageTitle(isPlatformAdmin ? "Tenants" : "My Tenant")
   if (done) {
     return result
   }
   const tenants =
-    (isAdmin ? data?.tenantList : data?.me?.position?.tenantsAdministrated) ??
-    []
+    (isPlatformAdmin
+      ? data?.tenantList
+      : data?.me?.position?.tenantsAdministrated) ?? []
   return (
     <Fieldset
       id="tenantList"
-      title={isAdmin ? "Tenants" : "Tenant I administrate"}
+      title={isPlatformAdmin ? "Tenants" : "Tenant I administrate"}
       action={
-        isAdmin && (
+        isPlatformAdmin && (
           <Link
             id="newTenants"
             to={Tenant.pathForNew()}

@@ -253,8 +253,8 @@ public class NoteDao extends AnetBaseDao<Note, AbstractSearchQuery<?>> {
       final String ownerTenantUuid, final UpdateType updateType) {
     // Admins of the note's tenant always have access
     // Note that system user means this is called through e.g. a worker or a merge function
-    if (Person.isSystemUser(user) || (ownerTenantUuid == null ? AuthUtils.isAdmin(user)
-        : AuthUtils.isAdminFor(user, ownerTenantUuid))) {
+    if (Person.isSystemUser(user) || (ownerTenantUuid == null ? AuthUtils.isPlatformAdmin(user)
+        : AuthUtils.isPlatformAdminFor(user, ownerTenantUuid))) {
       return true;
     }
 

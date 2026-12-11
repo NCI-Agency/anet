@@ -50,8 +50,7 @@ public class EventResource {
     if (ownerTenantUuid != null && !AuthUtils.isInActingTenant(user, ownerTenantUuid)) {
       return false;
     }
-    return AuthUtils.isTenantAdmin(user)
-        || AuthUtils.canAdministrateOrg(user, event.getAdminOrgUuid());
+    return AuthUtils.isAdmin(user) || AuthUtils.canAdministrateOrg(user, event.getAdminOrgUuid());
   }
 
   public void assertPermission(final Person user, final Event event) {

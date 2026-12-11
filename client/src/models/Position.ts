@@ -47,8 +47,8 @@ export default class Position extends Model {
   static TYPE = {
     REGULAR: "REGULAR",
     SUPERUSER: "SUPERUSER",
-    TENANT_ADMINISTRATOR: "TENANT_ADMINISTRATOR",
-    ADMINISTRATOR: "ADMINISTRATOR"
+    ADMINISTRATOR: "ADMINISTRATOR",
+    PLATFORM_ADMINISTRATOR: "PLATFORM_ADMINISTRATOR"
   }
 
   static SUPERUSER_TYPE = {
@@ -177,10 +177,10 @@ export default class Position extends Model {
       return Settings.fields.regular.position.type
     } else if (type === Position.TYPE.SUPERUSER) {
       return Settings.fields.superuser.position.type
-    } else if (type === Position.TYPE.TENANT_ADMINISTRATOR) {
-      return Settings.fields.tenantAdministrator.position.type
     } else if (type === Position.TYPE.ADMINISTRATOR) {
       return Settings.fields.administrator.position.type
+    } else if (type === Position.TYPE.PLATFORM_ADMINISTRATOR) {
+      return Settings.fields.platformAdministrator.position.type
     }
   }
 

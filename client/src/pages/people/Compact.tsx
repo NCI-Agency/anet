@@ -232,10 +232,9 @@ const CompactPersonView = ({ pageDispatchers }: CompactPersonViewProps) => {
   const person = new Person(data ? data.person : {})
   const canAdmin =
     // Admins can see anybody's privileged fields
-    currentUser?.isAdmin() ||
-    // Tenant admins can see privileged fields of people without tenant or in their own tenant
-    (currentUser?.isTenantAdmin() &&
-      utils.isFromNoOrSameTenant(currentUser, person))
+    currentUser?.isPlatformAdmin() ||
+    // ANET admins can see privileged fields of people without tenant or in their own tenant
+    (currentUser?.isAdmin() && utils.isFromNoOrSameTenant(currentUser, person))
   const position = person.position
   const hasPosition = position?.uuid
   // Keys of fields which should span over 2 columns

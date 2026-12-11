@@ -603,7 +603,7 @@ export default class Model {
   }
 
   isAuthorizedForAssessment(user, assessmentKey, forReading) {
-    if (user.isAdmin()) {
+    if (user.isPlatformAdmin()) {
       return true
     }
     const assessmentConfig = this.getAssessmentConfigByKey(assessmentKey)

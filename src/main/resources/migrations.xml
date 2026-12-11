@@ -7886,6 +7886,17 @@
 		</createIndex>
 	</changeSet>
 
+	<changeSet id="keep-administrators-within-their-tenant" author="midmarch">
+		<comment>Administrators of a single-tenant ANET (type 3) become the ANET administrators
+			(type 2) of the initial tenant, which they were before multi-tenancy; type 3 is the new
+			platform administrator, who manages the tenants. Somebody needs to be made platform
+			administrator after the upgrade.</comment>
+		<update tableName="positions">
+			<column name="type" valueNumeric="2" />
+			<where>type = 3</where>
+		</update>
+	</changeSet>
+
 	<!-- Keep this change set as the last one in the change log;
 	     it will be re-run whenever it changes. -->
 	<changeSet id="set-up-full-text-search" runOnChange="true" author="gjvoosten">

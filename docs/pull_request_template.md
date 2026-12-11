@@ -8,10 +8,10 @@ Closes #
 #### Superuser changes
 -
 
-#### Tenant Admin changes
+#### Admin changes
 -
 
-#### Admin changes
+#### Platform admin changes
 -
 
 #### System admin changes

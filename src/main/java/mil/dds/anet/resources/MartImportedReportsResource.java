@@ -26,7 +26,7 @@ public class MartImportedReportsResource {
   public AnetBeanList<MartImportedReport> search(@GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "query") MartImportedReportSearchQuery query) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertTenantAdministrator(user);
+    AuthUtils.assertAdministrator(user);
     query.setPrincipal(user);
     query.setTenantUuid(user.getCurrentTenantUuid());
     return martImportedReportDao.search(query);

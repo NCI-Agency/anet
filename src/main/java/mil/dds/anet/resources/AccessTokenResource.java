@@ -31,7 +31,7 @@ public class AccessTokenResource {
   public AccessToken getByUuid(@GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "uuid") String uuid) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertTenantAdministrator(user);
+    AuthUtils.assertAdministrator(user);
     final AccessToken accessToken = accessTokenDao.getByUuid(uuid);
     if (accessToken == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Access token not found");
@@ -46,7 +46,7 @@ public class AccessTokenResource {
   public List<AccessToken> getAccessTokenList(@GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "tenantUuid") String tenantUuid) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertTenantAdministrator(user);
+    AuthUtils.assertAdministrator(user);
     return accessTokenDao.getByTenant(user.getCurrentTenantUuid());
   }
 
@@ -54,7 +54,7 @@ public class AccessTokenResource {
   public AccessToken createAccessToken(@GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "accessToken") AccessToken at) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertTenantAdministrator(user);
+    AuthUtils.assertAdministrator(user);
     at.setTenantUuid(user.getCurrentTenantUuid());
     final AccessToken created = accessTokenDao.insert(at);
 
@@ -73,7 +73,7 @@ public class AccessTokenResource {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Access token not found");
     }
 
-    AuthUtils.assertTenantAdministrator(user);
+    AuthUtils.assertAdministrator(user);
     if (!AuthUtils.isFromSameTenant(user, existing)) {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, AuthUtils.UNAUTH_MESSAGE);
     }
@@ -99,7 +99,7 @@ public class AccessTokenResource {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Access token not found");
     }
 
-    AuthUtils.assertTenantAdministrator(user);
+    AuthUtils.assertAdministrator(user);
     if (!AuthUtils.isFromSameTenant(user, existing)) {
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, AuthUtils.UNAUTH_MESSAGE);
     }

@@ -12,7 +12,7 @@ test.describe(() => {
   const ARTHURS_DRAFT_REPORT = "Test report with rich text"
   const ERINS_DRAFT_REPORT = "Erin's Draft report, ready for submission"
   const SEARCH_TITLE_TEXTS = [
-    "Search for People filtered on Holding Position As: Administrator, Status: Active",
+    "Search for People filtered on Holding Position As: Platform Administrator, Status: Active",
     "Search for Reports filtered on State: Approved or Published, Status: Active, Within Location: Kabul Hospital",
     "Search for Objectives filtered on Status: Active, Within Organization: EF 1"
   ]

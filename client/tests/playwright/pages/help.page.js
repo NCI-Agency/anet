@@ -11,12 +11,12 @@ class Help extends Page {
     return this.page.locator(".superusers-list").getByRole("link")
   }
 
-  async getTenantAdministratorLinks() {
-    return this.page.locator(".tenant-admins-list").getByRole("link")
-  }
-
   async getAdministratorLinks() {
     return this.page.locator(".admins-list").getByRole("link")
+  }
+
+  async getPlatformAdministratorLinks() {
+    return this.page.locator(".platform-admins-list").getByRole("link")
   }
 
   async getHelpText() {

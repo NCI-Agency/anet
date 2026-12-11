@@ -116,11 +116,12 @@ const LocationForm = ({
   const regularUsersCanCreateLocations = Settings.regularUsersCanCreateLocations
   const canEditName =
     (!edit && (regularUsersCanCreateLocations || currentUser.isSuperuser())) ||
-    (edit && currentUser.isTenantAdmin())
+    (edit && currentUser.isAdmin())
   const attachmentsEnabled = !Settings.fields.attachment.featureDisabled
   const attachmentEditEnabled =
     attachmentsEnabled &&
-    (!Settings.fields.attachment.restrictToAdmins || currentUser.isAdmin())
+    (!Settings.fields.attachment.restrictToAdmins ||
+      currentUser.isPlatformAdmin())
   const avatarMimeTypes = Settings.fields.attachment.fileTypes
     .filter(fileType => fileType.avatar)
     .map(fileType => fileType.mimeType)
@@ -516,7 +517,7 @@ const LocationForm = ({
    */
   function getDropdownOptionsForUser(user) {
     switch (user.position.type) {
-      case Position.TYPE.ADMINISTRATOR:
+      case Position.TYPE.PLATFORM_ADMINISTRATOR:
         return LOCATION_TYPES_ADMIN
       case Position.TYPE.SUPERUSER:
         return LOCATION_TYPES_SUPERUSER

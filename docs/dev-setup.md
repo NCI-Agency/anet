@@ -105,7 +105,7 @@ Provided with the ANET source code is the file `insertBaseData-psql.sql`.  This 
 |------------------|----------|--------------|----------------------|-------------------------------------------------------|
 | Erin Erinson     | erin     | EF2.2        | EF2.2 Advisor D      | Regular person who can also approve their own reports |
 | Rebecca Beccabon | rebecca  | EF2.2        | EF2.2 Final Reviewer | Superuser                                             |
-| Arthur Dmin      | arthur   | ANET Admins  | ANET Administrator   | Administrator                                         |
+| Arthur Dmin      | arthur   | ANET Admins  | ANET Administrator   | Platform administrator                                |
 | Jack Jackson     | jack     | EF2.1        | EF2.1 Advisor B      | Regular person                                        |
 | Henry Henderson  | henry    | EF2.1        | EF2.1 Superuser      | Superuser                                             |
 | Steve Steveson   | -        | MoD          | Cost Adder           | Regular person                                        |

@@ -6,9 +6,9 @@ const protectedField = { authorizationGroupUuids: ["community"] }
 
 describe("custom sensitive information need-to-know", () => {
   it("does not grant protected access based on administrator status", () => {
-    expect(Model.isAuthorized({ isAdmin: () => true }, protectedField)).toBe(
-      false
-    )
+    expect(
+      Model.isAuthorized({ isPlatformAdmin: () => true }, protectedField)
+    ).toBe(false)
   })
 
   it("allows unprotected fields and protection community members", () => {

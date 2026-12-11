@@ -313,7 +313,8 @@ public class AssessmentDao extends AnetBaseDao<Assessment, AbstractSearchQuery<?
       final UpdateType updateType) {
     // Admins of the assessment's tenant always have access
     // Note that system user means this is called through e.g. a worker or a merge function
-    if (Person.isSystemUser(user) || AuthUtils.isAdminFor(user, getOwnerTenantUuid(assessment))) {
+    if (Person.isSystemUser(user)
+        || AuthUtils.isPlatformAdminFor(user, getOwnerTenantUuid(assessment))) {
       return true;
     }
 

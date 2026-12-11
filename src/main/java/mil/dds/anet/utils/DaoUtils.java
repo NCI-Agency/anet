@@ -386,7 +386,7 @@ public class DaoUtils {
           + " OR (%1$s.\"approvalStepUuid\" IN ("
           + " SELECT \"approvalStepUuid\" FROM approvers WHERE \"positionUuid\" IN ("
           + " SELECT uuid FROM positions WHERE \"currentPersonUuid\" = :userUuid)))))";
-      if (AuthUtils.isTenantAdmin(user)) {
+      if (AuthUtils.isAdmin(user)) {
         // Administrators also see every report owned by the tenant they act for, shared or not;
         // but not the drafts of reports another tenant merely shares with them (TP-04)
         sql = "((%1$s.\"ownerTenantUuid\" = :adminTenantUuid) OR " + sql + ")";
@@ -405,7 +405,7 @@ public class DaoUtils {
       params.put("accessTokenUuid", accessToken.getUuid());
     } else if (principal instanceof Person user) {
       params.put("currentTenantUuid", user.getCurrentTenantUuid());
-      if (AuthUtils.isTenantAdmin(user)) {
+      if (AuthUtils.isAdmin(user)) {
         params.put("adminTenantUuid", TenantUtils.findActingTenantUuid(user));
       }
       params.put("draftState", getEnumId(Report.ReportState.DRAFT));

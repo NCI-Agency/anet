@@ -179,7 +179,7 @@ public class OrganizationResource {
     // Check for loops in the hierarchy
     checkForLoops(org.getUuid(), org.getParentOrgUuid());
 
-    if (!AuthUtils.isTenantAdmin(user)
+    if (!AuthUtils.isAdmin(user)
         && !AuthUtils.isSuperUserThatCanEditAllOrganizationsOrTasks(user)) {
       // Check if user has administrative permission for the organizations that will be
       // modified with the parent organization update
@@ -238,7 +238,7 @@ public class OrganizationResource {
               .removeTaskedOrganizationsFromTask(org.getUuid(), DaoUtils.getUuid(oldTask)));
     }
 
-    if (AuthUtils.isTenantAdmin(user) && org.getAdministratingPositions() != null) {
+    if (AuthUtils.isAdmin(user) && org.getAdministratingPositions() != null) {
       logger.debug("Editing administrating positions for {}", org);
       Utils.addRemoveElementsByUuid(
           existing.loadAdministratingPositions(engine.getContext()).join(),
@@ -282,14 +282,14 @@ public class OrganizationResource {
       @GraphQLArgument(name = "loserUuid") String loserUuid,
       @GraphQLArgument(name = "winnerOrganization") Organization winnerOrganization) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertTenantAdministrator(user);
+    AuthUtils.assertAdministrator(user);
 
     final var loserOrganization = dao.getByUuid(loserUuid);
     final var existingWinnerOrganization = dao.getByUuid(DaoUtils.getUuid(winnerOrganization));
     // TP-39: only organizations of the same tenant can be merged
     TenantUtils.assertSameOwner(existingWinnerOrganization, loserOrganization);
     // TP-04: owned by the tenant the administrator acts for
-    AuthUtils.assertTenantAdministratorForAll(user, loserOrganization, existingWinnerOrganization);
+    AuthUtils.assertAdministratorForAll(user, loserOrganization, existingWinnerOrganization);
     assertBindingsInTenant(existingWinnerOrganization.getOwnerTenantUuid(), winnerOrganization);
     checkWhetherOrganizationsAreMergeable(winnerOrganization, loserOrganization);
     // Check for loops in the hierarchy
@@ -314,14 +314,14 @@ public class OrganizationResource {
   /**
    * TP-05, TP-07, TP-11, TP-38: what transferring the organization to another tenant would block
    * on, which attachments move along, and which attachment links and avatars it would remove. Only
-   * ANET administrators can transfer.
+   * platform administrators can transfer.
    */
   @GraphQLQuery(name = "organizationTransferPreview")
   public OrganizationTransferPreview getOrganizationTransferPreview(
       @GraphQLRootContext GraphQLContext context, @GraphQLArgument(name = "uuid") String uuid,
       @GraphQLArgument(name = "tenantUuid") String tenantUuid) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertAdministrator(user);
+    AuthUtils.assertPlatformAdministrator(user);
     assertTransferable(uuid, tenantUuid);
     return dao.getTransferPreview(uuid, tenantUuid);
   }
@@ -337,7 +337,7 @@ public class OrganizationResource {
       @GraphQLArgument(name = "tenantUuid") String tenantUuid,
       @GraphQLArgument(name = "acknowledgement") String acknowledgement) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertAdministrator(user);
+    AuthUtils.assertPlatformAdministrator(user);
     final Organization org = assertTransferable(uuid, tenantUuid);
     final OrganizationTransferPreview result = dao.transfer(uuid, tenantUuid, acknowledgement);
 

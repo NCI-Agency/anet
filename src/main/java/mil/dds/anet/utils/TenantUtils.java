@@ -37,7 +37,8 @@ import org.springframework.web.server.ResponseStatusException;
  * <p>
  * The acting tenant is never taken from client input and never falls back to a default tenant:
  * <ul>
- * <li>an ANET administrator acts for the current tenant they selected, which must be active;</li>
+ * <li>a platform administrator acts for the current tenant they selected, which must be
+ * active;</li>
  * <li>any other user acts for their membership tenant, which must be active;</li>
  * <li>an access token acts for its fixed tenant, which must be active;</li>
  * <li>services and imports must pass their explicitly configured tenant instead.</li>
@@ -87,7 +88,7 @@ public class TenantUtils {
 
   public static String getActingTenantUuid(Principal principal) {
     if (principal instanceof Person user) {
-      if (AuthUtils.isAdmin(user)) {
+      if (AuthUtils.isPlatformAdmin(user)) {
         return getActiveTenantUuid(user, user.getCurrentTenantUuid(), NO_ACTIVE_CURRENT_TENANT);
       }
       return getActiveTenantUuid(user, user.getTenantUuid(), NO_ACTING_TENANT);
@@ -202,13 +203,14 @@ public class TenantUtils {
   }
 
   /**
-   * History is visible to ANET administrators, and otherwise only when it was recorded for the
+   * History is visible to platform administrators, and otherwise only when it was recorded for the
    * tenant the user acts for or for an ownerless entity.
    *
    * @return whether the user may read the audit trail entry
    */
   public static boolean canReadHistory(Person user, AuditTrail auditTrail) {
-    if (auditTrail == null || AuthUtils.isAdmin(user) || auditTrail.getOwnerTenantUuid() == null) {
+    if (auditTrail == null || AuthUtils.isPlatformAdmin(user)
+        || auditTrail.getOwnerTenantUuid() == null) {
       return true;
     }
     return auditTrail.getOwnerTenantUuid().equals(findActingTenantUuid(user));

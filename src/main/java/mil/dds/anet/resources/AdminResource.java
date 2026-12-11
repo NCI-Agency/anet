@@ -88,7 +88,7 @@ public class AdminResource {
   public Integer saveAdminSettings(@GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "settings") List<AdminSetting> settings) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertAdministrator(user);
+    AuthUtils.assertPlatformAdministrator(user);
     int numRows = 0;
     for (AdminSetting setting : settings) {
       numRows += adminDao.saveSetting(setting);
@@ -103,7 +103,7 @@ public class AdminResource {
   public void selectTenant(final HttpServletRequest request, final Principal principal,
       @PathVariable("uuid") String uuid) {
     final Person user = SecurityUtils.getPersonFromPrincipal(principal);
-    AuthUtils.assertAdministrator(user);
+    AuthUtils.assertPlatformAdministrator(user);
     if (uuid != null) {
       // Update current tenant in session
       SecurityUtils.setCurrentTenantUuid(request.getSession(true), uuid);
@@ -123,7 +123,7 @@ public class AdminResource {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "MART Feature is not enabled");
     }
     final Person user = SecurityUtils.getPersonFromPrincipal(principal);
-    AuthUtils.assertAdministrator(user);
+    AuthUtils.assertPlatformAdministrator(user);
 
     final HttpHeaders headers = new HttpHeaders();
     headers.setContentDisposition(
@@ -140,7 +140,7 @@ public class AdminResource {
   @GraphQLMutation(name = "reloadDictionary")
   public String reloadDictionary(@GraphQLRootContext GraphQLContext context) throws IOException {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertAdministrator(user);
+    AuthUtils.assertPlatformAdministrator(user);
     try {
       dict.loadDictionary();
       auditTrailDao.logUpdate(user, Instant.now(), "dictionary has been updated");
@@ -168,7 +168,7 @@ public class AdminResource {
   @GraphQLMutation(name = "clearCache")
   public String clearCache(@GraphQLRootContext GraphQLContext context) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertAdministrator(user);
+    AuthUtils.assertPlatformAdministrator(user);
     final String result = personCache.clearCache();
 
     // Log the change
@@ -182,7 +182,7 @@ public class AdminResource {
   @GraphQLQuery(name = "recentActivities")
   public RecentActivities recentActivities(@GraphQLRootContext GraphQLContext context) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertTenantAdministrator(user);
+    AuthUtils.assertAdministrator(user);
 
     final List<RecentUserActivity> byActivity = new ArrayList<>();
     final List<RecentUserActivity> byUser = new ArrayList<>();
@@ -212,7 +212,7 @@ public class AdminResource {
   public AnetBeanList<UserActivity> search(@GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "query") final UserActivitySearchQuery query) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertTenantAdministrator(user);
+    AuthUtils.assertAdministrator(user);
     query.setTenantUuid(user.getCurrentTenantUuid());
     return userActivityDao.search(query);
   }

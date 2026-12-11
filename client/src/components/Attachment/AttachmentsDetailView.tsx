@@ -41,7 +41,8 @@ const AttachmentsDetailView = ({
   const [editAttachments, setEditAttachments] = useState(false)
   const canEditAttachments =
     !Settings.fields.attachment.featureDisabled &&
-    (!Settings.fields.attachment.restrictToAdmins || currentUser?.isAdmin()) &&
+    (!Settings.fields.attachment.restrictToAdmins ||
+      currentUser?.isPlatformAdmin()) &&
     allowEdit
 
   if (!canEditAttachments) {

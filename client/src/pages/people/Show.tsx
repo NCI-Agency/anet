@@ -150,24 +150,24 @@ const PersonShow = ({ pageDispatchers }: PersonShowProps) => {
   const isSelf = Person.isEqual(currentUser, person)
   // Admins can always edit anybody
   // Superusers can edit people in their org, their descendant orgs, or un-positioned people.
+  const isPlatformAdmin = currentUser?.isPlatformAdmin()
   const isAdmin = currentUser?.isAdmin()
-  const isTenantAdmin = currentUser?.isTenantAdmin()
   const hasPosition = position?.uuid
   // When the person is not in a position, any superuser can assign them.
   const canAssignPosition = !hasPosition && currentUser.isSuperuser()
-  // Only an ANET administrator manages another ANET administrator
-  const isProtectedAdmin =
-    position?.type === Position.TYPE.ADMINISTRATOR && !isAdmin
+  // Only a platform administrator manages another platform administrator
+  const isProtectedPlatformAdmin =
+    position?.type === Position.TYPE.PLATFORM_ADMINISTRATOR && !isPlatformAdmin
   const canAdmin =
     // Admins can edit anybody
-    isAdmin ||
-    // Tenant admins can edit people without tenant or in their own tenant
-    (isTenantAdmin &&
-      !isProtectedAdmin &&
+    isPlatformAdmin ||
+    // ANET admins can edit people without tenant or in their own tenant
+    (isAdmin &&
+      !isProtectedPlatformAdmin &&
       utils.isFromNoOrSameTenant(currentUser, person))
   const canEdit =
     canAdmin ||
-    (!isProtectedAdmin &&
+    (!isProtectedPlatformAdmin &&
       hasPosition &&
       currentUser.hasAdministrativePermissionsForOrganization(
         position.organization
@@ -177,12 +177,12 @@ const PersonShow = ({ pageDispatchers }: PersonShowProps) => {
   const canEditOrSelf = canEdit || isSelf
   const canAddPeriodicAssessment =
     Position.isRegular(position) &&
-    (isAdmin ||
+    (isPlatformAdmin ||
       currentUser.position.associatedPositions
         .filter(ap => ap.person)
         .map(ap => ap.person.uuid)
         .includes(person.uuid))
-  const canAddOndemandAssessment = isAdmin
+  const canAddOndemandAssessment = isPlatformAdmin
   const attachmentsEnabled = !Settings.fields.attachment.featureDisabled
   const avatar =
     attachments?.some(a => a.uuid === person?.entityAvatar?.attachmentUuid) &&
@@ -271,7 +271,7 @@ const PersonShow = ({ pageDispatchers }: PersonShowProps) => {
             onEnd={() => (localStorage.hasSeenPersonTour = "true")}
           />
         </div>
-        {isAdmin && <NoTenantWarning person={person} />}
+        {isPlatformAdmin && <NoTenantWarning person={person} />}
         <Messages error={stateError} success={stateSuccess} />
         <div className="form-horizontal">
           <Fieldset
@@ -392,7 +392,7 @@ const PersonShow = ({ pageDispatchers }: PersonShowProps) => {
               )}
             </Fieldset>
           )}
-          {isAdmin && (
+          {isPlatformAdmin && (
             <EditHistory
               historyEntityType="position"
               parentEntityUuid={person.uuid}
@@ -674,7 +674,7 @@ const PersonShow = ({ pageDispatchers }: PersonShowProps) => {
       <PreviousPositions
         history={person.previousPositions.filter(pp => pp.primary)}
         showPrimaryFlag={false}
-        canEditHistory={isAdmin}
+        canEditHistory={isPlatformAdmin}
         action={() => setShowHistoryModal(true)}
       />
     )
@@ -685,7 +685,7 @@ const PersonShow = ({ pageDispatchers }: PersonShowProps) => {
       <PreviousPositions
         history={person.previousPositions.filter(pp => !pp.primary)}
         showPrimaryFlag={false}
-        canEditHistory={isAdmin}
+        canEditHistory={isPlatformAdmin}
         action={() => setShowHistoryModal(true)}
       />
     )

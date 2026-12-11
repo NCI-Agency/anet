@@ -101,7 +101,7 @@ const PersonPreview = ({ className, uuid }: PersonPreviewProps) => {
   // The position for this person's counterparts
   const position = person.position
 
-  const isTenantAdmin = currentUser?.isTenantAdmin()
+  const isAdmin = currentUser?.isAdmin()
   const hasPosition = position?.uuid
 
   return (
@@ -123,7 +123,7 @@ const PersonPreview = ({ className, uuid }: PersonPreviewProps) => {
               value={person.rank}
             />
 
-            {isTenantAdmin && (
+            {isAdmin && (
               <>
                 <DictionaryField
                   wrappedComponent={PreviewField}

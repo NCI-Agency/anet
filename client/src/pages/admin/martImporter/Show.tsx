@@ -14,7 +14,7 @@ const MartImporterShow = () => {
   const [showHistoryModal, setShowHistoryModal] = useState(false)
   return (
     <>
-      {currentUser?.isAdmin() && (
+      {currentUser?.isPlatformAdmin() && (
         <Button variant="primary" onClick={handleExport}>
           Export Dictionary for MART
         </Button>

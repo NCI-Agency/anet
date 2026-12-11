@@ -98,7 +98,7 @@ const SecurityBanner = ({ onLogout }: SecurityBannerProps) => {
           </span>
         </SecurityTextContainer>
         <UserBox>
-          {currentUser?.isAdmin() && (
+          {currentUser?.isPlatformAdmin() && (
             <Button
               id="bannerTenant"
               variant="outline-light me-1"

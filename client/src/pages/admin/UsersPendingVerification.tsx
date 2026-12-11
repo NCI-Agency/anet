@@ -82,9 +82,9 @@ const UsersPendingVerification = ({
   pageDispatchers
 }: UsersPendingVerificationProps) => {
   const { allTenants, currentUser } = useContext(AppContext)
-  // ANET administrators decide on all pending users; tenant administrators on those asking to join
+  // platform administrators decide on all pending users; ANET administrators on those asking to join
   // the tenant they act for, and only admit them to that tenant
-  const isAdmin = currentUser?.isAdmin()
+  const isPlatformAdmin = currentUser?.isPlatformAdmin()
   const actingTenant = currentUser?.currentTenant
   const [pageNum, setPageNum] = useState(0)
   const [stateSuccess, setStateSuccess] = useState(null)
@@ -96,7 +96,7 @@ const UsersPendingVerification = ({
         pageNum,
         pageSize: 25,
         pendingVerification: true,
-        ...(isAdmin ? {} : { requestedTenantUuid: actingTenant?.uuid })
+        ...(isPlatformAdmin ? {} : { requestedTenantUuid: actingTenant?.uuid })
       }
     }
   )
@@ -113,12 +113,12 @@ const UsersPendingVerification = ({
   }
 
   const { pageSize, totalCount, list } = data.personList
-  const selectableTenants = isAdmin
+  const selectableTenants = isPlatformAdmin
     ? allTenants
     : allTenants?.filter(t => t?.uuid === actingTenant?.uuid)
   const tenantsFilters = {
     allTenants: {
-      label: isAdmin ? "All Tenants" : "My Tenant",
+      label: isPlatformAdmin ? "All Tenants" : "My Tenant",
       list: selectableTenants
     }
   }
@@ -210,7 +210,9 @@ const UsersPendingVerification = ({
                             className="ms-2"
                             onClick={() => updateAccess(values, false)}
                           >
-                            {isAdmin ? "Deny Access" : "Decline Request"}
+                            {isPlatformAdmin
+                              ? "Deny Access"
+                              : "Decline Request"}
                           </Button>
                         </td>
                       </tr>
@@ -246,7 +248,7 @@ const UsersPendingVerification = ({
             was successfully{" "}
             {isApproved
               ? "approved"
-              : isAdmin
+              : isPlatformAdmin
                 ? "deleted"
                 : "declined; they remain pending"}
             .

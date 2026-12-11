@@ -300,7 +300,7 @@ const ReportShow = ({ setSearchQuery, pageDispatchers }: ReportShowProps) => {
 
   const reportType = report.isFuture() ? "planned engagement" : "report"
   const reportTypeUpperFirst = _upperFirst(reportType)
-  const isTenantAdmin = currentUser?.isTenantAdmin()
+  const isAdmin = currentUser?.isAdmin()
   const isAuthor = report.authors?.some(a => Person.isEqual(currentUser, a))
   const isAttending = report.reportPeople?.some(rp =>
     Person.isEqual(currentUser, rp)
@@ -311,12 +311,12 @@ const ReportShow = ({ setSearchQuery, pageDispatchers }: ReportShowProps) => {
   // and user is admin or user is one of the approvers in the current approval step
   const canApprove =
     report.isPending() &&
-    (isTenantAdmin ||
+    (isAdmin ||
       report.approvalStep?.approvers?.some(member =>
         Position.isEqual(member, currentUser?.position)
       ))
   // Approved reports may be published by an admin user
-  const canPublish = report.isApproved() && isTenantAdmin
+  const canPublish = report.isApproved() && isAdmin
   // Approvers and publishers can request changes
   const canRequestChanges = canApprove || canPublish
   // Warn authors when they try to approve their own report
@@ -327,9 +327,9 @@ const ReportShow = ({ setSearchQuery, pageDispatchers }: ReportShowProps) => {
   let canEdit =
     isAuthor && !report.isPublished() && (report.isFuture() || isAttending)
   // Approvers and admins can also edit
-  canEdit = canEdit || canApprove || isTenantAdmin
+  canEdit = canEdit || canApprove || isAdmin
   // Authors, approvers and admins can always read assessments
-  const canReadAssessments = isAuthor || canApprove || isTenantAdmin
+  const canReadAssessments = isAuthor || canApprove || isAdmin
 
   // TP-19: only an author who is still a user in the report's tenant can submit.
   // Administrator status alone does not suffice; a position is not required.
@@ -897,7 +897,7 @@ const ReportShow = ({ setSearchQuery, pageDispatchers }: ReportShowProps) => {
                   )}
               </Form>
 
-              {isTenantAdmin && (
+              {isAdmin && (
                 <div className="submit-buttons">
                   {report.isPublished() &&
                     Settings.fields.report.canUnpublishReports && (

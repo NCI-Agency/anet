@@ -76,7 +76,7 @@ interface TransferOrganizationModalProps {
 }
 
 /**
- * Lets an ANET administrator transfer an organization, with its positions, to another tenant.
+ * Lets a platform administrator transfer an organization, with its positions, to another tenant.
  * Shows what blocks the transfer, which attachments move along, and which attachment links and
  * avatars it removes; those must be acknowledged before transferring.
  */

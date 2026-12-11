@@ -110,7 +110,7 @@ const PendingEmailsShow = ({ pageDispatchers }: PendingEmailsShowProps) => {
             <thead>
               <tr>
                 <th>ID</th>
-                {currentUser?.isAdmin() && <th>Tenant</th>}
+                {currentUser?.isPlatformAdmin() && <th>Tenant</th>}
                 <th>To</th>
                 <th>Type</th>
                 <th>Comment</th>
@@ -125,7 +125,7 @@ const PendingEmailsShow = ({ pageDispatchers }: PendingEmailsShowProps) => {
                 return (
                   <tr key={email.id}>
                     <td>{email.id}</td>
-                    {currentUser?.isAdmin() && (
+                    {currentUser?.isPlatformAdmin() && (
                       <td>
                         <LinkTo
                           modelType="Tenant"

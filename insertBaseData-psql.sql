@@ -117,9 +117,9 @@ INSERT INTO people (uuid, "familyName", "givenName", status, "phoneNumber", rank
   ('ad442c97-ca89-4c63-9a4d-336f17ca856b', 'Schrute', 'Dwight', 0, '[{"type":"Work","details":"+1-412-7324"}]', 'CIV', 'Beets & Battlestar Galactica.', true, (SELECT uuid FROM locations WHERE type = 'PAC' AND name = 'United States'), 'MALE', CURRENT_TIMESTAMP + INTERVAL '1 year', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   ('b6754f19-b67e-4603-bfe6-af8c61760eef', 'Halpert', 'Jim', 0, '[{"type":"Work","details":"+1-412-7324"}]', 'CIV', 'Lets prank dwight.', true, (SELECT uuid FROM locations WHERE type = 'PAC' AND name = 'United States'), 'MALE', CURRENT_TIMESTAMP + INTERVAL '1 year', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   ('c94abd40-21ba-4592-9ce4-95e6c2cfd912', 'Linton', 'Billie', 0, '[{"type":"Work","details":"+1-264-7324"}]', 'CIV', 'Billie is a powerful superuser', true, (SELECT uuid FROM locations WHERE type = 'PAC' AND name = 'Anguilla'), 'FEMALE', CURRENT_TIMESTAMP + INTERVAL '1 year', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
--- Tenant Administrators
-  ('66807020-58aa-42f9-affd-4f456244b875', 'Madsen', 'Mads', '0', NULL, 'CIV', 'A tenant administrator', true, (SELECT uuid FROM locations WHERE type = 'PAC' AND name = 'Denmark'), 'MALE', CURRENT_TIMESTAMP + INTERVAL '1 year', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
--- Administrators
+-- ANET Administrators
+  ('66807020-58aa-42f9-affd-4f456244b875', 'Madsen', 'Mads', '0', NULL, 'CIV', 'An ANET administrator', true, (SELECT uuid FROM locations WHERE type = 'PAC' AND name = 'Denmark'), 'MALE', CURRENT_TIMESTAMP + INTERVAL '1 year', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+-- Platform administrators
   ('87fdbc6a-3109-4e11-9702-a894d6ca31ef', 'Dmin', 'Arthur', '0', NULL, 'CIV', 'An administrator', true, (SELECT uuid FROM locations WHERE type = 'PAC' AND name = 'Albania'), 'MALE', CURRENT_TIMESTAMP + INTERVAL '1 year', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   ('46ba6a73-0cd7-4efb-8e99-215e98cc5987', 'Scott', 'Michael', '0', NULL, 'CIV', 'Worlds best boss.', true, (SELECT uuid FROM locations WHERE type = 'PAC' AND name = 'United States'), 'MALE', CURRENT_TIMESTAMP + INTERVAL '1 year', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
@@ -152,9 +152,9 @@ INSERT INTO users (uuid, "domainUsername", "personUuid", "createdAt", "updatedAt
   (uuid_generate_v4(), 'dwight', 'ad442c97-ca89-4c63-9a4d-336f17ca856b', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   (uuid_generate_v4(), 'jim', 'b6754f19-b67e-4603-bfe6-af8c61760eef', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   (uuid_generate_v4(), 'billie', 'c94abd40-21ba-4592-9ce4-95e6c2cfd912', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
--- Tenant Administrators
+-- ANET Administrators
   (uuid_generate_v4(), 'mads', '66807020-58aa-42f9-affd-4f456244b875', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
--- Administrators
+-- Platform administrators
   (uuid_generate_v4(), 'arthur', '87fdbc6a-3109-4e11-9702-a894d6ca31ef', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   (uuid_generate_v4(), 'michael', '46ba6a73-0cd7-4efb-8e99-215e98cc5987', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 
@@ -243,10 +243,10 @@ INSERT INTO "emailAddresses" (network, address, "relatedObjectType", "relatedObj
   ('NS', 'jim.halpert@example.ns', 'people', 'b6754f19-b67e-4603-bfe6-af8c61760eef'),
   ('Internet', 'billie.linton@example.com', 'people', 'c94abd40-21ba-4592-9ce4-95e6c2cfd912'),
   ('NS', 'billie.linton@example.ns', 'people', 'c94abd40-21ba-4592-9ce4-95e6c2cfd912'),
--- Tenant Administrators
+-- ANET Administrators
   ('Internet', 'mads@example.com', 'people', '66807020-58aa-42f9-affd-4f456244b875'),
   ('NS', 'mads@example.ns', 'people', '66807020-58aa-42f9-affd-4f456244b875'),
--- Administrators
+-- Platform administrators
   ('Internet', 'arthur@example.com', 'people', '87fdbc6a-3109-4e11-9702-a894d6ca31ef'),
   ('NS', 'arthur@example.ns', 'people', '87fdbc6a-3109-4e11-9702-a894d6ca31ef'),
   ('Internet', 'michael.scott@example.com', 'people', '46ba6a73-0cd7-4efb-8e99-215e98cc5987'),
@@ -1936,7 +1936,7 @@ INSERT INTO tenants (uuid, name, status, "emailAddresses", "createdAt", "updated
 
 -- Add Saved Searches
 INSERT INTO "savedSearches" ("uuid", "name", "objectType", "ownerUuid", "query", "displayInHomepage", "priority", "homepagePriority", "createdAt", "updatedAt") VALUES
-  ('7665adc2-c753-45b6-a335-1df5f35ede0f', 'Admins', 1, '87fdbc6a-3109-4e11-9702-a894d6ca31ef', '{"status":"ACTIVE","positionType":"ADMINISTRATOR"}', true, 0, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  ('7665adc2-c753-45b6-a335-1df5f35ede0f', 'Admins', 1, '87fdbc6a-3109-4e11-9702-a894d6ca31ef', '{"status":"ACTIVE","positionType":"PLATFORM_ADMINISTRATOR"}', true, 0, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   ('0c6bbbcb-cb19-4dd8-9704-13c67670591d', 'Kabul reports', 0, '87fdbc6a-3109-4e11-9702-a894d6ca31ef', '{"state":["APPROVED","PUBLISHED"],"status":"ACTIVE","locationUuid":["e87f145b-32e9-47ec-a0f4-e0dcf18e8a8c"],"locationRecurseStrategy":"CHILDREN"}', true, 1, 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   ('fea7ebc5-2acd-4c5a-997e-3ed3daf0ab49', 'EF 1 Objectives', 2, '87fdbc6a-3109-4e11-9702-a894d6ca31ef', '{"status":"ACTIVE","taskedOrgUuid":["9a35caa7-a095-4963-ac7b-b784fde4d583"],"orgRecurseStrategy":"CHILDREN"}', true, 2, 3, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 

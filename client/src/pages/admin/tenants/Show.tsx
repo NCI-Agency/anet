@@ -101,10 +101,10 @@ const TenantShow = ({ pageDispatchers }: TenantShowProps) => {
   }
 
   const tenant = new Tenant(data ? data.tenant : {})
-  const isTenantAdmin = currentUser.position?.tenantsAdministrated?.some(
+  const isAdmin = currentUser.position?.tenantsAdministrated?.some(
     t => t.uuid === tenant.uuid
   )
-  const canEdit = currentUser.isAdmin() || isTenantAdmin
+  const canEdit = currentUser.isPlatformAdmin() || isAdmin
 
   const action = (
     <>

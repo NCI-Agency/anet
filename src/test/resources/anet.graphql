@@ -1762,9 +1762,9 @@ enum PositionSearchSortBy {
 """"""
 enum PositionType {
   ADMINISTRATOR
+  PLATFORM_ADMINISTRATOR
   REGULAR
   SUPERUSER
-  TENANT_ADMINISTRATOR
 }
 
 """"""

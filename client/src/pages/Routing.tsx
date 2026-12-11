@@ -133,7 +133,7 @@ const routes = [
                         authorizationCallback={currentUser =>
                           !Settings.fields.attachment.featureDisabled &&
                           (!Settings.fields.attachment.restrictToAdmins ||
-                            currentUser.isTenantAdmin())
+                            currentUser.isAdmin())
                         }
                       />
                     ),
@@ -239,9 +239,7 @@ const routes = [
           {
             element: (
               <ProtectedRoute
-                authorizationCallback={currentUser =>
-                  currentUser?.isTenantAdmin()
-                }
+                authorizationCallback={currentUser => currentUser?.isAdmin()}
               />
             ),
             children: [{ path: "new", element: <AuthorizationGroupNew /> }]
@@ -270,7 +268,7 @@ const routes = [
       {
         element: (
           <ProtectedRoute
-            authorizationCallback={currentUser => currentUser?.isTenantAdmin()}
+            authorizationCallback={currentUser => currentUser?.isAdmin()}
           />
         ),
         children: [
@@ -279,7 +277,7 @@ const routes = [
             children: [
               { index: true, element: <AdminIndex /> },
               {
-                // Tenant administrators decide on users asking to join their tenant
+                // ANET administrators decide on users asking to join their tenant
                 element: (
                   <ProtectedRoute
                     authorizationCallback={() =>
@@ -322,7 +320,7 @@ const routes = [
                 element: (
                   <ProtectedRoute
                     authorizationCallback={currentUser =>
-                      currentUser?.isAdmin()
+                      currentUser?.isPlatformAdmin()
                     }
                   />
                 ),
@@ -342,7 +340,7 @@ const routes = [
                     element: (
                       <ProtectedRoute
                         authorizationCallback={currentUser =>
-                          currentUser?.isAdmin()
+                          currentUser?.isPlatformAdmin()
                         }
                       />
                     ),

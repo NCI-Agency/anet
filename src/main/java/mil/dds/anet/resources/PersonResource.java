@@ -99,7 +99,7 @@ public class PersonResource {
     }
 
     // Only admins can set user/domainUsername
-    if (!AuthUtils.isTenantAdmin(user)) {
+    if (!AuthUtils.isAdmin(user)) {
       p.setUser(false);
       p.setUsers(null);
     }
@@ -113,13 +113,13 @@ public class PersonResource {
     p.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
     final Person created = dao.insert(p);
 
-    if (AuthUtils.isTenantAdmin(user)) {
+    if (AuthUtils.isAdmin(user)) {
       userDao.updateUsers(p, p.getUsers());
-      if (AuthUtils.isAdmin(user)) {
+      if (AuthUtils.isPlatformAdmin(user)) {
         // Only admin can set any tenant
         dao.updateTenantForPerson(p.getTenantUuid(), p.getUuid(), Boolean.TRUE.equals(p.getUser()));
       } else {
-        // Tenant admin can only create users in their own tenant
+        // ANET admin can only create users in their own tenant
         dao.updateTenantForPerson(user.getTenantUuid(), p.getUuid(),
             Boolean.TRUE.equals(p.getUser()));
       }
@@ -148,7 +148,7 @@ public class PersonResource {
     }
     // TP-04: only people owned by the tenant the editor acts for; unassigned people (awaiting a
     // tenant) can be handled by administrators
-    if (!create && (subject.getOwnerTenantUuid() == null ? !AuthUtils.isTenantAdmin(editor)
+    if (!create && (subject.getOwnerTenantUuid() == null ? !AuthUtils.isAdmin(editor)
         : !AuthUtils.isInActingTenant(editor, subject.getOwnerTenantUuid()))) {
       return false;
     }
@@ -156,19 +156,19 @@ public class PersonResource {
     if (editorPos == null) {
       return false;
     }
-    if (editorPos.getType() == PositionType.ADMINISTRATOR) {
+    if (editorPos.getType() == PositionType.PLATFORM_ADMINISTRATOR) {
       return true;
     }
-    if (editorPos.getType() != PositionType.TENANT_ADMINISTRATOR
+    if (editorPos.getType() != PositionType.ADMINISTRATOR
         && editorPos.getType() != PositionType.SUPERUSER) {
       return false;
     }
-    // Only an ANET administrator manages another ANET administrator (e.g. making them inactive
-    // would also vacate their position)
-    if (!create && AuthUtils.isAdmin(subject)) {
+    // Only a platform administrator manages another platform administrator (e.g. making them
+    // inactive would also vacate their position)
+    if (!create && AuthUtils.isPlatformAdmin(subject)) {
       return false;
     }
-    if (editorPos.getType() == PositionType.TENANT_ADMINISTRATOR) {
+    if (editorPos.getType() == PositionType.ADMINISTRATOR) {
       if (AuthUtils.isFromNoOrSameTenant(editor, subject)) {
         return true;
       }
@@ -201,7 +201,7 @@ public class PersonResource {
     DaoUtils.assertObjectIsFresh(p, existing, force);
 
     // Only admins can update user/domainUsername
-    if (!AuthUtils.isTenantAdmin(user)) {
+    if (!AuthUtils.isAdmin(user)) {
       p.setUser(existing.getUser());
       p.setUsers(existing.getUsers());
     }
@@ -253,10 +253,10 @@ public class PersonResource {
     p.setBiography(
         Utils.isEmptyHtml(p.getBiography()) ? null : Utils.sanitizeHtml(p.getBiography()));
     // TP-38: making a contact a user must not transfer them to another tenant
-    if (AuthUtils.isTenantAdmin(user) && !Boolean.TRUE.equals(existing.getUser())
+    if (AuthUtils.isAdmin(user) && !Boolean.TRUE.equals(existing.getUser())
         && Boolean.TRUE.equals(p.getUser()) && existing.getOwnerTenantUuid() != null) {
       final String newTenantUuid =
-          AuthUtils.isAdmin(user) ? p.getTenantUuid() : user.getTenantUuid();
+          AuthUtils.isPlatformAdmin(user) ? p.getTenantUuid() : user.getTenantUuid();
       if (newTenantUuid != null && !existing.getOwnerTenantUuid().equals(newTenantUuid)) {
         throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
             TenantUtils.CONTACT_OF_OTHER_TENANT);
@@ -273,19 +273,19 @@ public class PersonResource {
     if (Boolean.TRUE.equals(p.getUser()) && DaoUtils.getUuid(p.getTenantAccessRequest()) != null) {
       final Instant now = Instant.now();
       dao.upsertPersonTenantAccessRequest(p.getTenantAccessRequest(), p, now);
-      // Send email to the tenant administrators that a user requests access
+      // Send email to the ANET administrators that a user requests access
       sendTenantAccessRequestEmail(p.getTenantAccessRequest(), p);
     } else {
       dao.deletePersonTenantAccessRequest(p.getUuid());
     }
 
-    if (AuthUtils.isTenantAdmin(user)) {
+    if (AuthUtils.isAdmin(user)) {
       userDao.updateUsers(p, p.getUsers());
-      if (AuthUtils.isAdmin(user)) {
+      if (AuthUtils.isPlatformAdmin(user)) {
         // Only admin can update to any tenant
         dao.updateTenantForPerson(p.getTenantUuid(), p.getUuid(), Boolean.TRUE.equals(p.getUser()));
       } else {
-        // Tenant admin can only update users in their own tenant
+        // ANET admin can only update users in their own tenant
         dao.updateTenantForPerson(user.getTenantUuid(), p.getUuid(),
             Boolean.TRUE.equals(p.getUser()));
       }
@@ -313,13 +313,13 @@ public class PersonResource {
   public int updatePersonHistory(@GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "person") Person p) {
     final Person user = DaoUtils.getUserFromContext(context);
-    // TODO: tenant admins in the same tenant should also be allowed?
-    AuthUtils.assertAdministrator(user);
+    // TODO: ANET admins in the same tenant should also be allowed?
+    AuthUtils.assertPlatformAdministrator(user);
     final Person existingPerson = dao.getByUuid(p.getUuid());
     if (existingPerson == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Person not found");
     }
-    AuthUtils.assertTenantAdministratorFor(user, existingPerson.getOwnerTenantUuid());
+    AuthUtils.assertAdministratorFor(user, existingPerson.getOwnerTenantUuid());
 
     final String existingPositionUuid = DaoUtils.getUuid(p.getPosition());
     ResourceUtils.validateHistoryInput(p.getUuid(), p.getPreviousPositions(), true,
@@ -398,14 +398,14 @@ public class PersonResource {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Person not found");
     }
 
-    AuthUtils.assertTenantAdministrator(user);
+    AuthUtils.assertAdministrator(user);
     if (!Boolean.TRUE.equals(person.getPendingVerification())) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Person is not pending verification");
     }
-    // TP-03: a tenant administrator decides on pending users who asked to join the tenant they act
-    // for, and only admits them to that tenant; ANET administrators decide on all of them
+    // TP-03: an ANET administrator decides on pending users who asked to join the tenant they act
+    // for, and only admits them to that tenant; platform administrators decide on all of them
     final String actingTenantUuid =
-        AuthUtils.isAdmin(user) ? null : TenantUtils.getActingTenantUuid(context);
+        AuthUtils.isPlatformAdmin(user) ? null : TenantUtils.getActingTenantUuid(context);
     if (actingTenantUuid != null) {
       final Tenant requested = person.loadTenantAccessRequest(engine.getContext()).join();
       if (requested == null || !actingTenantUuid.equals(requested.getUuid())
@@ -424,8 +424,8 @@ public class PersonResource {
     }
 
     if (!isApproved && actingTenantUuid != null) {
-      // A tenant administrator declines the request to their tenant; deleting the pending person
-      // is for ANET administrators
+      // An ANET administrator declines the request to their tenant; deleting the pending person
+      // is for platform administrators
       dao.deletePersonTenantAccessRequest(personUuid);
       auditTrailDao.logUpdate(user, PersonDao.TABLE_NAME, person,
           "request to join a tenant has been declined");
@@ -495,7 +495,7 @@ public class PersonResource {
     }
 
     // Only admins can update user/domainUsername
-    if (!AuthUtils.isTenantAdmin(user)) {
+    if (!AuthUtils.isAdmin(user)) {
       p.setUser(existing.getUser());
       p.setUsers(existing.getUsers());
     }
@@ -566,7 +566,7 @@ public class PersonResource {
     if (Boolean.TRUE.equals(p.getUser()) && DaoUtils.getUuid(p.getTenantAccessRequest()) != null) {
       final Instant now = Instant.now();
       dao.upsertPersonTenantAccessRequest(p.getTenantAccessRequest(), p, now);
-      // Send email to the tenant administrators that a user requests access
+      // Send email to the ANET administrators that a user requests access
       sendTenantAccessRequestEmail(p.getTenantAccessRequest(), p);
     } else {
       dao.deletePersonTenantAccessRequest(p.getUuid());
@@ -583,7 +583,7 @@ public class PersonResource {
       @GraphQLArgument(name = "useWinnerPositionHistory",
           defaultValue = "true") boolean useWinnerPositionHistory) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertTenantAdministrator(user);
+    AuthUtils.assertAdministrator(user);
 
     final String winnerUuid = DaoUtils.getUuid(winner);
     if (loserUuid.equals(winnerUuid)) {
@@ -601,16 +601,16 @@ public class PersonResource {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Loser not found");
     }
 
-    if (!AuthUtils.isAdmin(user) && (!AuthUtils.isFromNoOrSameTenant(user, winner)
+    if (!AuthUtils.isPlatformAdmin(user) && (!AuthUtils.isFromNoOrSameTenant(user, winner)
         || !AuthUtils.isFromNoOrSameTenant(user, existingWinner)
         || !AuthUtils.isFromNoOrSameTenant(user, loser))) {
-      // Tenant admins can't merge people from different tenants
+      // ANET admins can't merge people from different tenants
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, AuthUtils.UNAUTH_MESSAGE);
     }
     // TP-39: only people of the same tenant can be merged
     TenantUtils.assertSameOwner(existingWinner, loser);
     // TP-04: owned by the tenant the administrator acts for
-    AuthUtils.assertTenantAdministratorForAll(user, existingWinner, loser);
+    AuthUtils.assertAdministratorForAll(user, existingWinner, loser);
 
     int numRows = dao.mergePeople(winner, loser, useWinnerPositionHistory);
     if (numRows == 0) {
@@ -666,13 +666,13 @@ public class PersonResource {
   private void sendNewUserEmail(Person p) {
     final NewUserEmail action = new NewUserEmail();
     action.setPersonUuid(DaoUtils.getUuid(p));
-    dao.sendEmailToAdmins(action, DaoUtils.getUuid(p.getTenantAccessRequest()));
+    dao.sendEmailToPlatformAdmins(action, DaoUtils.getUuid(p.getTenantAccessRequest()));
   }
 
   private void sendTenantAccessRequestEmail(Tenant t, Person p) {
     final TenantAccessRequestEmail action = new TenantAccessRequestEmail();
     action.setTenantUuid(DaoUtils.getUuid(t));
     action.setPersonUuid(DaoUtils.getUuid(p));
-    dao.sendEmailToTenantAdministrators(t, action);
+    dao.sendEmailToAdministrators(t, action);
   }
 }

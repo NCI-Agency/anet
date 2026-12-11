@@ -124,13 +124,14 @@ const PersonForm = ({
   )
   // redirect first time users to the homepage in order to be able to use onboarding
   const [onSaveRedirectToHome, setOnSaveRedirectToHome] = useState(false)
+  const isPlatformAdmin = currentUser?.isPlatformAdmin()
   const isAdmin = currentUser?.isAdmin()
-  const isTenantAdmin = currentUser?.isTenantAdmin()
   const attachmentsEnabled =
     !Settings.fields.attachment.featureDisabled && !forOnboarding
   const attachmentEditEnabled =
     attachmentsEnabled &&
-    (!Settings.fields.attachment.restrictToAdmins || currentUser.isAdmin())
+    (!Settings.fields.attachment.restrictToAdmins ||
+      currentUser.isPlatformAdmin())
   const avatarMimeTypes = Settings.fields.attachment.fileTypes
     .filter(fileType => fileType.avatar)
     .map(fileType => fileType.mimeType)
@@ -195,7 +196,7 @@ const PersonForm = ({
     <Formik
       onSubmit={onSubmit}
       validationSchema={
-        isAdmin
+        isPlatformAdmin
           ? Person.yupAdminSchema
           : forOnboarding
             ? Person.yupOnboardingSchema
@@ -238,21 +239,21 @@ const PersonForm = ({
             list: unselectedTenants
           }
         }
-        // Tenant admin can edit people without tenant or in their own tenant
-        const isTenantAdminAndCanEditPerson =
-          !isAdmin &&
-          isTenantAdmin &&
+        // ANET admin can edit people without tenant or in their own tenant
+        const isAdminAndCanEditPerson =
+          !isPlatformAdmin &&
+          isAdmin &&
           utils.isFromNoOrSameTenant(currentUser, values)
-        if (isTenantAdminAndCanEditPerson && !values?.tenant?.uuid) {
-          // Tenant admin can only create new people in their own tenant
+        if (isAdminAndCanEditPerson && !values?.tenant?.uuid) {
+          // ANET admin can only create new people in their own tenant
           values.tenant = currentUser?.tenant
         }
         // admins can edit all persons,
         // superusers for their organization hierarchy or position-less people,
         // and the user themselves when onboarding
         const canEditName =
-          isAdmin ||
-          isTenantAdminAndCanEditPerson ||
+          isPlatformAdmin ||
+          isAdminAndCanEditPerson ||
           currentUser?.hasAdministrativePermissionsForOrganization(
             values?.position?.organization
           ) ||
@@ -261,7 +262,8 @@ const PersonForm = ({
         // admins and superusers with edit permissions can change status to INACTIVE,
         // only admins can change back to ACTIVE (but nobody can change status of self!)
         const disableStatusChange =
-          (initialValues.status === Model.STATUS.INACTIVE && !isAdmin) ||
+          (initialValues.status === Model.STATUS.INACTIVE &&
+            !isPlatformAdmin) ||
           isPendingVerification ||
           isSelf
         const imageAttachments = attachmentList?.filter(a =>
@@ -294,7 +296,7 @@ const PersonForm = ({
         return (
           <AttachmentContext value={values}>
             <div>
-              {isAdmin && <NoTenantWarning person={values} />}
+              {isPlatformAdmin && <NoTenantWarning person={values} />}
               <NavigationWarning isBlocking={dirty && !isSubmitting} />
               <Form className="form-horizontal" method="post">
                 <MessagesWithConflict
@@ -541,7 +543,7 @@ const PersonForm = ({
                       </FormGroup>
 
                       {!forOnboarding &&
-                        (isAdmin || isTenantAdminAndCanEditPerson) && (
+                        (isPlatformAdmin || isAdminAndCanEditPerson) && (
                           <>
                             <DictionaryField
                               wrappedComponent={FastField}
@@ -617,7 +619,7 @@ const PersonForm = ({
                                 objectType={Tenant}
                                 fields={Tenant.autocompleteQuery}
                                 valueKey="name"
-                                disabled={!isAdmin}
+                                disabled={!isPlatformAdmin}
                               />
                             }
                           />
@@ -823,7 +825,7 @@ const PersonForm = ({
                     dictProps={Settings.fields.person.code}
                     name="code"
                     component={FieldHelper.InputField}
-                    disabled={!isTenantAdmin}
+                    disabled={!isAdmin}
                   />
                   <DictionaryField
                     wrappedComponent={FastField}

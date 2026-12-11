@@ -64,10 +64,10 @@ const EventSeriesShow = ({ pageDispatchers }: EventSeriesShowProps) => {
 
   const eventSeries = new EventSeries(data ? data.eventSeries : {})
 
-  const isTenantAdmin = currentUser?.isTenantAdmin()
+  const isAdmin = currentUser?.isAdmin()
 
   const canAdministrateOrg =
-    isTenantAdmin ||
+    isAdmin ||
     currentUser?.hasAdministrativePermissionsForOrganization(
       eventSeries.adminOrg
     )
@@ -83,7 +83,7 @@ const EventSeriesShow = ({ pageDispatchers }: EventSeriesShowProps) => {
   const searchText = eventSeries.name
   const action = (
     <>
-      {isTenantAdmin && (
+      {isAdmin && (
         <Link
           id="mergeWithOther"
           to="/admin/merge/eventSeries"

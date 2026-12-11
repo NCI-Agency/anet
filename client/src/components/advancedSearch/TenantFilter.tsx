@@ -57,7 +57,7 @@ const TenantFilter = ({
       list: currentUser?.tenant ? [currentUser.tenant] : []
     }
   }
-  if (currentUser?.isAdmin()) {
+  if (currentUser?.isPlatformAdmin()) {
     advancedSelectFilters.allTenants = {
       label: "All Tenants",
       list: allTenants ?? []

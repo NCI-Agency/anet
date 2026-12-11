@@ -122,7 +122,7 @@ const SPECIAL_FIELDS = {
     )
   },
   UNLIMITED_EXPORTS_COMMUNITY: {
-    widget: (key, value, isAdmin) => (
+    widget: (key, value, isPlatformAdmin) => (
       <AdvancedSingleSelect
         fieldName={key}
         overlayColumns={["Name"]}
@@ -153,7 +153,9 @@ const SPECIAL_FIELDS = {
     }
   },
   HELP_TEXT: {
-    widget: (key, value, isAdmin) => <RichTextEditor readOnly={!isAdmin} />,
+    widget: (key, value, isPlatformAdmin) => (
+      <RichTextEditor readOnly={!isPlatformAdmin} />
+    ),
     convertValueToForm: value => value,
     convertFormToValue: value =>
       value && !utils.isEmptyHtml(value) ? value : null,
@@ -166,18 +168,24 @@ const SPECIAL_FIELDS = {
   }
 }
 
-function getFieldProps(key, value, setFieldTouched, setFieldValue, isAdmin) {
+function getFieldProps(
+  key,
+  value,
+  setFieldTouched,
+  setFieldValue,
+  isPlatformAdmin
+) {
   let fieldProps = {
     key,
     name: key,
     component: FieldHelper.InputField,
-    disabled: !isAdmin
+    disabled: !isPlatformAdmin
   }
   if (SPECIAL_FIELDS[key]) {
     fieldProps = {
       ...fieldProps,
       component: FieldHelper.SpecialField,
-      widget: SPECIAL_FIELDS[key].widget(key, value, isAdmin),
+      widget: SPECIAL_FIELDS[key].widget(key, value, isPlatformAdmin),
       ...(SPECIAL_FIELDS[key]?.onChange && {
         onChange: v =>
           SPECIAL_FIELDS[key].onChange(key, v, setFieldTouched, setFieldValue)
@@ -235,7 +243,7 @@ const AdminIndex = ({ pageDispatchers }: AdminIndexProps) => {
 
   const actionRowStyle = { display: "flex", alignItems: "center" }
 
-  const isAdmin = currentUser?.isAdmin()
+  const isPlatformAdmin = currentUser?.isPlatformAdmin()
 
   return (
     <div>
@@ -248,7 +256,7 @@ const AdminIndex = ({ pageDispatchers }: AdminIndexProps) => {
           values,
           submitForm
         }) => {
-          const action = isAdmin && (
+          const action = isPlatformAdmin && (
             <Button
               variant="primary"
               onClick={submitForm}
@@ -270,13 +278,13 @@ const AdminIndex = ({ pageDispatchers }: AdminIndexProps) => {
                       value,
                       setFieldTouched,
                       setFieldValue,
-                      isAdmin
+                      isPlatformAdmin
                     )
                     const { key: fieldKey, ...otherProps } = fieldProps
                     return <Field key={fieldKey} {...otherProps} />
                   })}
                 </Fieldset>
-                {isAdmin && (
+                {isPlatformAdmin && (
                   <div className="submit-buttons">
                     <div />
                     <div>{action}</div>
@@ -287,7 +295,7 @@ const AdminIndex = ({ pageDispatchers }: AdminIndexProps) => {
           )
         }}
       </Formik>
-      {isAdmin && (
+      {isPlatformAdmin && (
         <Fieldset title="Site actions">
           <Container fluid>
             <Row style={{ paddingBottom: "24px", ...actionRowStyle }}>

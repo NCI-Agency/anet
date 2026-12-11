@@ -48,10 +48,10 @@ const OrganizationLaydown = ({
     showAdministratingPositionsModal,
     setShowAdministratingPositionsModal
   ] = useState(false)
-  const isTenantAdmin = currentUser?.isTenantAdmin()
+  const isAdmin = currentUser?.isAdmin()
   const canAdministrateOrg =
     !readOnly &&
-    (isTenantAdmin ||
+    (isAdmin ||
       currentUser?.hasAdministrativePermissionsForOrganization(organization))
   const numInactivePos = organization.positions.filter(
     p => p.status === Model.STATUS.INACTIVE
@@ -131,7 +131,7 @@ const OrganizationLaydown = ({
         )}
         action={
           !readOnly &&
-          isTenantAdmin && (
+          isAdmin && (
             <Button
               onClick={() => setShowAdministratingPositionsModal(true)}
               variant="outline-secondary"

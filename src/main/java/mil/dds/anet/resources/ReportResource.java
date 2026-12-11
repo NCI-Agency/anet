@@ -168,7 +168,7 @@ public class ReportResource {
     }
 
     // FIXME: Eventually, also admins should no longer be allowed to create non-draft reports
-    if (r.getState() != ReportState.DRAFT && !AuthUtils.isAdmin(author)) {
+    if (r.getState() != ReportState.DRAFT && !AuthUtils.isPlatformAdmin(author)) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Can only create Draft reports");
     }
     if (r.getState() != ReportState.PUBLISHED && r.getState() != ReportState.CANCELLED) {
@@ -545,7 +545,7 @@ public class ReportResource {
     if (r == null || approver == null) {
       return false;
     }
-    return AuthUtils.isTenantAdminFor(approver, r.getOwnerTenantUuid());
+    return AuthUtils.isAdminFor(approver, r.getOwnerTenantUuid());
   }
 
   @GraphQLMutation(name = "rejectReport")
