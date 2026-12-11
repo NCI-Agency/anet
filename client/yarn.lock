@@ -6938,7 +6938,7 @@ __metadata:
     slate-dom: "npm:0.147.3"
     slate-history: "npm:0.144.0"
     slate-hyperscript: "npm:0.138.3"
-    slate-react: "npm:0.147.7"
+    slate-react: "npm:0.147.9"
     style-loader: "npm:4.0.0"
     sync-fetch: "npm:0.7.1"
     thread-loader: "npm:4.0.4"
@@ -15215,9 +15215,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"slate-react@npm:0.147.7":
-  version: 0.147.7
-  resolution: "slate-react@npm:0.147.7"
+"slate-react@npm:0.147.9":
+  version: 0.147.9
+  resolution: "slate-react@npm:0.147.9"
   dependencies:
     "@juggle/resize-observer": "npm:^3.4.0"
     direction: "npm:^1.0.4"
@@ -15237,7 +15237,7 @@ __metadata:
       optional: true
     "@types/react":
       optional: true
-  checksum: 10c0/094cabc8e2ff63820b017ce61e20b2ef6da76e0efe5f5e6502bcecf3c6d78c0aa02cff73401e88b15f8154bd3cbf98713450954be5b937d6f67af9b739d599f8
+  checksum: 10c0/894f7968c01d9308648eced768783428cf3dc24cb81884ec5bf54b7062f18c1e4fb82adfc8ffe5638a2e3be63d25ef79e6e51868ed1e3f12a684955f3637427a
   languageName: node
   linkType: hard
 
