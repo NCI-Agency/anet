@@ -155,14 +155,20 @@ const PersonShow = ({ pageDispatchers }: PersonShowProps) => {
   const hasPosition = position?.uuid
   // When the person is not in a position, any superuser can assign them.
   const canAssignPosition = !hasPosition && currentUser.isSuperuser()
+  // Only an ANET administrator manages another ANET administrator
+  const isProtectedAdmin =
+    position?.type === Position.TYPE.ADMINISTRATOR && !isAdmin
   const canAdmin =
     // Admins can edit anybody
     isAdmin ||
     // Tenant admins can edit people without tenant or in their own tenant
-    (isTenantAdmin && utils.isFromNoOrSameTenant(currentUser, person))
+    (isTenantAdmin &&
+      !isProtectedAdmin &&
+      utils.isFromNoOrSameTenant(currentUser, person))
   const canEdit =
     canAdmin ||
-    (hasPosition &&
+    (!isProtectedAdmin &&
+      hasPosition &&
       currentUser.hasAdministrativePermissionsForOrganization(
         position.organization
       )) ||

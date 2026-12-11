@@ -126,15 +126,21 @@ const PositionShow = ({ pageDispatchers }: PositionShowProps) => {
   const isSuperuser = position.type === Position.TYPE.SUPERUSER
   const isTenantAdmin = currentUser?.isTenantAdmin()
   const isAdmin = currentUser?.isAdmin()
+  // Only an ANET administrator manages an ANET administrator position
+  const isProtectedAdminPosition =
+    position.type === Position.TYPE.ADMINISTRATOR && !isAdmin
   const canAdmin =
     // Admins can edit anybody
     isAdmin ||
     // Tenant admins can edit positions if not occupied by someone from a different tenant
-    (isTenantAdmin && utils.isFromNoOrSameTenant(currentUser, position.person))
+    (isTenantAdmin &&
+      !isProtectedAdminPosition &&
+      utils.isFromNoOrSameTenant(currentUser, position.person))
   const canEdit =
     canAdmin ||
     // Superusers can edit positions if they have administrative permissions for the organization of the position
-    (position?.organization?.uuid &&
+    (!isProtectedAdminPosition &&
+      position?.organization?.uuid &&
       currentUser.hasAdministrativePermissionsForOrganization(
         position.organization
       ))

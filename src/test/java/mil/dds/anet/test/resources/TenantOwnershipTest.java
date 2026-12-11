@@ -1085,6 +1085,88 @@ class TenantOwnershipTest extends AnetApplicationTest {
     assertThat(approved.getTenantAccessRequest()).isNull();
   }
 
+  @Test
+  void testTenantAdministratorCannotManageAnetAdministrator() {
+    final Tenant initialTenant = getTenant(INITIAL_TENANT);
+    final Person tenantAdministrator =
+        withCredentials(MOVING_USER, t -> queryExecutor.me(PERSON_POSITION_FIELDS));
+    final mil.dds.anet.beans.Position originalPosition =
+        positionDao.getByUuid(tenantAdministrator.getPosition().getUuid());
+    // The ANET administrator's position is in an organization of the tenant
+    final Person administrator = withCredentials(adminUser,
+        t -> queryExecutor.me("{ uuid familyName givenName status updatedAt"
+            + " position { uuid name type organization { uuid } } }"));
+    final Position administratorPosition = administrator.getPosition();
+    assertThat(administratorPosition.getType()).isEqualTo(PositionType.ADMINISTRATOR);
+    String promotedPositionUuid = null;
+    try {
+      makeTenantAdministrator(tenantAdministrator, initialTenant);
+      final String tenantAdministratorsOrganizationUuid =
+          getPersonPositionOrganizationUuid(tenantAdministrator);
+
+      // A tenant administrator can make another tenant administrator position in their tenant
+      final Position promoted = withCredentials(MOVING_USER,
+          t -> mutationExecutor.createPosition(POSITION_FIELDS,
+              PositionInput.builder().withName("Another tenant administrator")
+                  .withType(PositionType.TENANT_ADMINISTRATOR).withRole(PositionRole.MEMBER)
+                  .withStatus(Status.ACTIVE).withOrganization(OrganizationInput.builder()
+                      .withUuid(tenantAdministratorsOrganizationUuid).build())
+                  .build()));
+      promotedPositionUuid = promoted.getUuid();
+      assertThat(promoted.getType()).isEqualTo(PositionType.TENANT_ADMINISTRATOR);
+
+      // ... but no ANET administrator position
+      expectError(WebClientResponseException.Forbidden.class,
+          () -> withCredentials(MOVING_USER,
+              t -> mutationExecutor.createPosition(POSITION_FIELDS,
+                  PositionInput.builder().withName("An ANET administrator")
+                      .withType(PositionType.ADMINISTRATOR).withRole(PositionRole.MEMBER)
+                      .withStatus(Status.ACTIVE).withOrganization(OrganizationInput.builder()
+                          .withUuid(tenantAdministratorsOrganizationUuid).build())
+                      .build())));
+      // ... nor change the type of the ANET administrator's position
+      final PositionInput demoted = PositionInput.builder()
+          .withUuid(administratorPosition.getUuid()).withName(administratorPosition.getName())
+          .withType(PositionType.TENANT_ADMINISTRATOR).withRole(PositionRole.MEMBER)
+          .withStatus(Status.ACTIVE).withOrganization(OrganizationInput.builder()
+              .withUuid(administratorPosition.getOrganization().getUuid()).build())
+          .build();
+      expectError(WebClientResponseException.Forbidden.class, () -> withCredentials(MOVING_USER,
+          t -> mutationExecutor.updatePosition("", true, demoted)));
+      // ... nor remove the ANET administrator from their position
+      expectError(WebClientResponseException.Forbidden.class, () -> withCredentials(MOVING_USER,
+          t -> mutationExecutor.deletePersonFromPosition("", administratorPosition.getUuid())));
+      // ... nor put somebody else in it
+      expectError(WebClientResponseException.Forbidden.class, () -> putPersonInPosition(MOVING_USER,
+          administratorPosition.getUuid(), tenantAdministrator));
+      // ... nor move the ANET administrator to another position
+      final String targetPositionUuid = promotedPositionUuid;
+      expectError(WebClientResponseException.Forbidden.class,
+          () -> putPersonInPosition(MOVING_USER, targetPositionUuid, administrator));
+      // ... nor edit (e.g. deactivate) the ANET administrator
+      final PersonInput deactivated = PersonInput.builder().withUuid(administrator.getUuid())
+          .withFamilyName(administrator.getFamilyName()).withGivenName(administrator.getGivenName())
+          .withStatus(Status.INACTIVE).withUpdatedAt(administrator.getUpdatedAt()).build();
+      expectError(WebClientResponseException.Forbidden.class, () -> withCredentials(MOVING_USER,
+          t -> mutationExecutor.updatePerson("", true, deactivated)));
+
+      // Nothing changed for the ANET administrator
+      final Person unchanged = withCredentials(adminUser,
+          t -> queryExecutor.me("{ uuid status position { uuid type } }"));
+      assertThat(unchanged.getStatus()).isEqualTo(Status.ACTIVE);
+      assertThat(unchanged.getPosition().getUuid()).isEqualTo(administratorPosition.getUuid());
+      assertThat(unchanged.getPosition().getType()).isEqualTo(PositionType.ADMINISTRATOR);
+    } finally {
+      // Moving back carries the tenant administrator type along; restore the original one
+      putPersonInPosition(adminUser, originalPosition.getUuid(), tenantAdministrator);
+      setPositionType(originalPosition.getUuid(), originalPosition.getType(),
+          originalPosition.getSuperuserType());
+      if (promotedPositionUuid != null) {
+        positionDao.delete(promotedPositionUuid);
+      }
+    }
+  }
+
   private static TenantInput tenantInput(Tenant tenant) {
     return TenantInput.builder().withUuid(tenant.getUuid()).build();
   }

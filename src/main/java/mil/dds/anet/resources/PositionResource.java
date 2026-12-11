@@ -307,6 +307,18 @@ public class PositionResource {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Position not found");
     }
     AuthUtils.assertCanAdministrateOrg(user, pos.getOrganizationUuid());
+    // Filling a position may evict its current occupant, and a person moving to another primary
+    // position takes their position type along: the user must be allowed to manage the target
+    // position as well as the one the person leaves (so e.g. a tenant administrator can neither
+    // fill nor vacate an ANET administrator position)
+    assertPermission(user, pos);
+    final String personUuid = DaoUtils.getUuid(person);
+    final Position leftPosition =
+        primary ? dao.getPrimaryPositionForPerson(engine.getContext(), personUuid, null).join()
+            : previousPositionUuid == null ? null : dao.getByUuid(previousPositionUuid);
+    if (leftPosition != null) {
+      assertPermission(user, leftPosition);
+    }
     if (primary) {
       assertPrimaryPositionInMembershipTenant(
           person == null ? null : personDao.getByUuid(DaoUtils.getUuid(person)), pos);
@@ -339,6 +351,8 @@ public class PositionResource {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Position not found");
     }
     AuthUtils.assertCanAdministrateOrg(user, pos.getOrganizationUuid());
+    // E.g. a tenant administrator cannot vacate an ANET administrator position
+    assertPermission(user, pos);
 
     final Person person = pos.loadPerson(engine.getContext()).join();
     final int numRows = dao.removePersonFromPosition(pos);
