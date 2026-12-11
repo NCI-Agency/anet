@@ -221,9 +221,32 @@ public class OrganizationDao
         isDelete);
   }
 
+  /** TP-40: what a merge redirects or removes, and whose owners it must not change. */
+  private static final List<ForeignReference> MERGE_REFERENCES = List.of(
+      ForeignReference.owned("organizations", "organizations", "parentOrgUuid"),
+      ForeignReference.linked("tasks", "taskTaskedOrganizations", "taskUuid", "organizationUuid",
+          "tasks"),
+      ForeignReference.owned("reports", "reports", "advisorOrganizationUuid"),
+      ForeignReference.owned("reports", "reports", "interlocutorOrganizationUuid"),
+      ForeignReference.REPORT_AUTHORIZED_MEMBERS, ForeignReference.RELATED_ASSESSMENTS,
+      ForeignReference.RELATED_NOTES, ForeignReference.RELATED_ATTACHMENTS,
+      ForeignReference.RELATED_COMMUNITIES,
+      ForeignReference.linked("events", "eventOrganizations", "eventUuid", "organizationUuid",
+          "events"),
+      ForeignReference.linked("events", "eventHostRelatedObjects", "eventUuid", "relatedObjectUuid",
+          "events"),
+      ForeignReference.owned("events", "events", "ownerOrgUuid"),
+      ForeignReference.owned("events", "events", "adminOrgUuid"),
+      ForeignReference.linked("event series", "eventSeriesHostRelatedObjects", "eventSeriesUuid",
+          "relatedObjectUuid", "eventSeries"),
+      ForeignReference.owned("event series", "eventSeries", "ownerOrgUuid"),
+      ForeignReference.owned("event series", "eventSeries", "adminOrgUuid"));
+
   @Transactional
   public int mergeOrganizations(final Organization loserOrganization,
       final Organization winnerOrganization) {
+    assertNoForeignReferences(OrganizationDao.TABLE_NAME, loserOrganization.getUuid(),
+        MERGE_REFERENCES);
     final Handle handle = getDbHandle();
     try {
       final var loserOrganizationUuid = loserOrganization.getUuid();

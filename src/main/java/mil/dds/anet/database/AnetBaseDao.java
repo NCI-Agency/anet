@@ -1,6 +1,7 @@
 package mil.dds.anet.database;
 
 import java.util.List;
+import java.util.stream.Collectors;
 import mil.dds.anet.AnetObjectEngine;
 import mil.dds.anet.beans.lists.AnetBeanList;
 import mil.dds.anet.beans.search.AbstractSearchQuery;
@@ -10,7 +11,9 @@ import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.Utils;
 import mil.dds.anet.views.AbstractAnetBean;
 import org.jdbi.v3.core.Handle;
+import org.springframework.http.HttpStatus;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 public abstract class AnetBaseDao<T extends AbstractAnetBean, S extends AbstractSearchQuery<?>>
     extends AbstractDao implements IAnetDao<T> {
@@ -49,6 +52,38 @@ public abstract class AnetBaseDao<T extends AbstractAnetBean, S extends Abstract
   }
 
   // Some convenience functions for merging objects
+
+  /**
+   * TP-40: a merge redirects (or removes) the references to the merged record. It must not change
+   * records of another tenant that way, so it is refused, before anything is changed, while records
+   * of another tenant than the merged record's own refer to it; they need to be reconciled first.
+   */
+  protected void assertNoForeignReferences(String tableName, String uuid,
+      List<ForeignReference> references) {
+    final Handle handle = getDbHandle();
+    try {
+      final String ownerSql = PositionDao.TABLE_NAME.equals(tableName)
+          ? "SELECT o.\"ownerTenantUuid\" FROM positions p"
+              + " JOIN organizations o ON o.uuid = p.\"organizationUuid\" WHERE p.uuid = :uuid"
+          : "SELECT \"ownerTenantUuid\" FROM \"" + tableName + "\" WHERE uuid = :uuid";
+      final String ownerTenantUuid = handle.createQuery("/* mergeOwnerTenant */ " + ownerSql)
+          .bind("uuid", uuid).mapTo(String.class).findOne().orElse(null);
+      final String foreign = references.stream()
+          .filter(r -> handle
+              .createQuery("/* mergeForeignReferences */ SELECT EXISTS (SELECT 1 FROM ("
+                  + r.ownerSql() + ") r WHERE r.owner IS DISTINCT FROM :ownerTenantUuid)")
+              .bind("uuid", uuid).bind("ownerTenantUuid", ownerTenantUuid).mapTo(Boolean.class)
+              .one())
+          .map(ForeignReference::label).distinct().collect(Collectors.joining(", "));
+      if (!foreign.isEmpty()) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            "This merge would change records of another tenant (" + foreign
+                + "); they must be reconciled first");
+      }
+    } finally {
+      closeDbHandle(handle);
+    }
+  }
 
   protected void updateForMerge(String tableName, String fieldName, String winnerUuid,
       String loserUuid) {

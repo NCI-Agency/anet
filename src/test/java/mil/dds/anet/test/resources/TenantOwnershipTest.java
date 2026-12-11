@@ -389,6 +389,53 @@ class TenantOwnershipTest extends AnetApplicationTest {
   }
 
   @Test
+  void testMergeKeepsRecordsOfOtherTenants() {
+    final Tenant activeTenant = getTenant(ACTIVE_TENANT);
+    final Person otherAdmin =
+        withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_OWNED_FIELDS));
+    final String otherAdminPositionUuid =
+        withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_POSITION_FIELDS)).getPosition()
+            .getUuid();
+    final Organization survivor = createMergeOrganization(adminUser, "TP40-S", null);
+    final Organization duplicate = createMergeOrganization(adminUser, "TP40-D", null);
+
+    try {
+      moveAdministrator(otherAdmin, activeTenant);
+      // TP-26: another tenant's organization may have its parent in this tenant
+      final Organization foreignChild =
+          createMergeOrganization(OTHER_ADMIN, "TP40-F", duplicate.getUuid());
+      assertOwner(foreignChild.getOwnerTenant(), activeTenant);
+
+      // TP-40: merging the duplicate away would re-parent the other tenant's organization
+      final OrganizationInput survivorInput = getOrganizationInput(survivor);
+      expectError(WebClientResponseException.BadRequest.class, () -> withCredentials(adminUser,
+          t -> mutationExecutor.mergeOrganizations("", duplicate.getUuid(), survivorInput)));
+      final Organization kept = withCredentials(adminUser,
+          t -> queryExecutor.organization(OWNED_FIELDS, duplicate.getUuid()));
+      assertThat(kept).isNotNull();
+
+      // while merging the other way round leaves the other tenant's organization alone
+      final OrganizationInput duplicateInput = getOrganizationInput(duplicate);
+      final Integer nrMerged = withCredentials(adminUser,
+          t -> mutationExecutor.mergeOrganizations("", survivor.getUuid(), duplicateInput));
+      assertThat(nrMerged).isOne();
+    } finally {
+      moveAdministratorBack(otherAdmin, otherAdminPositionUuid);
+    }
+  }
+
+  private Organization createMergeOrganization(String user, String shortName,
+      String parentOrgUuid) {
+    final OrganizationInput input = OrganizationInput.builder().withShortName(shortName)
+        .withLongName(shortName + " merge scope").withStatus(Status.ACTIVE)
+        .withParentOrg(parentOrgUuid == null ? null
+            : OrganizationInput.builder().withUuid(parentOrgUuid).build())
+        .build();
+    return withCredentials(user, t -> mutationExecutor.createOrganization(
+        "{ uuid shortName longName status updatedAt" + " ownerTenant { uuid name } }", input));
+  }
+
+  @Test
   void testDefaultApprovalOrganizationIsOwnedByTheTenant() {
     final Tenant initialTenant = getTenant(INITIAL_TENANT);
     final Tenant activeTenant = getTenant(ACTIVE_TENANT);

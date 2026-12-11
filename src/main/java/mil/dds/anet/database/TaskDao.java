@@ -273,8 +273,20 @@ public class TaskDao extends AnetSubscribableObjectDao<Task, TaskSearchQuery> {
     return getCommonSubscriptionUpdate(obj, TABLE_NAME, auditTrailUuid, "tasks.uuid", isDelete);
   }
 
+  /** TP-40: what a merge redirects or removes, and whose owners it must not change. */
+  private static final List<ForeignReference> MERGE_REFERENCES =
+      List.of(ForeignReference.owned("tasks", "tasks", "parentTaskUuid"),
+          ForeignReference.linked("organizations", "taskTaskedOrganizations", "organizationUuid",
+              "taskUuid", "organizations"),
+          ForeignReference.linked("reports", "reportTasks", "reportUuid", "taskUuid", "reports"),
+          ForeignReference.linked("events", "eventTasks", "eventUuid", "taskUuid", "events"),
+          ForeignReference.linkedPositions("positions", "taskResponsiblePositions", "positionUuid",
+              "taskUuid"),
+          ForeignReference.RELATED_ASSESSMENTS, ForeignReference.RELATED_NOTES);
+
   @Transactional
   public int mergeTasks(final Task loserTask, final Task winnerTask) {
+    assertNoForeignReferences(TaskDao.TABLE_NAME, loserTask.getUuid(), MERGE_REFERENCES);
     final Handle handle = getDbHandle();
     try {
       final var loserTaskUuid = loserTask.getUuid();

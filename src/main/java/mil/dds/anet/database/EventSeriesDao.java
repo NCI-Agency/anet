@@ -161,9 +161,16 @@ public class EventSeriesDao extends AnetSubscribableObjectDao<EventSeries, Event
         isDelete);
   }
 
+  /** TP-40: what a merge redirects or removes, and whose owners it must not change. */
+  private static final List<ForeignReference> MERGE_REFERENCES =
+      List.of(ForeignReference.owned("events", "events", "eventSeriesUuid"),
+          ForeignReference.RELATED_ATTACHMENTS);
+
   @Transactional
   public int mergeEventSeries(final EventSeries loserEventSeries,
       final EventSeries winnerEventSeries) {
+    assertNoForeignReferences(EventSeriesDao.TABLE_NAME, loserEventSeries.getUuid(),
+        MERGE_REFERENCES);
     final Handle handle = getDbHandle();
     try {
       final var loserEventSeriesUuid = loserEventSeries.getUuid();

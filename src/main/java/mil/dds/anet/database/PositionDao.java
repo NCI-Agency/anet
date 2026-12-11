@@ -607,8 +607,22 @@ public class PositionDao extends AnetSubscribableObjectDao<Position, PositionSea
     return getCommonSubscriptionUpdate(obj, TABLE_NAME, auditTrailUuid, "positions.uuid", isDelete);
   }
 
+  /** TP-40: what a merge redirects or removes, and whose owners it must not change. */
+  private static final List<ForeignReference> MERGE_REFERENCES = List.of(
+      ForeignReference.linked("reports", "reportPeople", "reportUuid", "reportPositionUuid",
+          "reports"),
+      ForeignReference.REPORT_AUTHORIZED_MEMBERS, ForeignReference.RELATED_NOTES,
+      ForeignReference.RELATED_ATTACHMENTS, ForeignReference.RELATED_COMMUNITIES,
+      ForeignReference.linked("communities", "authorizationGroupAdministrativePositions",
+          "authorizationGroupUuid", "positionUuid", "authorizationGroups"),
+      ForeignReference.linked("tasks", "taskResponsiblePositions", "taskUuid", "positionUuid",
+          "tasks"),
+      ForeignReference.linked("organizations", "organizationAdministrativePositions",
+          "organizationUuid", "positionUuid", "organizations"));
+
   @Transactional
   public int mergePositions(Position winner, Position loser, boolean userWinnerPersonHistory) {
+    assertNoForeignReferences(PositionDao.TABLE_NAME, loser.getUuid(), MERGE_REFERENCES);
     final Handle handle = getDbHandle();
     try {
       final String winnerUuid = winner.getUuid();

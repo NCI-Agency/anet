@@ -107,8 +107,21 @@ public class LocationDao extends AnetSubscribableObjectDao<Location, LocationSea
     return new PostgresqlLocationSearcher(databaseHandler).runSearch(query);
   }
 
+  /** TP-40: what a merge redirects or removes, and whose owners it must not change. */
+  private static final List<ForeignReference> MERGE_REFERENCES =
+      List.of(ForeignReference.owned("reports", "reports", "locationUuid"),
+          ForeignReference.owned("people", "people", "countryUuid"),
+          ForeignReference.positions("positions", "locationUuid"),
+          ForeignReference.owned("organizations", "organizations", "locationUuid"),
+          ForeignReference.owned("events", "events", "locationUuid"),
+          ForeignReference.linked("locations", "locationRelationships", "childLocationUuid",
+              "parentLocationUuid", "locations"),
+          ForeignReference.RELATED_ASSESSMENTS, ForeignReference.RELATED_NOTES,
+          ForeignReference.RELATED_ATTACHMENTS);
+
   @Transactional
   public int mergeLocations(Location loserLocation, Location winnerLocation) {
+    assertNoForeignReferences(LocationDao.TABLE_NAME, loserLocation.getUuid(), MERGE_REFERENCES);
     final String loserLocationUuid = loserLocation.getUuid();
     final String winnerLocationUuid = winnerLocation.getUuid();
     final Location existingLoserLoc = getByUuid(loserLocationUuid);

@@ -288,8 +288,30 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
     }
   }
 
+  /** TP-40: what a merge redirects or removes, and whose owners it must not change. */
+  private static final List<ForeignReference> MERGE_REFERENCES = List.of(
+      ForeignReference.linked("reports", "reportPeople", "reportUuid", "personUuid", "reports"),
+      ForeignReference.linked("reports", "reportActions", "reportUuid", "personUuid", "reports"),
+      ForeignReference.linked("reports", "comments", "reportUuid", "authorUuid", "reports"),
+      ForeignReference.REPORT_AUTHORIZED_MEMBERS,
+      ForeignReference.owned("attachments", "attachments", "authorUuid"),
+      ForeignReference.RELATED_ATTACHMENTS,
+      ForeignReference.owned("assessments", "assessments", "authorUuid"),
+      ForeignReference.RELATED_ASSESSMENTS, ForeignReference.owned("notes", "notes", "authorUuid"),
+      ForeignReference.RELATED_NOTES, ForeignReference.RELATED_COMMUNITIES,
+      ForeignReference.linked("events", "eventPeople", "eventUuid", "personUuid", "events"),
+      ForeignReference.linkedPositions("position history", "peoplePositions", "positionUuid",
+          "personUuid"),
+      ForeignReference.owned("MART imports", "martImportedReports", "personUuid", "tenantUuid"));
+
   @Transactional
   public int mergePeople(Person winner, Person loser, boolean useWinnerPositionHistory) {
+    assertNoForeignReferences(PersonDao.TABLE_NAME, loser.getUuid(), MERGE_REFERENCES);
+    if (!useWinnerPositionHistory) {
+      // The survivor's own position history is replaced by the merged person's
+      assertNoForeignReferences(PersonDao.TABLE_NAME, winner.getUuid(), List.of(ForeignReference
+          .linkedPositions("position history", "peoplePositions", "positionUuid", "personUuid")));
+    }
     final Handle handle = getDbHandle();
     try {
       final String winnerUuid = winner.getUuid();
