@@ -7584,6 +7584,18 @@
 		</sql>
 	</changeSet>
 
+	<changeSet id="add-pendingEmails-tenant" author="gjvoosten">
+		<addColumn tableName="pendingEmails">
+			<column name="tenantUuid" type="uuid" />
+		</addColumn>
+
+		<!-- Link pendingEmails to initial tenant -->
+		<sql>
+			UPDATE "pendingEmails"
+			SET "tenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1');
+		</sql>
+	</changeSet>
+
 	<!-- Keep this change set as the last one in the change log;
 	     it will be re-run whenever it changes. -->
 	<changeSet id="set-up-full-text-search" runOnChange="true" author="gjvoosten">

@@ -32,7 +32,7 @@ import mil.dds.anet.config.AnetDictionary;
 import mil.dds.anet.database.AttachmentDao;
 import mil.dds.anet.database.EmailDao;
 import mil.dds.anet.database.JobHistoryDao;
-import mil.dds.anet.database.mappers.MapperUtils;
+import mil.dds.anet.emails.AnetEmailAction;
 import mil.dds.anet.utils.Utils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.simplejavamail.api.email.Email;
@@ -50,7 +50,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.JacksonException;
-import tools.jackson.databind.ObjectMapper;
 
 @Component
 @ConditionalOnExpression("not ${anet.no-workers:false}")
@@ -61,7 +60,6 @@ public class AnetEmailWorker extends AbstractWorker {
   private final AnetConfig config;
   private final EmailDao dao;
   private final AttachmentDao attachmentDao;
-  private final ObjectMapper mapper;
 
   public AnetEmailWorker(AnetConfig config, AnetDictionary dict, JobHistoryDao jobHistoryDao,
       EmailDao dao, AttachmentDao attachmentDao) {
@@ -69,7 +67,6 @@ public class AnetEmailWorker extends AbstractWorker {
     this.config = config;
     this.dao = dao;
     this.attachmentDao = attachmentDao;
-    this.mapper = MapperUtils.getDefaultMapper();
 
     setInstance(this);
   }
@@ -78,7 +75,7 @@ public class AnetEmailWorker extends AbstractWorker {
     AnetEmailWorker.instance = instance;
   }
 
-  @Scheduled(initialDelay = 10, fixedRateString = "${anet.email-fixed-rate-in-seconds:300}",
+  @Scheduled(initialDelay = 1000, fixedRateString = "${anet.email-fixed-rate-in-seconds:300}",
       timeUnit = TimeUnit.SECONDS)
   @Override
   public void run() {
@@ -245,19 +242,32 @@ public class AnetEmailWorker extends AbstractWorker {
   private static final Logger noWorkerLogger =
       LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
-  public static void sendEmailAsync(AnetEmail email) {
+  public static boolean sendEmailAsync(AnetEmailAction action, List<String> emailAddresses,
+      String tenantUuid) {
+    if (!Utils.isEmptyOrNull(emailAddresses)) {
+      final AnetEmail email = new AnetEmail();
+      email.setAction(action);
+      email.setToAddresses(emailAddresses);
+      email.setTenantUuid(tenantUuid);
+      return sendEmailAsync(email);
+    }
+    return false;
+  }
+
+  public static boolean sendEmailAsync(AnetEmail email) {
     if (instance != null) {
       instance.internal_sendEmailAsync(email);
+      return true;
     } else {
       noWorkerLogger.warn("No AnetEmailWorker has been created, so no email will be sent");
     }
+    return false;
   }
 
   private synchronized void internal_sendEmailAsync(AnetEmail email) {
     // Insert the job spec into the database.
     try {
-      String jobSpec = mapper.writeValueAsString(email);
-      dao.createPendingEmail(jobSpec);
+      dao.createPendingEmail(email);
       // the worker thread will pick this up eventually.
     } catch (JacksonException jsonError) {
       throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "Error sending email",

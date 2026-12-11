@@ -5,14 +5,12 @@ import graphql.GraphQLContext;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.stream.Collectors;
-import mil.dds.anet.beans.AnetEmail;
+import java.util.concurrent.atomic.AtomicBoolean;
 import mil.dds.anet.beans.AuditTrail;
 import mil.dds.anet.beans.EmailAddress;
 import mil.dds.anet.beans.EntityAvatar;
@@ -578,7 +576,7 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
         FkDataLoaderKey.PERSON_PERSON_PREFERENCES, personUuid);
   }
 
-  public void sendEmailToAdmins(AnetEmailAction action) {
+  public void sendEmailToAdmins(AnetEmailAction action, String tenantUuid) {
     final String emailNetworkForNotifications = Utils.getEmailNetworkForNotifications();
     final PersonSearchQuery adminQuery = new PersonSearchQuery();
     adminQuery.setPageSize(0);
@@ -587,16 +585,12 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
     adminQuery.setPositionType(List.of(Position.PositionType.ADMINISTRATOR));
     adminQuery.setEmailNetwork(emailNetworkForNotifications);
     final AnetBeanList<Person> adminList = search(adminQuery);
-    final Set<String> emailAddresses = adminList.getList().stream()
-        .map(admin -> admin.loadEmailAddresses(engine().getContext(), emailNetworkForNotifications)
-            .join())
-        .flatMap(Collection::stream).map(EmailAddress::getAddress).collect(Collectors.toSet());
-    if (!emailAddresses.isEmpty()) {
-      final AnetEmail email = new AnetEmail();
-      email.setAction(action);
-      email.setToAddresses(emailAddresses.stream().toList());
-      AnetEmailWorker.sendEmailAsync(email);
-    }
+    adminList.getList().forEach(admin -> {
+      final List<String> emailAddresses =
+          admin.loadEmailAddresses(engine().getContext(), emailNetworkForNotifications).join()
+              .stream().map(EmailAddress::getAddress).toList();
+      AnetEmailWorker.sendEmailAsync(action, emailAddresses, tenantUuid);
+    });
   }
 
   public void sendEmailToTenantAdministrators(Tenant tenant, AnetEmailAction action) {
@@ -606,18 +600,18 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
         existingTenant.loadAdministrativePositions(engine().getContext()).join();
     final List<Person> tenantAdministrators = tenantAdministrativePositions.stream()
         .map(tap -> tap.loadPerson(engine().getContext()).join()).filter(Objects::nonNull).toList();
-    final Set<String> emailAddresses = tenantAdministrators.stream()
-        .map(
-            ta -> ta.loadEmailAddresses(engine().getContext(), emailNetworkForNotifications).join())
-        .flatMap(Collection::stream).map(EmailAddress::getAddress).collect(Collectors.toSet());
-    if (!emailAddresses.isEmpty()) {
-      final AnetEmail email = new AnetEmail();
-      email.setAction(action);
-      email.setToAddresses(emailAddresses.stream().toList());
-      AnetEmailWorker.sendEmailAsync(email);
-    } else {
+    final AtomicBoolean emailSent = new AtomicBoolean(false);
+    tenantAdministrators.forEach(tenantAdmin -> {
+      final List<String> emailAddresses =
+          tenantAdmin.loadEmailAddresses(engine().getContext(), emailNetworkForNotifications).join()
+              .stream().map(EmailAddress::getAddress).toList();
+      if (AnetEmailWorker.sendEmailAsync(action, emailAddresses, tenant.getUuid())) {
+        emailSent.set(true);
+      }
+    });
+    if (!emailSent.get()) {
       // No tenant administrators to send mail to, fall back to admins
-      sendEmailToAdmins(action);
+      sendEmailToAdmins(action, tenant.getUuid());
     }
   }
 

@@ -9,7 +9,6 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
-import mil.dds.anet.beans.AnetEmail;
 import mil.dds.anet.beans.EmailAddress;
 import mil.dds.anet.beans.JobHistory;
 import mil.dds.anet.beans.Person;
@@ -185,12 +184,9 @@ public class AccountDeactivationWorker extends AbstractWorker {
       return;
     }
     try {
-      AnetEmail email = new AnetEmail();
       AccountDeactivationEmail action = new AccountDeactivationEmail();
       action.setPerson(p);
-      email.setAction(action);
-      email.addToAddress(address);
-      AnetEmailWorker.sendEmailAsync(email);
+      AnetEmailWorker.sendEmailAsync(action, List.of(address), p.getTenantUuid());
     } catch (Exception e) {
       logger.error("Exception when sending account deactivation email", e);
     }
@@ -206,13 +202,10 @@ public class AccountDeactivationWorker extends AbstractWorker {
       return;
     }
     try {
-      AnetEmail email = new AnetEmail();
       AccountDeactivationWarningEmail action = new AccountDeactivationWarningEmail();
       action.setPerson(p);
       action.setNextReminder(nextReminder);
-      email.setAction(action);
-      email.addToAddress(address);
-      AnetEmailWorker.sendEmailAsync(email);
+      AnetEmailWorker.sendEmailAsync(action, List.of(address), p.getTenantUuid());
     } catch (Exception e) {
       logger.error("Exception when sending deactivation warning email", e);
     }

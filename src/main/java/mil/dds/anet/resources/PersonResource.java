@@ -573,7 +573,7 @@ public class PersonResource {
   private void sendNewUserEmail(Person p) {
     final NewUserEmail action = new NewUserEmail();
     action.setPersonUuid(DaoUtils.getUuid(p));
-    dao.sendEmailToAdmins(action);
+    dao.sendEmailToAdmins(action, DaoUtils.getUuid(p.getTenantAccessRequest()));
   }
 
   private void sendTenantAccessRequestEmail(Tenant t, Person p) {

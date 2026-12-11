@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import mil.dds.anet.beans.JobHistory;
+import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.Report;
 import mil.dds.anet.config.AnetDictionary;
 import mil.dds.anet.database.JobHistoryDao;
@@ -49,7 +50,7 @@ public class FutureEngagementWorker extends AbstractWorker {
       try {
         final FutureEngagementUpdated action = new FutureEngagementUpdated();
         action.setReport(r);
-        dao.sendEmailToReportAuthors(action, r);
+        dao.sendEmailToReportAuthors(Person.SYSTEM_USER, action, r);
         dao.updateToDraftState(r);
       } catch (Exception e) {
         logger.error("Exception when updating", e);

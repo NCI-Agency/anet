@@ -216,7 +216,7 @@ public class ReportResource {
         ReportEditedEmail action = new ReportEditedEmail();
         action.setReport(existing);
         action.setEditor(editor);
-        reportDao.sendEmailToReportAuthors(action, existing);
+        reportDao.sendEmailToReportAuthors(editor, action, existing);
       }
     }
 
@@ -611,7 +611,7 @@ public class ReportResource {
     action.setReport(r);
     action.setRejector(rejector);
     action.setComment(rejectionComment);
-    reportDao.sendEmailToReportAuthors(action, r);
+    reportDao.sendEmailToReportAuthors(rejector, action, r);
   }
 
   @GraphQLMutation(name = "publishReport")
@@ -703,16 +703,16 @@ public class ReportResource {
     if (r == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Report not found");
     }
-    sendNewCommentEmail(r, comment);
+    sendNewCommentEmail(author, r, comment);
     // GraphQL mutations *have* to return something
     return comment;
   }
 
-  private void sendNewCommentEmail(Report r, Comment comment) {
+  private void sendNewCommentEmail(Person user, Report r, Comment comment) {
     NewReportCommentEmail action = new NewReportCommentEmail();
     action.setReport(r);
     action.setComment(comment);
-    reportDao.sendEmailToReportAuthors(action, r);
+    reportDao.sendEmailToReportAuthors(user, action, r);
   }
 
   @GraphQLMutation(name = "emailReport")
@@ -730,6 +730,7 @@ public class ReportResource {
     action.setSender(user);
     action.setComment(email.getComment());
     email.setAction(action);
+    email.setTenantUuid(user.getCurrentTenantUuid());
     AnetEmailWorker.sendEmailAsync(email);
     // GraphQL mutations *have* to return something, we return an integer
     return 1;

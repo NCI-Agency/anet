@@ -72,6 +72,9 @@ class AccountDeactivationWorkerTest extends AnetApplicationTest {
     // Set up static mocks
     mockedAnetObjectEngine = Mockito.mockStatic(AnetObjectEngine.class);
     mockedAnetEmailWorker = Mockito.mockStatic(AnetEmailWorker.class);
+    // Let the helper construct the email, while keeping the queueing overload mocked.
+    mockedAnetEmailWorker.when(() -> AnetEmailWorker.sendEmailAsync(Mockito.any(),
+        Mockito.anyList(), Mockito.nullable(String.class))).thenCallRealMethod();
     mockedApplicationContextProvider = Mockito.mockStatic(ApplicationContextProvider.class);
     mockedApplicationContextProvider.when(ApplicationContextProvider::getEngine)
         .thenReturn(instance);

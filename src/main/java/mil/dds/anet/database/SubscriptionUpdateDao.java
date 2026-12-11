@@ -8,7 +8,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.ListIterator;
 import java.util.Map;
-import mil.dds.anet.beans.AnetEmail;
+import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.Position;
 import mil.dds.anet.beans.Subscription;
 import mil.dds.anet.beans.SubscriptionUpdate;
@@ -119,10 +119,10 @@ public class SubscriptionUpdateDao
     for (final SubscriptionUpdate subscriptionUpdate : subscriptionUpdates) {
       final Subscription subscription = subscriptionUpdate.loadSubscription(context).join();
       final Position subscribedPosition = subscription.loadSubscriber(context).join();
-      final String subscribedPersonUuid = subscribedPosition.getPersonUuid();
-      if (subscribedPersonUuid != null) {
+      final Person subscribedPerson = subscribedPosition.loadPerson(context).join();
+      if (subscribedPerson != null) {
         final List<String> addresses =
-            getEmailAddressesBasedOnPreference(List.of(subscribedPersonUuid),
+            getEmailAddressesBasedOnPreference(List.of(subscribedPerson.getUuid()),
                 PreferenceDao.PREFERENCE_SUBSCRIPTIONS, PreferenceDao.CATEGORY_EMAILING);
         if (!addresses.isEmpty()) {
           final SubscriptionUpdateEmail action = new SubscriptionUpdateEmail();
@@ -132,10 +132,7 @@ public class SubscriptionUpdateDao
           action.setAuditTrailUuid(subscriptionUpdate.getAuditTrailUuid());
           action.setIsNote(subscriptionUpdate.getIsNote());
           action.setCreatedAt(subscriptionUpdate.getCreatedAt());
-          final AnetEmail email = new AnetEmail();
-          email.setAction(action);
-          email.setToAddresses(addresses);
-          AnetEmailWorker.sendEmailAsync(email);
+          AnetEmailWorker.sendEmailAsync(action, addresses, subscribedPerson.getTenantUuid());
         }
       }
     }

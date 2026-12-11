@@ -336,11 +336,9 @@ const routes = [
                     }
                   />
                 ),
-                children: [
-                  { path: "auditTrail", element: <AuditTrailTable /> },
-                  { path: "pendingEmails", element: <PendingEmailsShow /> }
-                ]
+                children: [{ path: "auditTrail", element: <AuditTrailTable /> }]
               },
+              { path: "pendingEmails", element: <PendingEmailsShow /> },
               { path: "accessTokens", element: <AccessTokensList /> },
               {
                 path: "configureEventTypes",

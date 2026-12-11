@@ -227,6 +227,7 @@ type AnetEmail {
   createdAt: Instant
   errorMessage: String
   id: Int
+  tenantUuid: String
   toAddresses: [String]
   type: String
 }

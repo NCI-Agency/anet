@@ -22,7 +22,6 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import mil.dds.anet.beans.AnetEmail;
 import mil.dds.anet.beans.EmailAddress;
 import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.Position;
@@ -583,14 +582,11 @@ public class PendingAssessmentsHelper {
           advisor);
       return;
     }
-    final AnetEmail email = new AnetEmail();
     final PendingAssessmentsNotificationEmail action = new PendingAssessmentsNotificationEmail();
     action.setAdvisor(advisor);
     action.setPositionsToAssess(positionsToAssess);
     action.setTasksToAssess(tasksToAssess);
-    email.setAction(action);
-    email.setToAddresses(List.of(address));
-    AnetEmailWorker.sendEmailAsync(email);
+    AnetEmailWorker.sendEmailAsync(action, List.of(address), advisor.getTenantUuid());
   }
 
 }
