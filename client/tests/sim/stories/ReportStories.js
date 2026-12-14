@@ -8,15 +8,17 @@ import {
   createHtmlParagraphs,
   fuzzy,
   getRandomObject,
+  getUserInfo,
   populate,
   runGQL
 } from "../simutils"
 
-const getRandomPerson = async function (isUser) {
+const getRandomPerson = async function (isUser, tenantUuid) {
   return await getRandomObject(
     "people",
     { positionType: Object.values(Position.TYPE), isUser },
-    "uuid familyName givenName position {uuid name} additionalPositions {uuid name} previousPositions {startTime endTime primary position {uuid name}} tenant {uuid name}"
+    "uuid familyName givenName position {uuid name} additionalPositions {uuid name} previousPositions {startTime endTime primary position {uuid name}} tenant {uuid name}",
+    person => tenantUuid && person.tenant?.uuid !== tenantUuid
   )
 }
 
@@ -55,7 +57,7 @@ async function getAuthorizedMembers() {
   return authorizedMembers
 }
 
-async function populateReport(report, args) {
+async function populateReport(user, report, args) {
   const location = await getRandomObject("locations", {
     status: Model.STATUS.ACTIVE,
     type: fuzzy.withProbability(0.75)
@@ -89,7 +91,9 @@ async function populateReport(report, args) {
 
   async function getAttendees(engagementDate) {
     let reportPeople = []
-    const author = await getRandomPerson(true)
+    // Authors must belong to the tenant that owns the report
+    const { tenantUuid } = await getUserInfo(user)
+    const author = await getRandomPerson(true, tenantUuid)
     if (author) {
       reportPeople.push({
         ...author,
@@ -255,7 +259,7 @@ async function populateReport(report, args) {
 
 const createReport = async function (user, grow, args) {
   const report = Report.filterClientSideFields(new Report())
-  if (await populateReport(report, args)) {
+  if (await populateReport(user, report, args)) {
     console.debug(`Creating report ${report.intent.green}`)
     const { cancelled, ...reportStripped } = report // TODO: we need to do this more generically
 
@@ -330,7 +334,7 @@ const updateDraftReport = async function (user) {
     return null
   }
 
-  if (await populateReport(report)) {
+  if (await populateReport(user, report)) {
     return (
       await runGQL(user, {
         query:

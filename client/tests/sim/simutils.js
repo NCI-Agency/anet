@@ -1,5 +1,6 @@
 import { faker } from "@faker-js/faker"
 import fetch from "cross-fetch"
+import { Position } from "models"
 import moment from "moment"
 import Settings from "settings"
 
@@ -428,17 +429,31 @@ export async function getRandomObject(
   if (data.totalCount === 0) {
     return null
   }
-  let attempt = 0
-  while (attempt < 10) {
-    const i = faker.number.int({ max: data.totalCount - 1 })
-    const randomObject = data.list[i]
-    if (ignoreCallback(randomObject)) {
-      attempt++
-    } else {
-      return randomObject
+  const candidates = data.list.filter(object => !ignoreCallback(object))
+  return candidates.length ? faker.helpers.arrayElement(candidates) : null
+}
+
+const userInfoCache = {}
+
+/**
+ * Returns the uuid of the tenant the user belongs to (and so acts for), and whether the user is a
+ * platform administrator, who is not limited to that tenant when creating users.
+ */
+export async function getUserInfo(user) {
+  if (!userInfoCache[user.name]) {
+    const me = (
+      await runGQL(user, {
+        query: "query { me { uuid tenant { uuid } position { uuid type } } }",
+        variables: {}
+      })
+    ).data.me
+    userInfoCache[user.name] = {
+      tenantUuid: me?.tenant?.uuid,
+      isPlatformAdmin:
+        me?.position?.type === Position.TYPE.PLATFORM_ADMINISTRATOR
     }
   }
-  return null
+  return userInfoCache[user.name]
 }
 
 async function createAnetLinks(min = 3, max = 10) {

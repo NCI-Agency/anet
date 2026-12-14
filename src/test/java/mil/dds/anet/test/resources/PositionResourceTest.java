@@ -647,6 +647,11 @@ public class PositionResourceTest extends AnetApplicationTest {
   }
 
   @Test
+  void positionUpdateAnetAdminPermissionTest() {
+    updatePosition(anetAdmin);
+  }
+
+  @Test
   void positionUpdateSuperuserPermissionTest() {
     updatePosition(getSuperuser());
   }
@@ -659,7 +664,8 @@ public class PositionResourceTest extends AnetApplicationTest {
   private void updatePosition(Person user) {
     final Position position = user.getPosition();
     final boolean isSuperuser = position.getType() == PositionType.SUPERUSER;
-    final boolean isPlatformAdmin = position.getType() == PositionType.PLATFORM_ADMINISTRATOR;
+    final boolean isAdmin = position.getType() == PositionType.ADMINISTRATOR
+        || position.getType() == PositionType.PLATFORM_ADMINISTRATOR;
 
     // try to update a position from the user's org
     final Organization userOrg = withCredentials(getDomainUsername(user),
@@ -667,11 +673,13 @@ public class PositionResourceTest extends AnetApplicationTest {
     final List<Position> userOrgPositions = userOrg.getPositions();
     assertThat(userOrgPositions).isNotNull();
     assertThat(userOrgPositions).isNotEmpty();
-    final Position p1 = userOrgPositions.get(0);
+    // Only a platform administrator can update a platform administrator's position
+    final Position p1 = userOrgPositions.stream()
+        .filter(p -> p.getType() != PositionType.PLATFORM_ADMINISTRATOR).findFirst().orElseThrow();
     try {
       final Integer nrUpdated = withCredentials(getDomainUsername(user),
           t -> mutationExecutor.updatePosition("", false, getPositionInput(p1)));
-      if (isPlatformAdmin) {
+      if (isAdmin) {
         assertThat(nrUpdated).isEqualTo(1);
       } else if (isSuperuser) {
         assertThat(nrUpdated).isEqualTo(1);
@@ -679,7 +687,7 @@ public class PositionResourceTest extends AnetApplicationTest {
         fail("Expected an Exception");
       }
     } catch (Exception expectedException) {
-      if (isPlatformAdmin || isSuperuser) {
+      if (isAdmin || isSuperuser) {
         fail("Unexpected Exception", expectedException);
       }
     }
@@ -699,13 +707,13 @@ public class PositionResourceTest extends AnetApplicationTest {
     try {
       final Integer nrUpdated = withCredentials(getDomainUsername(user),
           t -> mutationExecutor.updatePosition("", false, getPositionInput(newPosition)));
-      if (isPlatformAdmin) {
+      if (isAdmin) {
         assertThat(nrUpdated).isEqualTo(1);
       } else {
         fail("Expected an Exception");
       }
     } catch (Exception expectedException) {
-      if (isPlatformAdmin) {
+      if (isAdmin) {
         fail("Unexpected Exception", expectedException);
       }
     }
@@ -718,13 +726,13 @@ public class PositionResourceTest extends AnetApplicationTest {
       p3.setType(PositionType.SUPERUSER);
       final Integer nrUpdated = withCredentials(getDomainUsername(user),
           t -> mutationExecutor.updatePosition("", false, p3));
-      if (isPlatformAdmin) {
+      if (isAdmin) {
         assertThat(nrUpdated).isEqualTo(1);
       } else {
         fail("Expected an Exception");
       }
     } catch (Exception expectedException) {
-      if (isPlatformAdmin) {
+      if (isAdmin) {
         fail("Unexpected Exception", expectedException);
       }
     }

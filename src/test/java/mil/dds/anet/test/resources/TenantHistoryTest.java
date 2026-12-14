@@ -17,6 +17,7 @@ import mil.dds.anet.database.TenantDao;
 import mil.dds.anet.emails.TenantAccessRequestEmail;
 import mil.dds.anet.test.AnetApplicationTest;
 import mil.dds.anet.test.TestData;
+import mil.dds.anet.test.client.AnetBeanList_AnetEmail;
 import mil.dds.anet.test.client.AnetBeanList_AuditTrail;
 import mil.dds.anet.test.client.AnetBeanList_Report;
 import mil.dds.anet.test.client.AuditTrailSearchQueryInput;
@@ -41,6 +42,8 @@ class TenantHistoryTest extends AnetApplicationTest {
 
   private static final String INITIAL_TENANT = "Tenant #1";
   private static final String OTHER_TENANT = "Department Q";
+  // The ANET administrator of the other tenant
+  private static final String OTHER_TENANT_ADMIN = "quinn";
   // A superuser of the initial tenant
   private static final String TENANT_USER = "rebecca";
   private static final String TRANSFER_FIELDS = "{ blockers acknowledgement }";
@@ -117,12 +120,12 @@ class TenantHistoryTest extends AnetApplicationTest {
   @Test
   void testEveryQueuedEmailHasItsTenant() {
     // An email about a report belongs to the report's tenant
-    final AnetBeanList_Report reports = withCredentials(adminUser,
+    final AnetBeanList_Report reports = withCredentials(anetAdminUser,
         t -> queryExecutor.reportList(getListFields("{ uuid }"), ReportSearchQueryInput.builder()
             .withAuthorPositionUuid(admin.getPosition().getUuid()).build()));
     final String reportUuid = reports.getList().getFirst().getUuid();
     final int nrQueued = emailDao.getAll().size();
-    withCredentials(adminUser,
+    withCredentials(anetAdminUser,
         t -> mutationExecutor.emailReport("", TestData.createAnetEmailInput(), reportUuid));
     final List<AnetEmail> queued = emailDao.getAll();
     assertThat(queued).hasSize(nrQueued + 1);
@@ -135,7 +138,14 @@ class TenantHistoryTest extends AnetApplicationTest {
     assertThat(requested).hasSize(nrQueued + 2);
     assertThat(requested.getLast().getTenantUuid()).isEqualTo(otherTenant.getUuid());
 
-    // Users who are no tenant administrators see nothing of the queue
+    // ANET administrators see only the part of the queue of the tenant they act for, and users
+    // who are no administrators see nothing
+    final List<Integer> initialTenantEmails = getPendingEmailIds(anetAdminUser);
+    final List<Integer> otherTenantEmails = getPendingEmailIds(OTHER_TENANT_ADMIN);
+    assertThat(initialTenantEmails).contains(queued.getLast().getId())
+        .doesNotContain(requested.getLast().getId());
+    assertThat(otherTenantEmails).contains(requested.getLast().getId())
+        .doesNotContain(queued.getLast().getId());
     assertThatThrownBy(() -> withCredentials(TENANT_USER,
         t -> queryExecutor.pendingEmails(getListFields("{ id }"), 0, 0)))
         .satisfies(e -> assertThat(ExceptionUtils.getRootCause(e))
@@ -173,6 +183,12 @@ class TenantHistoryTest extends AnetApplicationTest {
         t -> queryExecutor.auditTrailList(getListFields("{ uuid }"), AuditTrailSearchQueryInput
             .builder().withRelatedObjectUuid(relatedObjectUuid).withPageSize(0).build()));
     return history.getList().stream().map(a -> auditTrailDao.getByUuid(a.getUuid())).toList();
+  }
+
+  private List<Integer> getPendingEmailIds(String username) {
+    final AnetBeanList_AnetEmail emails =
+        withCredentials(username, t -> queryExecutor.pendingEmails(getListFields("{ id }"), 0, 0));
+    return emails.getList().stream().map(mil.dds.anet.test.client.AnetEmail::getId).toList();
   }
 
   private String getTenantUuid(String name) {

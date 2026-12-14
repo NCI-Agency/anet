@@ -18,6 +18,7 @@ class MartImportedReportsResourceTest extends AnetApplicationTest {
   @Test
   void getMartImportedReports() {
     testMartImportedReportsList(admin);
+    testMartImportedReportsList(anetAdmin);
     testMartImportedReportsList(getSuperuser());
     testMartImportedReportsList(getRegularUser());
   }
@@ -25,13 +26,16 @@ class MartImportedReportsResourceTest extends AnetApplicationTest {
   @Test
   void getMartImportedReportHistory() {
     testMartImportedReportsHistory(admin);
+    testMartImportedReportsHistory(anetAdmin);
     testMartImportedReportsHistory(getSuperuser());
     testMartImportedReportsHistory(getRegularUser());
   }
 
   private void testMartImportedReportsList(Person user) {
-    final boolean isPlatformAdmin =
-        user.getPosition().getType() == PositionType.PLATFORM_ADMINISTRATOR;
+    // ANET administrators only see the imports of their own tenant
+    final PositionType positionType = user.getPosition().getType();
+    final boolean isAdmin = positionType == PositionType.ADMINISTRATOR
+        || positionType == PositionType.PLATFORM_ADMINISTRATOR;
 
     try {
       final MartImportedReportSearchQueryInput query = MartImportedReportSearchQueryInput.builder()
@@ -41,21 +45,23 @@ class MartImportedReportsResourceTest extends AnetApplicationTest {
           t -> queryExecutor.martImportedReportList(getListFields(
               "{ sequence person { uuid } report { uuid } receivedAt submittedAt state errors }"),
               query));
-      if (!isPlatformAdmin) {
+      if (!isAdmin) {
         fail("Expected an Exception");
       }
       assertThat(martImportedReports.getTotalCount()).isOne();
       assertThat(martImportedReports.getList()).hasSize(1);
     } catch (Exception expectedException) {
-      if (isPlatformAdmin) {
+      if (isAdmin) {
         fail("Unexpected Exception", expectedException);
       }
     }
   }
 
   private void testMartImportedReportsHistory(Person user) {
-    final boolean isPlatformAdmin =
-        user.getPosition().getType() == PositionType.PLATFORM_ADMINISTRATOR;
+    // ANET administrators only see the imports of their own tenant
+    final PositionType positionType = user.getPosition().getType();
+    final boolean isAdmin = positionType == PositionType.ADMINISTRATOR
+        || positionType == PositionType.PLATFORM_ADMINISTRATOR;
 
     try {
       final MartImportedReportSearchQueryInput query =
@@ -66,13 +72,13 @@ class MartImportedReportsResourceTest extends AnetApplicationTest {
           t -> queryExecutor.martImportedReportList(getListFields(
               "{ sequence person { uuid } report { uuid } receivedAt submittedAt state errors }"),
               query));
-      if (!isPlatformAdmin) {
+      if (!isAdmin) {
         fail("Expected an Exception");
       }
       assertThat(martImportedReports.getTotalCount()).isOne();
       assertThat(martImportedReports.getList()).hasSize(1);
     } catch (Exception expectedException) {
-      if (isPlatformAdmin) {
+      if (isAdmin) {
         fail("Unexpected Exception", expectedException);
       }
     }

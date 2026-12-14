@@ -101,17 +101,23 @@ For disposable databases, run `./gradlew dockerStopDB dockerRemoveDB`, followed 
 ### The Base Data Set
 Provided with the ANET source code is the file `insertBaseData-psql.sql`.  This file contains a series of raw SQL commands that insert some sample data into the database that is both required in order to pass all the unit tests, and also helpful for quickly developing and testing new features.  The Base Data Set includes a set of fake users, organizations, locations, and reports.  Here are some of the accounts that you can use to log in and test with:
 
-| User             | username | organization | position             | role                                                  |
-|------------------|----------|--------------|----------------------|-------------------------------------------------------|
-| Erin Erinson     | erin     | EF2.2        | EF2.2 Advisor D      | Regular person who can also approve their own reports |
-| Rebecca Beccabon | rebecca  | EF2.2        | EF2.2 Final Reviewer | Superuser                                             |
-| Arthur Dmin      | arthur   | ANET Admins  | ANET Administrator   | Platform administrator                                |
-| Jack Jackson     | jack     | EF2.1        | EF2.1 Advisor B      | Regular person                                        |
-| Henry Henderson  | henry    | EF2.1        | EF2.1 Superuser      | Superuser                                             |
-| Steve Steveson   | -        | MoD          | Cost Adder           | Regular person                                        |
-| Ihave Noposition | nopos    | -            | -                    | Regular person                                        |
+| User              | username | tenant       | organization        | position               | role                                                            |
+|-------------------|----------|--------------|---------------------|------------------------|-----------------------------------------------------------------|
+| Erin Erinson      | erin     | Tenant #1    | EF 2.2              | EF 2.2 Advisor D       | Regular user who can also approve their own reports             |
+| Rebecca Beccabon  | rebecca  | Tenant #1    | EF 2.2              | EF 2.2 Final Reviewer  | Superuser                                                       |
+| Arthur Dmin       | arthur   | Tenant #1    | ANET Administrators | ANET Administrator     | Platform administrator, for all tenants                         |
+| Michael Scott     | michael  | Tenant #1    | EF 5                | EF 5 Admin             | Platform administrator, for all tenants                         |
+| Mads Madsen       | mads     | Tenant #1    | ANET Administrators | Tenant #1 Admin        | ANET administrator, for their own tenant                        |
+| Jack Jackson      | jack     | Tenant #1    | EF 2.1              | EF 2.1 Advisor B       | Regular user                                                    |
+| Henry Henderson   | henry    | Tenant #1    | EF 2.1              | EF 2.1 Superuser       | Superuser                                                       |
+| Mona Mover        | mona     | Tenant #1    | TAAC-N              | TAAC-N Advisor         | Regular user, for testing moves between tenants                 |
+| Steve Steveson    | -        | Tenant #1    | MoD                 | Cost Adder             | Interlocutor, not an ANET user                                  |
+| Ihave Noposition  | nopos    | Tenant #1    | -                   | -                      | Regular user without a position                                 |
+| Quinn Quimby      | quinn    | Department Q | Dept Q              | Dept Q Admin           | ANET administrator, for their own tenant                        |
+| Quentin Quill     | quentin  | Department Q | Dept Q              | Dept Q Investigator    | Regular user                                                    |
+| Bonny Bonnsdottir | bonny    | -            | -                   | -                      | Not in ANET yet; logging in starts the onboarding of a new user |
 
-To log in as one of the base data users, when prompted for a username and password, enter their username as both the username and the password. See [Users defined locally in the realm](keycloak.md#dev-users) for other possible users.
+To log in as one of the base data users, when prompted for a username and password, enter their username as both the username and the password. See [Users defined locally in the realm](keycloak.md#dev-users) for all users who can log in.
 
 ### Developing
 1. When starting the server, database migrations are run automatically.

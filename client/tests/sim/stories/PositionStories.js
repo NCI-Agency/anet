@@ -3,11 +3,13 @@ import Model from "components/Model"
 import _isEmpty from "lodash/isEmpty"
 import { Location, Person, Position, PositionRole } from "models"
 import moment from "moment"
+import { admins } from "../scenarios/users/userTypes"
 import {
   createEmailAddresses,
   createHtmlParagraphs,
   fuzzy,
   getRandomObject,
+  getUserInfo,
   identity,
   populate,
   runGQL,
@@ -145,10 +147,13 @@ function getPositionRole() {
 const _createPosition = async function (user) {
   const position = Position.filterClientSideFields(new Position())
   const code = faker.lorem.slug()
-  const organization = await getRandomObject(
+  // Positions can only be created in organizations of the user's own tenant
+  const { tenantUuid } = await getUserInfo(user)
+  const { ownerTenant, ...organization } = await getRandomObject(
     "organizations",
     {},
-    "uuid emailAddresses { network address }"
+    "uuid ownerTenant { uuid } emailAddresses { network address }",
+    organization => organization.ownerTenant?.uuid !== tenantUuid
   )
   const location = await getRandomObject("locations", {
     type: Location.LOCATION_TYPES.POINT_LOCATION
@@ -207,12 +212,12 @@ const _createPosition = async function (user) {
   const person = await getRandomObject(
     "people",
     {},
-    "uuid familyName givenName users { domainUsername }",
+    "uuid familyName givenName user tenant { uuid } users { domainUsername }",
+    // Users can only have a position in their own tenant, and the administrators the simulator
+    // uses must keep theirs
     randomObject =>
-      randomObject?.uuid === user.uuid ||
-      (randomObject?.users ?? []).some(
-        u => u.domainUsername === specialUser.name
-      )
+      (randomObject.user && randomObject.tenant?.uuid !== tenantUuid) ||
+      (randomObject.users ?? []).some(u => admins.includes(u.domainUsername))
   )
   const primary = faker.datatype.boolean(0.75)
   const fullName = Person.fullName(person)

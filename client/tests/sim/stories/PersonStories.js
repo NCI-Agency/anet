@@ -10,6 +10,7 @@ import {
   createHtmlParagraphs,
   fuzzy,
   getRandomObject,
+  getUserInfo,
   identity,
   populate,
   runGQL
@@ -88,7 +89,7 @@ function createUsers(domainUsername) {
   return null
 }
 
-async function randomPerson(isUser, status) {
+async function randomPerson(user, isUser, status) {
   const gender = fuzzy.withProbability(0.1)
     ? "NOT SPECIFIED"
     : fuzzy.withProbability(0.5)
@@ -119,7 +120,14 @@ async function randomPerson(isUser, status) {
       lastName: name.familyName
     })
   }
-  const tenant = isUser ? await getRandomObject("tenants") : undefined
+  let tenant
+  if (isUser) {
+    // Only a platform administrator can create users in other tenants
+    const { tenantUuid, isPlatformAdmin } = await getUserInfo(user)
+    tenant = isPlatformAdmin
+      ? await getRandomObject("tenants")
+      : { uuid: tenantUuid }
+  }
 
   return {
     familyName: () => name.familyName,
@@ -165,7 +173,7 @@ const _createPerson = async function (user, isUser, status) {
   const person = Person.filterClientSideFields(new Person())
   const personGenerator = await populate(
     person,
-    await randomPerson(isUser, status)
+    await randomPerson(user, isUser, status)
   )
   await personGenerator.familyName.always()
   await personGenerator.givenName.always()

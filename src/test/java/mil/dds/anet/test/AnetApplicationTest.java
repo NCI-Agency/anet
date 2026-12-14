@@ -142,10 +142,14 @@ public abstract class AnetApplicationTest {
       .disable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
 
   protected static final String ARCHIVE_ADDRESS = "archive";
+  // A platform administrator, who acts for the initial tenant
   protected static final String adminUser = "arthur";
+  // The ANET administrator of the initial tenant
+  protected static final String anetAdminUser = "mads";
   protected static final String jackUser = "jack";
 
   protected Person admin;
+  protected Person anetAdmin;
 
   private static final String PERSON_FIELDS =
       "{ uuid familyName givenName user users { uuid domainUsername } rank status phoneNumber { type details } biography"
@@ -164,6 +168,7 @@ public abstract class AnetApplicationTest {
     // Update full-text index
     refreshMaterializedViews();
     admin = findOrPutPersonInDb(adminUser, Person.builder().build());
+    anetAdmin = findOrPutPersonInDb(anetAdminUser, Person.builder().build());
   }
 
   private void refreshMaterializedViews() {

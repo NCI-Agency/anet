@@ -97,6 +97,8 @@ INSERT INTO people (uuid, "familyName", "givenName", status, "phoneNumber", rank
   ('d9f3ee10-6e01-4d57-9916-67978608e9ba', 'Reportgirl', 'Ima', 0, '[{"type":"Work","details":"+444-44-4545"}]', 'CIV', 'I need a career change', true, (SELECT uuid FROM locations WHERE type = 'PAC' AND name = 'Mexico'), 'FEMALE', CURRENT_TIMESTAMP + INTERVAL '1 year', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   ('7a15d0cc-520f-451c-80d8-399b4642c852', 'Beau', 'Yoshie', 0, '[{"type":"Work","details":"+1-202-7320"}]', 'CIV', NULL, true, (SELECT uuid FROM locations WHERE type = 'PAC' AND name = 'United States'), 'FEMALE', CURRENT_TIMESTAMP + INTERVAL '1 year', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   ('f73f5cc9-69fd-4ceb-81b9-a0a840914bd8', 'Sharton', 'Shardul', 1, '[{"type":"Work","details":"+99-9999-9999"}]', 'CIV', NULL, false, (SELECT uuid FROM locations WHERE type = 'PAC' AND name = 'Italy'), 'MALE', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+-- Regular user for testing moves between tenants
+  ('5a1c3d7e-2b64-4f0a-9c58-0d7e6b1f4a21', 'Mover', 'Mona', 0, NULL, 'CIV', 'Mona is a regular user whom tests move between tenants', true, (SELECT uuid FROM locations WHERE type = 'PAC' AND name = 'Netherlands'), 'FEMALE', CURRENT_TIMESTAMP + INTERVAL '1 year', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
 -- Interlocutors
   ('90fa5784-9e63-4353-8119-357bcd88e287', 'Steveson', 'Steve', 0, '[{"type":"Work","details":"+011-232-12324"}]', 'OF-4', 'this is a sample person who could be a Interlocutor!', false, (SELECT uuid FROM locations WHERE type = 'PAC' AND name = 'Afghanistan'), 'MALE', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   ('6866ce4d-1f8c-4f78-bdc2-4767e9a859b0', 'Rogwell', 'Roger', 0, '[{"type":"Work","details":"+1-412-7324"}]', 'OF-3', 'Roger is another test person we have in the database', false, (SELECT uuid FROM locations WHERE type = 'PAC' AND name = 'Afghanistan'), 'MALE', NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
@@ -141,6 +143,8 @@ INSERT INTO users (uuid, "domainUsername", "personUuid", "createdAt", "updatedAt
   (uuid_generate_v4(), 'reportguy', '7914ceba-7f89-493b-bd03-eee7e19c60a8', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   (uuid_generate_v4(), 'reportgirl', 'd9f3ee10-6e01-4d57-9916-67978608e9ba', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   (uuid_generate_v4(), 'yoshie', '7a15d0cc-520f-451c-80d8-399b4642c852', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+-- Regular user for testing moves between tenants
+  (uuid_generate_v4(), 'mona', '5a1c3d7e-2b64-4f0a-9c58-0d7e6b1f4a21', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
 -- Interlocutors
   (uuid_generate_v4(), 'nick', '33f708e0-bf7c-47a0-baf1-730afa4f0c98', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
 -- Superusers
@@ -205,6 +209,8 @@ INSERT INTO "emailAddresses" (network, address, "relatedObjectType", "relatedObj
   ('NS', 'inter.preter@example.ns', 'people', 'bcd9d5e4-bf6c-42de-9246-8116f2b23bdc'),
   ('Internet', 'yoshie@example.com', 'people', '7a15d0cc-520f-451c-80d8-399b4642c852'),
   ('NS', 'yoshie@example.ns', 'people', '7a15d0cc-520f-451c-80d8-399b4642c852'),
+  ('Internet', 'mona@example.com', 'people', '5a1c3d7e-2b64-4f0a-9c58-0d7e6b1f4a21'),
+  ('NS', 'mona@example.ns', 'people', '5a1c3d7e-2b64-4f0a-9c58-0d7e6b1f4a21'),
   ('Internet', 'shardul@example.com', 'people', 'f73f5cc9-69fd-4ceb-81b9-a0a840914bd8'),
   ('NS', 'shardul@example.ns', 'people', 'f73f5cc9-69fd-4ceb-81b9-a0a840914bd8'),
   ('Internet', 'ben+rogers@example.com', 'people', 'c71f707a-667f-4713-9552-8510d69a308b'),
@@ -341,6 +347,7 @@ WHERE uuid='178dfbba-f15a-400b-9135-6ff800246be0';
 INSERT INTO positions (uuid, name, type, "superuserType", role, status, "currentPersonUuid", "locationUuid", "createdAt", "updatedAt") VALUES
   (uuid_generate_v4(), 'ANET Administrator', 3, NULL, 0, 0, NULL, 'c8fdb53f-6f93-46fc-b0fa-f005c7b49667', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   (uuid_generate_v4(), 'Tenant #1 Admin', 2, NULL, 0, 0, NULL, 'c8fdb53f-6f93-46fc-b0fa-f005c7b49667', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (uuid_generate_v4(), 'TAAC-N Advisor', 0, NULL, 0, 0, NULL, 'c8fdb53f-6f93-46fc-b0fa-f005c7b49667', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   ('38274eea-3438-40f7-8f1e-6529fd4f6191', 'EF 1 Manager', 1, 0, 2, 0, NULL, 'cc49bb27-4d8f-47a8-a9ee-af2b68b992ac', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   (uuid_generate_v4(), 'EF 1.1 Advisor A', 0, NULL, 0, 0, NULL, 'cc49bb27-4d8f-47a8-a9ee-af2b68b992ac', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   (uuid_generate_v4(), 'EF 1.1 Advisor B', 0, NULL, 0, 0, NULL, 'cc49bb27-4d8f-47a8-a9ee-af2b68b992ac', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
@@ -469,6 +476,11 @@ UPDATE positions SET "currentPersonUuid" = 'f683335a-91e3-4788-aa3f-9eed384f4ac1
 INSERT INTO "peoplePositions" ("positionUuid", "personUuid", "createdAt") VALUES
   ((SELECT uuid from positions where name = 'Tenant #1 Admin'), '66807020-58aa-42f9-affd-4f456244b875', '2026-01-01');
 UPDATE positions SET "currentPersonUuid" = '66807020-58aa-42f9-affd-4f456244b875' WHERE name = 'Tenant #1 Admin';
+
+-- Put Mona into the TAAC-N Advisor
+INSERT INTO "peoplePositions" ("positionUuid", "personUuid", "createdAt") VALUES
+  ((SELECT uuid from positions where name = 'TAAC-N Advisor'), '5a1c3d7e-2b64-4f0a-9c58-0d7e6b1f4a21', '2020-01-01');
+UPDATE positions SET "currentPersonUuid" = '5a1c3d7e-2b64-4f0a-9c58-0d7e6b1f4a21' WHERE name = 'TAAC-N Advisor';
 
 -- Put Arthur into the Admin Billet
 INSERT INTO "peoplePositions" ("positionUuid", "personUuid", "createdAt") VALUES
@@ -610,6 +622,7 @@ UPDATE positions SET "organizationUuid" = (SELECT uuid FROM organizations WHERE 
 UPDATE positions SET "organizationUuid" = (SELECT uuid FROM organizations WHERE "shortName" ='EF 9') WHERE name LIKE 'EF 9%';
 UPDATE positions SET "organizationUuid" = (SELECT uuid FROM organizations WHERE "shortName" ='LNG') WHERE name LIKE 'LNG%';
 UPDATE positions SET "organizationUuid" = (SELECT uuid FROM organizations WHERE "shortName" ='ANET Administrators') WHERE name IN ('ANET Administrator', 'Tenant #1 Admin');
+UPDATE positions SET "organizationUuid" = (SELECT uuid FROM organizations WHERE "shortName" ='TAAC-N') WHERE name LIKE 'TAAC-N%';
 
 -- Assign responsible positions for organizations
 INSERT INTO "organizationAdministrativePositions" ("organizationUuid", "positionUuid") VALUES
@@ -1933,6 +1946,27 @@ INSERT INTO tenants (uuid, name, status, "emailAddresses", "createdAt", "updated
   ('f6211c13-20ba-47df-927e-025ae300cc46', 'Department Q', 0, 'department.q@example.ns,department.q@archive.example.com', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   ('ef636ea6-c3b0-454c-b9c7-ccce21044798', 'Test Facility', 1, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
   ('5737e29c-f9bd-4e0d-ac99-3f4664a22762', 'Inactive Tenant', 1, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+
+-- Add users of Department Q, with an organization and positions of their own
+INSERT INTO people (uuid, "familyName", "givenName", status, rank, biography, "user", "ownerTenantUuid", "countryUuid", gender, "endOfTourDate", "createdAt", "updatedAt") VALUES
+  ('c2d8f4b6-7e13-4a95-8b0c-3f6a9d2e5c71', 'Quimby', 'Quinn', 0, 'CIV', 'Quinn is the ANET administrator of Department Q', true, 'f6211c13-20ba-47df-927e-025ae300cc46', (SELECT uuid FROM locations WHERE type = 'PAC' AND name = 'Denmark'), 'FEMALE', CURRENT_TIMESTAMP + INTERVAL '1 year', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  ('e7b90a52-4c1d-4d86-a3f7-91c5082b6de4', 'Quill', 'Quentin', 0, 'CIV', 'Quentin is a regular user of Department Q', true, 'f6211c13-20ba-47df-927e-025ae300cc46', (SELECT uuid FROM locations WHERE type = 'PAC' AND name = 'Denmark'), 'MALE', CURRENT_TIMESTAMP + INTERVAL '1 year', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+INSERT INTO users (uuid, "domainUsername", "personUuid", "createdAt", "updatedAt") VALUES
+  (uuid_generate_v4(), 'quinn', 'c2d8f4b6-7e13-4a95-8b0c-3f6a9d2e5c71', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  (uuid_generate_v4(), 'quentin', 'e7b90a52-4c1d-4d86-a3f7-91c5082b6de4', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+INSERT INTO "emailAddresses" (network, address, "relatedObjectType", "relatedObjectUuid") VALUES
+  ('Internet', 'quinn@example.com', 'people', 'c2d8f4b6-7e13-4a95-8b0c-3f6a9d2e5c71'),
+  ('NS', 'quinn@example.ns', 'people', 'c2d8f4b6-7e13-4a95-8b0c-3f6a9d2e5c71'),
+  ('Internet', 'quentin@example.com', 'people', 'e7b90a52-4c1d-4d86-a3f7-91c5082b6de4'),
+  ('NS', 'quentin@example.ns', 'people', 'e7b90a52-4c1d-4d86-a3f7-91c5082b6de4');
+INSERT INTO organizations (uuid, "shortName", "longName", app6context, "app6standardIdentity", "app6symbolSet", "ownerTenantUuid", "createdAt", "updatedAt") VALUES
+  ('b3f5d1a8-6c27-4e94-8d0b-72e1c4a9f563', 'Dept Q', 'Cold Cases', '0', '3', '10', 'f6211c13-20ba-47df-927e-025ae300cc46', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+INSERT INTO positions (uuid, name, type, role, status, "currentPersonUuid", "organizationUuid", "locationUuid", "createdAt", "updatedAt") VALUES
+  ('d4a6e2b9-7d38-4fa5-9e1c-83f2d5bac674', 'Dept Q Admin', 2, 0, 0, 'c2d8f4b6-7e13-4a95-8b0c-3f6a9d2e5c71', 'b3f5d1a8-6c27-4e94-8d0b-72e1c4a9f563', 'c8fdb53f-6f93-46fc-b0fa-f005c7b49667', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+  ('e5b7f3ca-8e49-40b6-af2d-94a3e6cbd785', 'Dept Q Investigator', 0, 0, 0, 'e7b90a52-4c1d-4d86-a3f7-91c5082b6de4', 'b3f5d1a8-6c27-4e94-8d0b-72e1c4a9f563', 'c8fdb53f-6f93-46fc-b0fa-f005c7b49667', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+INSERT INTO "peoplePositions" ("positionUuid", "personUuid", "createdAt") VALUES
+  ('d4a6e2b9-7d38-4fa5-9e1c-83f2d5bac674', 'c2d8f4b6-7e13-4a95-8b0c-3f6a9d2e5c71', '2020-01-01'),
+  ('e5b7f3ca-8e49-40b6-af2d-94a3e6cbd785', 'e7b90a52-4c1d-4d86-a3f7-91c5082b6de4', '2020-01-01');
 
 -- Add Saved Searches
 INSERT INTO "savedSearches" ("uuid", "name", "objectType", "ownerUuid", "query", "displayInHomepage", "priority", "homepagePriority", "createdAt", "updatedAt") VALUES

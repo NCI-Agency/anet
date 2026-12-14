@@ -16,10 +16,10 @@ test("a platform administrator adds a member of another tenant on the tenant pag
     .locator("#members-popover .advanced-select-filters")
     .getByRole("button", { name: "All", exact: true })
     .click()
-  await input.fill("Schrute")
+  await input.fill("Mover")
   const row = page
     .locator("#members-popover tbody tr")
-    .filter({ hasText: "Dwight" })
+    .filter({ hasText: "Mona" })
     .first()
   await row.waitFor({ state: "visible" })
   await row.click()
@@ -28,10 +28,10 @@ test("a platform administrator adds a member of another tenant on the tenant pag
   await expect(dialog).toContainText("does not wait until the tenant is saved")
   await page.locator("#movePersonToTenant").click()
   await expect(dialog).toHaveCount(0)
-  await expect(page.locator("#tenants-members")).toContainText("Schrute")
+  await expect(page.locator("#tenants-members")).toContainText("Mover")
   await page.locator("#formBottomSubmit").click()
   await expect(page.locator(".alert-success").first()).toContainText(
     "Tenant saved"
   )
-  await expect(page.locator("body")).toContainText("Schrute")
+  await expect(page.locator("body")).toContainText("Mover")
 })

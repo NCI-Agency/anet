@@ -27,6 +27,11 @@ class AdminResourceTest extends AnetApplicationTest {
   }
 
   @Test
+  void saveAnetAdminPermissionTest() {
+    saveSettings(anetAdmin);
+  }
+
+  @Test
   void saveSuperuserPermissionTest() {
     saveSettings(getSuperuser());
   }
@@ -39,6 +44,11 @@ class AdminResourceTest extends AnetApplicationTest {
   @Test
   void clearCacheAdminTest() {
     clearCache(admin);
+  }
+
+  @Test
+  void clearCacheAnetAdminTest() {
+    clearCache(anetAdmin);
   }
 
   @Test
@@ -57,6 +67,11 @@ class AdminResourceTest extends AnetApplicationTest {
   }
 
   @Test
+  void reloadDictionaryAnetAdminTest() {
+    reloadDictionary(anetAdmin);
+  }
+
+  @Test
   void reloadDictionaryRegularUserTest() {
     reloadDictionary(getRegularUser());
   }
@@ -69,6 +84,11 @@ class AdminResourceTest extends AnetApplicationTest {
   @Test
   void recentActivitiesAdminTest() {
     recentActivities(admin);
+  }
+
+  @Test
+  void recentActivitiesAnetAdminTest() {
+    recentActivities(anetAdmin);
   }
 
   @Test
@@ -148,20 +168,22 @@ class AdminResourceTest extends AnetApplicationTest {
         "user { uuid rank familyName givenName } activity { time ip request }";
     final String fields =
         String.format("{ byActivity { %1$s } byUser { %1$s } }", recentActivityFields);
-    final boolean isPlatformAdmin =
-        user.getPosition().getType() == PositionType.PLATFORM_ADMINISTRATOR;
+    // ANET administrators only see the activities of their own tenant
+    final PositionType positionType = user.getPosition().getType();
+    final boolean isAdmin = positionType == PositionType.ADMINISTRATOR
+        || positionType == PositionType.PLATFORM_ADMINISTRATOR;
 
     try {
       final RecentActivities recentActivities =
           withCredentials(getDomainUsername(user), t -> queryExecutor.recentActivities(fields));
-      if (isPlatformAdmin) {
+      if (isAdmin) {
         assertThat(recentActivities.getByUser()).isNotEmpty();
         assertThat(recentActivities.getByActivity()).isNotEmpty();
       } else {
         fail("Expected an Exception");
       }
     } catch (Exception expectedException) {
-      if (isPlatformAdmin) {
+      if (isAdmin) {
         fail("Unexpected Exception", expectedException);
       }
     }

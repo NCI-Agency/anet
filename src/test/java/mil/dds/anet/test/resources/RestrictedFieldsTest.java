@@ -108,23 +108,26 @@ class RestrictedFieldsTest extends AnetApplicationTest {
 
   @Test
   void testAsAdmin() {
-    // Admin can access all restricted fields
-    testAsAuthorizedUser("arthur");
+    // A platform administrator can access all restricted fields of the tenant they act for
+    testAsAuthorizedUser("arthur", 37, 28);
   }
 
   @Test
   void testAsAuthorizedUser() {
     // Jim is in the EF 5 community which can access all restricted fields
-    testAsAuthorizedUser("jim");
+    // (also those of the two users of Department Q)
+    testAsAuthorizedUser("jim", 39, 30);
   }
 
-  private void testAsAuthorizedUser(final String domainUsername) {
+  private void testAsAuthorizedUser(final String domainUsername,
+      final int expectedNrOfInternetAddresses, final int expectedNrOfNsAddresses) {
     // person search
     final List<String> phoneNumbers = list("+011-232-12324", "+1-111-1111", "+1-202-7320",
         "+1-234-5678", "+1-264-7324", "+1-412-7324", "+1-412-9314", "+1-422222222", "+1-444-7324",
         "+1-777-7777", "+2-456-7324", "+23-23-11222", "+444-44-4444", "+444-44-4545",
         "+9-23-2323-2323", "+99-9999-9999", "123-456-78960");
-    assertPersonSearch(domainUsername, EMAIL_NETWORK_INTERNET, 33, phoneNumbers, 36,
+    assertPersonSearch(domainUsername, EMAIL_NETWORK_INTERNET, 33, phoneNumbers,
+        expectedNrOfInternetAddresses,
         list("advisor@example.com", "andrew@example.com", "arthur@example.com",
             "bemerged.myposwill@example.com", "ben+rogers@example.com", "bob@example.com",
             "billie.linton@example.com", "christopf@example.com", "chrisville.chris@example.com",
@@ -134,10 +137,10 @@ class RestrictedFieldsTest extends AnetApplicationTest {
             "jacob@example.com", "jim.halpert@example.com", "kevin.malone@example.com",
             "kevin+rivers@example.com", "kyleson.kyle@example.com", "lin.guist@example.com",
             "liz@example.com", "mads@example.com", "merged.winner@example.com",
-            "michael.scott@example.com", "nick@example.com", "rebecca@example.com",
-            "reina@example.com", "roger@example.com", "selena@example.com", "shardul@example.com",
-            "steve@example.com", "yoshie@example.com"));
-    assertPersonSearch(domainUsername, EMAIL_NETWORK_NS, 33, phoneNumbers, 27,
+            "michael.scott@example.com", "mona@example.com", "nick@example.com",
+            "rebecca@example.com", "reina@example.com", "roger@example.com", "selena@example.com",
+            "shardul@example.com", "steve@example.com", "yoshie@example.com"));
+    assertPersonSearch(domainUsername, EMAIL_NETWORK_NS, 33, phoneNumbers, expectedNrOfNsAddresses,
         list("advisor@example.ns", "andrew@example.ns", "arthur@example.ns",
             "ben+rogers@example.ns", "billie.linton@example.ns", "bob@example.ns",
             "creed.bratton@example.ns", "dwight.schrute@example.ns", "erin@example.ns",
@@ -145,8 +148,8 @@ class RestrictedFieldsTest extends AnetApplicationTest {
             "inter.preter@example.ns", "jack@example.ns", "jacob@example.ns",
             "jim.halpert@example.ns", "kevin.malone@example.ns", "kevin+rivers@example.ns",
             "lin.guist@example.ns", "liz@example.ns", "mads@example.ns", "michael.scott@example.ns",
-            "rebecca@example.ns", "reina@example.ns", "selena@example.ns", "shardul@example.ns",
-            "yoshie@example.ns"));
+            "mona@example.ns", "rebecca@example.ns", "reina@example.ns", "selena@example.ns",
+            "shardul@example.ns", "yoshie@example.ns"));
 
     // organization search
     assertOrganizationSearch(domainUsername, EMAIL_NETWORK_INTERNET, 4,

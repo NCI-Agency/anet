@@ -76,7 +76,8 @@ const buildupLotsOfData = [
     number: TEST_RUN ? 1 : 12500,
     runnable: createReport,
     preDelay: TEST_RUN ? 10 : 240,
-    userTypes: ["existingAdmin"],
+    // Only platform administrators can create reports that are already published
+    userTypes: ["existingPlatformAdmin"],
     arguments: { state: Report.STATE.PUBLISHED }
   },
   {

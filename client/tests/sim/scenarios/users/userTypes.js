@@ -1,7 +1,8 @@
 import { faker } from "@faker-js/faker"
 
 // These are the users configured in Keycloak, which can be used to execute GQL requests
-const admins = ["arthur", "michael"]
+const platformAdmins = ["arthur", "michael"]
+export const admins = [...platformAdmins, "mads"]
 const superusers = [
   ...admins,
   "andrew",
@@ -23,6 +24,7 @@ const advisors = [
   "jack",
   "kevin",
   "lin",
+  "mona",
   "nick",
   "reina",
   "reportgirl",
@@ -60,6 +62,14 @@ const userTypes = [
     frequency: 1,
     userFunction: async function (value) {
       const username = faker.helpers.arrayElement(admins)
+      return { name: username, password: username }
+    }
+  },
+  {
+    name: "existingPlatformAdmin",
+    frequency: 1,
+    userFunction: async function (value) {
+      const username = faker.helpers.arrayElement(platformAdmins)
       return { name: username, password: username }
     }
   }
