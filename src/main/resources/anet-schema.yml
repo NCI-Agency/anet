@@ -1529,7 +1529,7 @@ properties:
   automaticallyAllowAllNewUsers:
     type: boolean
     title: Auto account verification.
-    description: Whether newly onboarded users should be automatically verified; when false, admins must explicitly verify new users.
+    description: Whether users without a tenant, such as newly onboarded ones, are automatically verified and admitted to the active tenant they choose; when false, an administrator must explicitly approve them.
 
   automaticallyInactivateUsers:
     type: object

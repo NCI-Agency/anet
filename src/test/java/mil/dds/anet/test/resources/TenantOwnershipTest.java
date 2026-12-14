@@ -39,6 +39,7 @@ import mil.dds.anet.test.client.OrganizationTransferPreview;
 import mil.dds.anet.test.client.Person;
 import mil.dds.anet.test.client.PersonInput;
 import mil.dds.anet.test.client.PersonSearchQueryInput;
+import mil.dds.anet.test.client.PhoneNumberInput;
 import mil.dds.anet.test.client.Position;
 import mil.dds.anet.test.client.PositionInput;
 import mil.dds.anet.test.client.PositionRole;
@@ -1137,6 +1138,81 @@ class TenantOwnershipTest extends AnetApplicationTest {
       assertThat(this.<Integer>withCredentials(username,
           t -> mutationExecutor.updateMe("", false, admission))).isOne();
       assertApprovedInto(mil.dds.anet.beans.Person.createWithUuid(registeredUuid), activeTenant);
+    } finally {
+      dict.setDictionary(original);
+      if (registeredUuid != null) {
+        personDao.deletePersonTenantAccessRequest(registeredUuid);
+        personDao.deleteInternal(registeredUuid);
+      }
+    }
+  }
+
+  @Test
+  void testAutomaticAdmissionOfVerifiedUserWithoutTenant() {
+    final String username = "bonny";
+    final String fields = "{ uuid familyName givenName user users { uuid domainUsername }"
+        + " pendingVerification updatedAt tenant { uuid } ownerTenant { uuid }"
+        + " tenantAccessRequest { uuid } phoneNumber { type details } }";
+    final Tenant initialTenant = getTenant(INITIAL_TENANT);
+    final Tenant activeTenant = getTenant(ACTIVE_TENANT);
+    final Tenant inactiveTenant = getTenant(INACTIVE_TENANT);
+    final Map<String, Object> original = dict.getDictionary();
+    final Map<String, Object> onboardingDictionary = new HashMap<>(original);
+    String registeredUuid = null;
+    try {
+      // A former member of the initial tenant, with an attachment that only they use
+      onboardingDictionary.put("automaticallyAllowAllNewUsers", true);
+      dict.setDictionary(onboardingDictionary);
+      final PersonInput onboarding =
+          getPersonInput(withCredentials(username, t -> queryExecutor.me(fields)));
+      onboarding.setPendingVerification(false);
+      onboarding.setPhoneNumber(
+          List.of(PhoneNumberInput.builder().withType("Work").withDetails("+1-555-0100").build()));
+      onboarding.setTenantAccessRequest(tenantInput(initialTenant));
+      assertThat(this.<Integer>withCredentials(username,
+          t -> mutationExecutor.updateMe("", false, onboarding))).isOne();
+      final Person member = withCredentials(username, t -> queryExecutor.me(fields));
+      registeredUuid = member.getUuid();
+      assertThat(member.getTenant().getUuid()).isEqualTo(initialTenant.getUuid());
+      final String attachmentUuid = withCredentials(adminUser, t -> mutationExecutor
+          .createAttachment("", createAttachmentInput("own.png", "people", member.getUuid())));
+      updateMembers(initialTenant, member, false);
+      final Person former = withCredentials(username, t -> queryExecutor.me(fields));
+      assertThat(former.getPendingVerification()).isFalse();
+      assertThat(former.getTenant()).isNull();
+      // They can read their own phone number, so saving their profile doesn't lose it
+      assertThat(former.getPhoneNumber()).singleElement()
+          .matches(pn -> "Work".equals(pn.getType()) && "+1-555-0100".equals(pn.getDetails()));
+
+      // When approval is required, asking to join a tenant is only a request
+      onboardingDictionary.put("automaticallyAllowAllNewUsers", false);
+      dict.setDictionary(onboardingDictionary);
+      final PersonInput request = getPersonInput(former);
+      request.setTenantAccessRequest(tenantInput(activeTenant));
+      assertThat(this.<Integer>withCredentials(username,
+          t -> mutationExecutor.updateMe("", false, request))).isOne();
+      final Person requesting = withCredentials(username, t -> queryExecutor.me(fields));
+      assertThat(requesting.getTenant()).isNull();
+      assertThat(requesting.getTenantAccessRequest().getUuid()).isEqualTo(activeTenant.getUuid());
+
+      // When it is not, they join an active tenant at once, as if they had been approved
+      onboardingDictionary.put("automaticallyAllowAllNewUsers", true);
+      dict.setDictionary(onboardingDictionary);
+      final PersonInput join = getPersonInput(requesting);
+      join.setTenantAccessRequest(tenantInput(inactiveTenant));
+      expectError(WebClientResponseException.Forbidden.class,
+          () -> withCredentials(username, t -> mutationExecutor.updateMe("", false, join)));
+      join.setTenantAccessRequest(tenantInput(activeTenant));
+      assertThat(
+          this.<Integer>withCredentials(username, t -> mutationExecutor.updateMe("", false, join)))
+          .isOne();
+      assertApprovedInto(mil.dds.anet.beans.Person.createWithUuid(registeredUuid), activeTenant);
+      // TP-11: their own attachment moves along
+      assertOwner(
+          withCredentials(username, t -> queryExecutor.attachment(OWNED_FIELDS, attachmentUuid))
+              .getOwnerTenant(),
+          activeTenant);
+      withCredentials(OTHER_ADMIN, t -> mutationExecutor.deleteAttachment("", attachmentUuid));
     } finally {
       dict.setDictionary(original);
       if (registeredUuid != null) {

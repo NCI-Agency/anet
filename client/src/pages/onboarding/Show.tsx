@@ -21,6 +21,7 @@ import {
   useBoilerplate,
   usePageTitle
 } from "components/Page"
+import PhoneNumberTable from "components/PhoneNumberTable"
 import { Person } from "models"
 import moment from "moment"
 import { cloneElement, useContext } from "react"
@@ -104,8 +105,9 @@ const OnboardingShow = ({ pageDispatchers }: OnboardingShowProps) => {
   return (
     <div>
       <Alert variant="warning">
-        Your access to ANET has been requested. Your account is pending approval
-        by an ANET administrator.
+        {Settings.automaticallyAllowAllNewUsers
+          ? "You don't belong to a tenant yet. Edit your profile to choose the tenant you want to join."
+          : "Your access to ANET has been requested. Your account is pending approval by an ANET administrator."}
       </Alert>
       <Messages error={stateError} success={stateSuccess} />
       <div className="form-horizontal">
@@ -178,6 +180,12 @@ const OnboardingShow = ({ pageDispatchers }: OnboardingShowProps) => {
   function mapNonCustomFields() {
     // map fields that have specific human value
     const humanValuesExceptions = {
+      phoneNumber: (
+        <PhoneNumberTable
+          label={Settings.fields.person.phoneNumber.label}
+          phoneNumber={person.phoneNumber}
+        />
+      ),
       emailAddresses: (
         <EmailAddressTable
           label={Settings.fields.person.emailAddresses.label}

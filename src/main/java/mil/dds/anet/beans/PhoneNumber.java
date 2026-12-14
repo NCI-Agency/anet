@@ -3,6 +3,7 @@ package mil.dds.anet.beans;
 import io.leangen.graphql.annotations.GraphQLInputField;
 import io.leangen.graphql.annotations.GraphQLQuery;
 import java.util.Objects;
+import mil.dds.anet.graphql.AllowUnverifiedUsers;
 import mil.dds.anet.utils.Utils;
 
 public class PhoneNumber {
@@ -21,6 +22,7 @@ public class PhoneNumber {
     this.details = Utils.trimStringReturnNull(details);
   }
 
+  @AllowUnverifiedUsers
   public String getType() {
     return type;
   }
@@ -29,6 +31,7 @@ public class PhoneNumber {
     this.type = Utils.trimStringReturnNull(type);
   }
 
+  @AllowUnverifiedUsers
   public String getDetails() {
     return details;
   }

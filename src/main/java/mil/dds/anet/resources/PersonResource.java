@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Objects;
 import mil.dds.anet.AnetObjectEngine;
 import mil.dds.anet.beans.EmailAddress;
+import mil.dds.anet.beans.MembershipMovePreview;
 import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.PersonPreference;
 import mil.dds.anet.beans.Position;
@@ -28,6 +29,7 @@ import mil.dds.anet.database.EmailAddressDao;
 import mil.dds.anet.database.PersonDao;
 import mil.dds.anet.database.PersonPreferenceDao;
 import mil.dds.anet.database.PositionDao;
+import mil.dds.anet.database.TenantDao;
 import mil.dds.anet.database.UserDao;
 import mil.dds.anet.emails.NewUserEmail;
 import mil.dds.anet.emails.TenantAccessRequestEmail;
@@ -511,12 +513,15 @@ public class PersonResource {
       p.setPendingVerification(existing.getPendingVerification());
     }
 
-    // TP-22: automatic admission, like manual approval, requires an active tenant. Only an
-    // onboarding user may be admitted this way; a verified user's access request must not
-    // silently move their membership. Validate before inserting/updating anything.
+    // TP-03/TP-22: when no approval is required, a user without a tenant joins the active tenant
+    // they ask for at once: while onboarding, and also when already verified. The access request of
+    // a user who belongs to a tenant must not silently move their membership. Validate before
+    // inserting/updating anything.
+    final boolean asksToJoin = Boolean.TRUE.equals(existing.getPendingVerification())
+        ? Boolean.FALSE.equals(p.getPendingVerification())
+        : existing.getTenantUuid() == null && DaoUtils.getUuid(p.getTenantAccessRequest()) != null;
     final boolean automaticallyAdmit = Boolean.TRUE.equals(automaticallyAllowAllNewUsers)
-        && Boolean.TRUE.equals(existing.getPendingVerification())
-        && Boolean.TRUE.equals(p.getUser()) && Boolean.FALSE.equals(p.getPendingVerification());
+        && Boolean.TRUE.equals(p.getUser()) && asksToJoin;
     final String joinedTenantUuid = automaticallyAdmit
         ? TenantUtils.getActiveTenantUuid(DaoUtils.getUuid(p.getTenantAccessRequest()),
             "Select an active tenant before allowing access")
@@ -539,8 +544,17 @@ public class PersonResource {
 
     emailAddressDao.updateEmailAddresses(PersonDao.TABLE_NAME, p.getUuid(), p.getEmailAddresses());
 
+    MembershipMovePreview attachmentChanges = null;
     if (automaticallyAdmit) {
-      dao.updateTenantForPerson(joinedTenantUuid, p.getUuid(), true);
+      if (DaoUtils.isNewUser(user)) {
+        dao.updateTenantForPerson(joinedTenantUuid, p.getUuid(), true);
+      } else {
+        // TP-11: a former member of another tenant may still have attachments there; these are
+        // handled as in an approved request
+        final TenantDao tenantDao = engine.getTenantDao();
+        attachmentChanges = tenantDao.moveMember(p, tenantDao.getByUuid(joinedTenantUuid),
+            tenantDao.getMembershipMovePreview(p.getUuid(), joinedTenantUuid).getAcknowledgement());
+      }
       p.setTenantUuid(joinedTenantUuid);
       p.setTenantAccessRequests(null);
       MembershipUtils.afterMembershipChange(p, p);
@@ -560,6 +574,18 @@ public class PersonResource {
       final String auditTrailUuid = auditTrailDao.logUpdate(user, PersonDao.TABLE_NAME, p);
       // Update any subscriptions
       dao.updateSubscriptions(p, auditTrailUuid, false);
+    }
+    if (automaticallyAdmit) {
+      auditTrailDao.logUpdate(p, TenantDao.TABLE_NAME,
+          engine.getTenantDao().getByUuid(joinedTenantUuid),
+          "person has joined this tenant; no approval was required",
+          Utils.getLinkedToDetails(PersonDao.TABLE_NAME, p.getUuid()));
+    }
+    if (attachmentChanges != null && !attachmentChanges.isEmpty()) {
+      auditTrailDao.logUpdate(p, PersonDao.TABLE_NAME, p,
+          "attachments have been moved or unlinked because the person joined another tenant",
+          Utils.getTextDetails(String.format("%d attachment(s) moved, %d unlinked",
+              attachmentChanges.getTransfers().size(), attachmentChanges.getDetachments().size())));
     }
 
     // Update Tenant access request:
