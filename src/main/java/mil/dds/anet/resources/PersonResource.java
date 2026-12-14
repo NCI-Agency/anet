@@ -212,6 +212,14 @@ public class PersonResource {
       validateEmail(p.getEmailAddresses());
     }
 
+    assertMayRequestAccess(existing, p);
+    // TP-50: a member only changes tenant through a move, which handles their attachments too
+    if (AuthUtils.isPlatformAdmin(user) && Boolean.TRUE.equals(p.getUser())
+        && existing.getTenantUuid() != null
+        && !existing.getTenantUuid().equals(p.getTenantUuid())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, TenantUtils.MOVE_MEMBER_EXPLICITLY);
+    }
+
     // If person changed to inactive, update the status
     if (WithStatus.Status.INACTIVE.equals(p.getStatus())
         && !WithStatus.Status.INACTIVE.equals(existing.getStatus())) {
@@ -341,6 +349,21 @@ public class PersonResource {
     dao.updateSubscriptions(p, auditTrailUuid, false);
 
     return numRows;
+  }
+
+  /**
+   * TP-03: someone who belongs to a tenant cannot ask to join another one; only a platform
+   * administrator moves them. A returning user, who is pending verification again, may ask to be
+   * admitted to the tenant they still belong to.
+   */
+  private static void assertMayRequestAccess(final Person existing, final Person p) {
+    final String requestedTenantUuid = DaoUtils.getUuid(p.getTenantAccessRequest());
+    if (existing.getTenantUuid() != null && requestedTenantUuid != null
+        && !(Boolean.TRUE.equals(existing.getPendingVerification())
+            && existing.getTenantUuid().equals(requestedTenantUuid))) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          TenantUtils.MEMBER_CANNOT_CHANGE_TENANT);
+    }
   }
 
   private void assertCanUpdatePerson(final Person user, final Person existing) {
@@ -506,6 +529,8 @@ public class PersonResource {
       validateEmail(p.getEmailAddresses());
     }
 
+    assertMayRequestAccess(existing, p);
+
     final Boolean automaticallyAllowAllNewUsers =
         (Boolean) dict.getDictionaryEntry("automaticallyAllowAllNewUsers");
     if (Boolean.FALSE.equals(automaticallyAllowAllNewUsers)) {
@@ -514,8 +539,7 @@ public class PersonResource {
     }
 
     // TP-03/TP-22: when no approval is required, a user without a tenant joins the active tenant
-    // they ask for at once: while onboarding, and also when already verified. The access request of
-    // a user who belongs to a tenant must not silently move their membership. Validate before
+    // they ask for at once: while onboarding, and also when already verified. Validate before
     // inserting/updating anything.
     final boolean asksToJoin = Boolean.TRUE.equals(existing.getPendingVerification())
         ? Boolean.FALSE.equals(p.getPendingVerification())

@@ -65,6 +65,11 @@ public class TenantUtils {
           + " tenant";
   public static final String ATTACHMENT_OUTSIDE_TENANT =
       "An attachment can only be linked to, or be the avatar of, records of its own tenant";
+  public static final String MEMBER_CANNOT_CHANGE_TENANT =
+      "This user already belongs to a tenant; only a platform administrator can move them to"
+          + " another tenant";
+  public static final String MOVE_MEMBER_EXPLICITLY =
+      "This user already belongs to a tenant; use \"Move to another tenant\" instead";
   public static final String NO_ACCESS_REQUEST =
       "This person has not requested to join this tenant";
   public static final String MEMBERSHIP_MOVE_NEEDS_ACKNOWLEDGEMENT =

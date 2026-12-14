@@ -257,6 +257,9 @@ const updatePerson = async function (user) {
             rank
             role
             status
+            tenant {
+              uuid
+            }
           }
         }
       }

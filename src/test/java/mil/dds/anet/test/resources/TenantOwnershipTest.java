@@ -812,11 +812,15 @@ class TenantOwnershipTest extends AnetApplicationTest {
             user.getUuid(), activeTenant.getUuid())));
 
     try {
-      // The user requests to join; the request alone changes nothing
-      requestAccess(MOVING_USER, activeTenant);
-      assertOwner(
-          withCredentials(MOVING_USER, t -> queryExecutor.me(PERSON_OWNED_FIELDS)).getOwnerTenant(),
-          initialTenant);
+      // TP-03: a member leaves their tenant only when a platform administrator moves them, so they
+      // join another one on request once they no longer belong to a tenant
+      updateMembers(initialTenant, user, false);
+      fileAccessRequest(user, activeTenant);
+      // Without a tenant they have no owner either
+      assertThat(
+          withCredentials(adminUser, t -> queryExecutor.person(PERSON_OWNED_FIELDS, user.getUuid()))
+              .getOwnerTenant())
+          .isNull();
       // Adding them through the tenant form is refused: the consequences need acknowledgement
       final TenantInput formInput = getTenantInput(withMember(getTenant(ACTIVE_TENANT), user));
       expectError(WebClientResponseException.Conflict.class, () -> withCredentials(adminUser,
@@ -834,9 +838,10 @@ class TenantOwnershipTest extends AnetApplicationTest {
           () -> withCredentials(adminUser,
               t -> mutationExecutor.approveTenantAccessRequest(MOVE_FIELDS, "outdated",
                   user.getUuid(), activeTenant.getUuid())));
-      assertOwner(
-          withCredentials(MOVING_USER, t -> queryExecutor.me(PERSON_OWNED_FIELDS)).getOwnerTenant(),
-          initialTenant);
+      assertThat(
+          withCredentials(adminUser, t -> queryExecutor.person(PERSON_OWNED_FIELDS, user.getUuid()))
+              .getOwnerTenant())
+          .isNull();
 
       withCredentials(adminUser, t -> mutationExecutor.approveTenantAccessRequest(MOVE_FIELDS,
           preview.getAcknowledgement(), user.getUuid(), activeTenant.getUuid()));
@@ -861,19 +866,12 @@ class TenantOwnershipTest extends AnetApplicationTest {
           t -> queryExecutor.location(ATTACHMENT_USAGE_FIELDS, location.getUuid()))
           .getAttachments()).singleElement().matches(a -> sharedAttachmentUuid.equals(a.getUuid()));
     } finally {
-      // Back to the initial tenant, again on request
-      requestAccess(MOVING_USER, initialTenant);
-      final MembershipMovePreview back = withCredentials(adminUser, t -> queryExecutor
-          .membershipMovePreview(MOVE_FIELDS, user.getUuid(), initialTenant.getUuid()));
-      withCredentials(adminUser, t -> mutationExecutor.approveTenantAccessRequest(MOVE_FIELDS,
-          back.getAcknowledgement(), user.getUuid(), initialTenant.getUuid()));
+      // Back to the initial tenant, and their original position
+      updateMembers(initialTenant, user, true);
       putPersonInPosition(adminUser, originalPositionUuid, user);
     }
   }
 
-  /**
-   * The user requests to join the tenant themselves.
-   */
   @Test
   void testPlatformAdministratorMovesPersons() {
     final Tenant initialTenant = getTenant(INITIAL_TENANT);
@@ -929,9 +927,9 @@ class TenantOwnershipTest extends AnetApplicationTest {
               t -> queryExecutor.attachment(OWNED_FIELDS, contactAttachmentUuid)).getOwnerTenant(),
           activeTenant);
 
-      // A user with an open request is moved without its approval; the request is cleared and
+      // A user with an (older) open request is moved without its approval; it is cleared and
       // their primary position in the former tenant released
-      requestAccess(MOVING_USER, activeTenant);
+      fileAccessRequest(user, activeTenant);
       final MembershipMovePreview userPreview = withCredentials(adminUser, t -> queryExecutor
           .personMovePreview(MOVE_FIELDS, user.getUuid(), activeTenant.getUuid()));
       withCredentials(adminUser, t -> mutationExecutor.movePersonToTenant(MOVE_FIELDS,
@@ -1084,16 +1082,32 @@ class TenantOwnershipTest extends AnetApplicationTest {
       assertOwner(admitted.getOwnerTenant(), activeTenant);
       assertThat(admitted.getTenantAccessRequest()).isNull();
 
-      // Once verified, asking another tenant for access does not automatically transfer them.
-      final Tenant initialTenant = getTenant(INITIAL_TENANT);
+      // TP-03: a member cannot ask to join another tenant
       final PersonInput request = getPersonInput(admitted);
-      request.setTenantAccessRequest(tenantInput(initialTenant));
+      request.setTenantAccessRequest(tenantInput(getTenant(INITIAL_TENANT)));
+      expectError(WebClientResponseException.BadRequest.class,
+          () -> withCredentials(username, t -> mutationExecutor.updateMe("", false, request)));
+
+      // ... nor leave by deactivating their account: when they return, they can only be admitted
+      // to the tenant they still belong to
+      final PersonInput deactivation = getPersonInput(admitted);
+      deactivation.setTenant(tenantInput(activeTenant));
+      deactivation.setStatus(Status.INACTIVE);
+      assertThat(this.<Integer>withCredentials(OTHER_ADMIN,
+          t -> mutationExecutor.updatePerson("", false, deactivation))).isOne();
+      final Person returning = withCredentials(username, t -> queryExecutor.me(fields));
+      assertThat(returning.getPendingVerification()).isTrue();
+      final PersonInput enrollment = getPersonInput(returning);
+      enrollment.setPendingVerification(false);
+      enrollment.setTenantAccessRequest(tenantInput(getTenant(INITIAL_TENANT)));
+      expectError(WebClientResponseException.BadRequest.class,
+          () -> withCredentials(username, t -> mutationExecutor.updateMe("", false, enrollment)));
+      enrollment.setTenantAccessRequest(tenantInput(activeTenant));
       assertThat(this.<Integer>withCredentials(username,
-          t -> mutationExecutor.updateMe("", false, request))).isOne();
-      final Person requesting = withCredentials(username, t -> queryExecutor.me(fields));
-      assertThat(requesting.getTenant().getUuid()).isEqualTo(activeTenant.getUuid());
-      assertOwner(requesting.getOwnerTenant(), activeTenant);
-      assertThat(requesting.getTenantAccessRequest().getUuid()).isEqualTo(initialTenant.getUuid());
+          t -> mutationExecutor.updateMe("", false, enrollment))).isOne();
+      final Person returned = withCredentials(username, t -> queryExecutor.me(fields));
+      assertThat(returned.getPendingVerification()).isFalse();
+      assertThat(returned.getTenant().getUuid()).isEqualTo(activeTenant.getUuid());
     } finally {
       final Person registered = withCredentials(username, t -> queryExecutor.me("{ uuid }"));
       if (registered.getUuid() != null) {
@@ -1145,6 +1159,53 @@ class TenantOwnershipTest extends AnetApplicationTest {
         personDao.deleteInternal(registeredUuid);
       }
     }
+  }
+
+  @Test
+  void testMemberOnlyChangesTenantThroughMove() {
+    final Tenant initialTenant = getTenant(INITIAL_TENANT);
+    final Tenant activeTenant = getTenant(ACTIVE_TENANT);
+    final Person member =
+        withCredentials(MOVING_USER, t -> queryExecutor.me(PersonResourceTest.FIELDS));
+    assertThat(member.getTenant().getUuid()).isEqualTo(initialTenant.getUuid());
+
+    // A member cannot ask to join another tenant, not for themselves and not through the edit form
+    final PersonInput request = getPersonInput(member);
+    request.setTenantAccessRequest(tenantInput(activeTenant));
+    expectError(WebClientResponseException.BadRequest.class,
+        () -> withCredentials(MOVING_USER, t -> mutationExecutor.updateMe("", true, request)));
+    expectError(WebClientResponseException.BadRequest.class,
+        () -> withCredentials(adminUser, t -> mutationExecutor.updatePerson("", true, request)));
+
+    // Not even a platform administrator changes or removes their tenant on the edit form
+    final PersonInput change = getPersonInput(member);
+    change.setTenant(tenantInput(activeTenant));
+    expectError(WebClientResponseException.BadRequest.class,
+        () -> withCredentials(adminUser, t -> mutationExecutor.updatePerson("", true, change)));
+    change.setTenant(null);
+    expectError(WebClientResponseException.BadRequest.class,
+        () -> withCredentials(adminUser, t -> mutationExecutor.updatePerson("", true, change)));
+
+    // A request from before they joined a tenant can't be approved either
+    fileAccessRequest(member, activeTenant);
+    try {
+      expectError(WebClientResponseException.BadRequest.class,
+          () -> withCredentials(OTHER_ADMIN, t -> queryExecutor.membershipMovePreview(MOVE_FIELDS,
+              member.getUuid(), activeTenant.getUuid())));
+      expectError(WebClientResponseException.BadRequest.class,
+          () -> withCredentials(OTHER_ADMIN,
+              t -> mutationExecutor.approveTenantAccessRequest(MOVE_FIELDS, "", member.getUuid(),
+                  activeTenant.getUuid())));
+      final TenantInput takeInput = getTenantInput(withMember(getTenant(ACTIVE_TENANT), member));
+      expectError(WebClientResponseException.Forbidden.class, () -> withCredentials(OTHER_ADMIN,
+          t -> mutationExecutor.updateTenant("", true, takeInput)));
+    } finally {
+      personDao.deletePersonTenantAccessRequest(member.getUuid());
+    }
+    final Person unchanged =
+        withCredentials(MOVING_USER, t -> queryExecutor.me(PersonResourceTest.FIELDS));
+    assertThat(unchanged.getTenant().getUuid()).isEqualTo(initialTenant.getUuid());
+    assertThat(unchanged.getPosition().getUuid()).isEqualTo(member.getPosition().getUuid());
   }
 
   @Test
@@ -1399,15 +1460,6 @@ class TenantOwnershipTest extends AnetApplicationTest {
     return TenantInput.builder().withUuid(tenant.getUuid()).build();
   }
 
-  private void requestAccess(String username, Tenant tenant) {
-    final Person me = withCredentials(username, t -> queryExecutor.me(PersonResourceTest.FIELDS));
-    final PersonInput input = getPersonInput(me);
-    input.setTenantAccessRequest(TenantInput.builder().withUuid(tenant.getUuid()).build());
-    final Integer nrUpdated =
-        withCredentials(username, t -> mutationExecutor.updateMe("", true, input));
-    assertThat(nrUpdated).isOne();
-  }
-
   private static Tenant withMember(Tenant tenant, Person person) {
     final List<Person> members = new ArrayList<>(tenant.getMembers());
     members.add(person);
@@ -1422,11 +1474,16 @@ class TenantOwnershipTest extends AnetApplicationTest {
 
   private void updateMembers(Tenant tenant, Person person, boolean add) {
     if (add) {
-      // TP-03: join on their own request, acknowledging the consequences for their attachments
+      // TP-03/TP-50: a member is moved by a platform administrator; someone without a tenant joins
+      // on their own request. Either way the consequences for their attachments are acknowledged.
       final Person withTenant = withCredentials(adminUser,
           t -> queryExecutor.person("{ uuid tenant { uuid } }", person.getUuid()));
-      if (withTenant.getTenant() == null
-          || !tenant.getUuid().equals(withTenant.getTenant().getUuid())) {
+      if (withTenant.getTenant() != null
+          && !tenant.getUuid().equals(withTenant.getTenant().getUuid())) {
+        movePerson(person, tenant);
+        return;
+      }
+      if (withTenant.getTenant() == null) {
         fileAccessRequest(person, tenant);
         final MembershipMovePreview preview = withCredentials(adminUser, t -> queryExecutor
             .membershipMovePreview(MOVE_FIELDS, person.getUuid(), tenant.getUuid()));
@@ -1446,6 +1503,13 @@ class TenantOwnershipTest extends AnetApplicationTest {
     final Integer nrUpdated =
         withCredentials(adminUser, t -> mutationExecutor.updateTenant("", true, input));
     assertThat(nrUpdated).isOne();
+  }
+
+  private void movePerson(Person person, Tenant tenant) {
+    final MembershipMovePreview preview = withCredentials(adminUser,
+        t -> queryExecutor.personMovePreview(MOVE_FIELDS, person.getUuid(), tenant.getUuid()));
+    withCredentials(adminUser, t -> mutationExecutor.movePersonToTenant(MOVE_FIELDS,
+        preview.getAcknowledgement(), person.getUuid(), tenant.getUuid()));
   }
 
   /**

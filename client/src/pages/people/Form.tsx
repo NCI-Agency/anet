@@ -181,7 +181,12 @@ const PersonForm = ({
     t => t?.status === Model.STATUS.ACTIVE
   )
   const defaultTenant = activeTenants?.length === 1 ? activeTenants[0] : null
-  if (forOnboarding && !initialValues.tenantAccessRequest) {
+  // Only a platform administrator can move someone who belongs to a tenant to another one
+  const belongsToTenant = edit && !!initialValues.tenant?.uuid
+  if (forOnboarding && belongsToTenant) {
+    // A returning user can only be admitted to the tenant they still belong to
+    initialValues.tenantAccessRequest = initialValues.tenant
+  } else if (forOnboarding && !initialValues.tenantAccessRequest) {
     initialValues.tenantAccessRequest = defaultTenant
   }
   const checkPotentialDuplicatesDebounced = useDebouncedCallback(
@@ -619,12 +624,13 @@ const PersonForm = ({
                                 objectType={Tenant}
                                 fields={Tenant.autocompleteQuery}
                                 valueKey="name"
-                                disabled={!isPlatformAdmin}
+                                disabled={!isPlatformAdmin || belongsToTenant}
                               />
                             }
                           />
 
                           {(forOnboarding || isSelf) &&
+                            !belongsToTenant &&
                             !_isEmpty(unselectedTenants) && (
                               <DictionaryField
                                 wrappedComponent={Field}
@@ -1021,9 +1027,10 @@ const PersonForm = ({
       person.pendingVerification = false
     }
     person.country = utils.getReference(person.country)
-    person.tenantAccessRequest = Tenant.filterClientSideFields(
-      person.tenantAccessRequest
-    )
+    person.tenantAccessRequest =
+      belongsToTenant && !forOnboarding
+        ? null
+        : Tenant.filterClientSideFields(person.tenantAccessRequest)
     person.tenant = Tenant.filterClientSideFields(person.tenant)
     person.customSensitiveInformation = updateCustomSensitiveInformation(values)
     person.customFields = customFieldsJSONString(values)

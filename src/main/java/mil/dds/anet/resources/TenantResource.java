@@ -131,12 +131,9 @@ public class TenantResource {
           tenantDao.getMembersForTenant(engine.getContext(), t.getUuid()).join();
       Utils.addRemoveElementsByUuid(existingPeople, t.getMembers(), newPerson -> {
         final Person existingNewPerson = personDao.getByUuid(newPerson.getUuid());
-        final Tenant existingTenantAccessRequest =
-            existingNewPerson.loadTenantAccessRequest(engine.getContext()).join();
-        // TP-03: a member of another tenant only joins on their own request; this holds for ANET
-        // administrators too. People without a tenant can be added directly.
-        if (existingNewPerson.getTenantUuid() != null
-            && !t.getUuid().equals(DaoUtils.getUuid(existingTenantAccessRequest))) {
+        // TP-03: a member of another tenant is never added this way, not even by a platform
+        // administrator, who moves them instead (TP-50). People without a tenant can be added.
+        if (existingNewPerson.getTenantUuid() != null) {
           throw new ResponseStatusException(HttpStatus.FORBIDDEN, AuthUtils.UNAUTH_MESSAGE);
         }
         // TP-11: consequences for their attachments must be acknowledged first
@@ -345,13 +342,18 @@ public class TenantResource {
   }
 
   /**
-   * @return the person, if they have requested to join the tenant (TP-03)
+   * @return the person, if they have requested to join the tenant and don't belong to another one
+   *         (TP-03)
    */
   private Person getRequestingPerson(String personUuid, String tenantUuid) {
     final Person person = personDao.getByUuid(personUuid);
     if (person == null || !tenantUuid
         .equals(DaoUtils.getUuid(person.loadTenantAccessRequest(engine.getContext()).join()))) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, TenantUtils.NO_ACCESS_REQUEST);
+    }
+    if (person.getTenantUuid() != null && !tenantUuid.equals(person.getTenantUuid())) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+          TenantUtils.MEMBER_CANNOT_CHANGE_TENANT);
     }
     return person;
   }
