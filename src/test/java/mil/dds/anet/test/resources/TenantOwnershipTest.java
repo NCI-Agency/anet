@@ -9,10 +9,12 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.function.Supplier;
 import mil.dds.anet.database.OrganizationDao;
 import mil.dds.anet.database.PersonDao;
 import mil.dds.anet.database.PositionDao;
+import mil.dds.anet.database.UserDao;
 import mil.dds.anet.test.AnetApplicationTest;
 import mil.dds.anet.test.TestData;
 import mil.dds.anet.test.client.AnetBeanList_Attachment;
@@ -49,6 +51,7 @@ import mil.dds.anet.test.client.Status;
 import mil.dds.anet.test.client.TaskInput;
 import mil.dds.anet.test.client.Tenant;
 import mil.dds.anet.test.client.TenantInput;
+import mil.dds.anet.test.client.User;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
@@ -66,6 +69,9 @@ class TenantOwnershipTest extends AnetApplicationTest {
 
   @Autowired
   private PersonDao personDao;
+
+  @Autowired
+  private UserDao userDao;
 
   private static final String INITIAL_TENANT = "Tenant #1";
   private static final String ACTIVE_TENANT = "Department Q";
@@ -1110,6 +1116,15 @@ class TenantOwnershipTest extends AnetApplicationTest {
     }
   }
 
+  private mil.dds.anet.beans.Person createPendingUser(String givenName, String domainUsername) {
+    final mil.dds.anet.beans.Person pending = createPendingUser(givenName);
+    final mil.dds.anet.beans.User user = new mil.dds.anet.beans.User();
+    user.setDomainUsername(domainUsername);
+    user.setPersonUuid(pending.getUuid());
+    userDao.insert(user);
+    return pending;
+  }
+
   private mil.dds.anet.beans.Person createPendingUser(String givenName) {
     final mil.dds.anet.beans.Person pending = new mil.dds.anet.beans.Person();
     pending.setFamilyName("Pending");
@@ -1210,6 +1225,98 @@ class TenantOwnershipTest extends AnetApplicationTest {
       if (registeredUuid != null) {
         personDao.deletePersonTenantAccessRequest(registeredUuid);
         personDao.deleteInternal(registeredUuid);
+      }
+    }
+  }
+
+  @Test
+  void testPlatformAdministratorMergesUserWithoutTenant() {
+    final String fields = "{ uuid familyName givenName status user pendingVerification updatedAt"
+        + " users { uuid domainUsername } tenant { uuid } ownerTenant { uuid name } }";
+    final Tenant initialTenant = getTenant(INITIAL_TENANT);
+    final Tenant activeTenant = getTenant(ACTIVE_TENANT);
+    final Person movingUser =
+        withCredentials(MOVING_USER, t -> queryExecutor.me(PERSON_POSITION_FIELDS));
+    final mil.dds.anet.beans.Position originalPosition =
+        positionDao.getByUuid(movingUser.getPosition().getUuid());
+    final Person otherAdmin =
+        withCredentials(OTHER_ADMIN, t -> queryExecutor.me(PERSON_POSITION_FIELDS));
+    final String oldUsername = "old." + UUID.randomUUID();
+    final String newUsername = "new." + UUID.randomUUID();
+    final mil.dds.anet.beans.Person member = createPendingUser("Member", oldUsername);
+    personDao.approve(member);
+    personDao.updateTenantForPerson(initialTenant.getUuid(), member.getUuid(), true);
+    // The same person, who onboarded again with a new username
+    final mil.dds.anet.beans.Person duplicate = createPendingUser("Duplicate", newUsername);
+    final mil.dds.anet.beans.Person otherDuplicate =
+        createPendingUser("Other", "other." + UUID.randomUUID());
+    final mil.dds.anet.beans.Tenant requestedTenant = new mil.dds.anet.beans.Tenant();
+    requestedTenant.setUuid(activeTenant.getUuid());
+    personDao.upsertPersonTenantAccessRequest(requestedTenant, duplicate, Instant.now());
+
+    try {
+      final PersonInput memberInput = getPersonInput(
+          withCredentials(adminUser, t -> queryExecutor.person(fields, member.getUuid())));
+      final PersonInput duplicateInput = getPersonInput(
+          withCredentials(adminUser, t -> queryExecutor.person(fields, duplicate.getUuid())));
+
+      // TP-51: not by an ANET administrator
+      makeAdministrator(movingUser, initialTenant);
+      expectError(WebClientResponseException.Forbidden.class, () -> withCredentials(MOVING_USER,
+          t -> mutationExecutor.mergePeople("", duplicate.getUuid(), true, memberInput)));
+
+      // The person who belongs to a tenant must be kept
+      expectError(WebClientResponseException.BadRequest.class, () -> withCredentials(adminUser,
+          t -> mutationExecutor.mergePeople("", member.getUuid(), true, duplicateInput)));
+
+      // Two people without a tenant: the survivor remains pending, whatever the input says
+      duplicateInput.setPendingVerification(false);
+      assertThat(this.<Integer>withCredentials(adminUser,
+          t -> mutationExecutor.mergePeople("", otherDuplicate.getUuid(), true, duplicateInput)))
+          .isOne();
+      final Person stillPending =
+          withCredentials(adminUser, t -> queryExecutor.person(fields, duplicate.getUuid()));
+      assertThat(stillPending.getPendingVerification()).isTrue();
+      assertThat(stillPending.getOwnerTenant()).isNull();
+      assertThat(stillPending.getUsers()).hasSize(2);
+
+      // A record of another tenant refers to the duplicate (TP-40)
+      moveAdministrator(otherAdmin, activeTenant);
+      final Note foreignNote =
+          withCredentials(OTHER_ADMIN, t -> mutationExecutor.createNote(OWNED_FIELDS,
+              createNoteInput("Foreign note", "people", duplicate.getUuid())));
+      assertOwner(foreignNote.getOwnerTenant(), activeTenant);
+      expectError(WebClientResponseException.BadRequest.class, () -> withCredentials(adminUser,
+          t -> mutationExecutor.mergePeople("", duplicate.getUuid(), true, memberInput)));
+      withCredentials(OTHER_ADMIN, t -> mutationExecutor.deleteNote("", foreignNote.getUuid()));
+
+      // ... while a record of the member's own tenant is no obstacle
+      withCredentials(adminUser, t -> mutationExecutor.createNote(OWNED_FIELDS,
+          createNoteInput("Own note", "people", duplicate.getUuid())));
+
+      // The member gets the new username; their tenant and verification don't change
+      memberInput.setPendingVerification(true);
+      assertThat(this.<Integer>withCredentials(adminUser,
+          t -> mutationExecutor.mergePeople("", duplicate.getUuid(), true, memberInput))).isOne();
+      final Person merged =
+          withCredentials(adminUser, t -> queryExecutor.person(fields, member.getUuid()));
+      assertThat(merged.getUser()).isTrue();
+      assertThat(merged.getPendingVerification()).isFalse();
+      assertThat(merged.getTenant().getUuid()).isEqualTo(initialTenant.getUuid());
+      assertOwner(merged.getOwnerTenant(), initialTenant);
+      assertThat(merged.getUsers()).hasSize(3).extracting(User::getDomainUsername)
+          .contains(oldUsername, newUsername);
+      // ... so the new username now logs in as the member
+      assertThat(personDao.findByDomainUsername(newUsername, true)).singleElement()
+          .matches(p -> member.getUuid().equals(p.getUuid()));
+    } finally {
+      moveAdministratorBack(otherAdmin, otherAdmin.getPosition().getUuid());
+      putPersonInPosition(adminUser, originalPosition.getUuid(), movingUser);
+      setPositionType(originalPosition.getUuid(), originalPosition.getType(),
+          originalPosition.getSuperuserType());
+      for (final mil.dds.anet.beans.Person p : List.of(duplicate, otherDuplicate, member)) {
+        personDao.deletePersonTenantAccessRequest(p.getUuid());
+        personDao.deleteInternal(p.getUuid());
       }
     }
   }

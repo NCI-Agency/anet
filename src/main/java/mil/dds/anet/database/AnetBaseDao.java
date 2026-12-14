@@ -60,6 +60,15 @@ public abstract class AnetBaseDao<T extends AbstractAnetBean, S extends Abstract
    */
   protected void assertNoForeignReferences(String tableName, String uuid,
       List<ForeignReference> references) {
+    assertNoForeignReferences(tableName, uuid, uuid, references);
+  }
+
+  /**
+   * As above, for a merged record that has no owner itself (TP-51): the records that refer to it
+   * must then belong to the tenant of the survivor, given as {@code ownerUuid}.
+   */
+  protected void assertNoForeignReferences(String tableName, String uuid, String ownerUuid,
+      List<ForeignReference> references) {
     final Handle handle = getDbHandle();
     try {
       final String ownerSql = PositionDao.TABLE_NAME.equals(tableName)
@@ -67,7 +76,7 @@ public abstract class AnetBaseDao<T extends AbstractAnetBean, S extends Abstract
               + " JOIN organizations o ON o.uuid = p.\"organizationUuid\" WHERE p.uuid = :uuid"
           : "SELECT \"ownerTenantUuid\" FROM \"" + tableName + "\" WHERE uuid = :uuid";
       final String ownerTenantUuid = handle.createQuery("/* mergeOwnerTenant */ " + ownerSql)
-          .bind("uuid", uuid).mapTo(String.class).findOne().orElse(null);
+          .bind("uuid", ownerUuid).mapTo(String.class).findOne().orElse(null);
       final String foreign = references.stream()
           .filter(r -> handle
               .createQuery("/* mergeForeignReferences */ SELECT EXISTS (SELECT 1 FROM ("

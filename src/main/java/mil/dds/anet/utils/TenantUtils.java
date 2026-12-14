@@ -75,6 +75,8 @@ public class TenantUtils {
           + " organizations of the report's tenant";
   public static final String MERGE_ACROSS_TENANTS =
       "Only records owned by the same tenant can be merged";
+  public static final String MERGE_KEEPS_UNASSIGNED =
+      "One of these people doesn't belong to a tenant yet; keep the person who does";
   public static final String CONTACT_OF_OTHER_TENANT =
       "A contact can only become a user of the tenant that owns them";
   public static final String POSITION_OUTSIDE_MEMBERSHIP =

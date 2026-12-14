@@ -607,10 +607,26 @@ public class PersonResource {
       // ANET admins can't merge people from different tenants
       throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, AuthUtils.UNAUTH_MESSAGE);
     }
-    // TP-39: only people of the same tenant can be merged
-    TenantUtils.assertSameOwner(existingWinner, loser);
-    // TP-04: owned by the tenant the administrator acts for
-    AuthUtils.assertAdministratorForAll(user, existingWinner, loser);
+    if (loser.getOwnerTenantUuid() == null) {
+      // TP-51: e.g. a user who onboarded again after their username changed
+      AuthUtils.assertPlatformAdministrator(user);
+      if (existingWinner.getOwnerTenantUuid() != null) {
+        // TP-04: owned by the tenant the administrator acts for
+        AuthUtils.assertAdministratorFor(user, existingWinner.getOwnerTenantUuid());
+      }
+      // Merging is no admission: the survivor is as much a (verified) user as they already were
+      winner.setUser(existingWinner.getUser());
+      winner.setPendingVerification(existingWinner.getPendingVerification());
+    } else {
+      if (existingWinner.getOwnerTenantUuid() == null) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            TenantUtils.MERGE_KEEPS_UNASSIGNED);
+      }
+      // TP-39: only people of the same tenant can be merged
+      TenantUtils.assertSameOwner(existingWinner, loser);
+      // TP-04: owned by the tenant the administrator acts for
+      AuthUtils.assertAdministratorForAll(user, existingWinner, loser);
+    }
 
     int numRows = dao.mergePeople(winner, loser, useWinnerPositionHistory);
     if (numRows == 0) {

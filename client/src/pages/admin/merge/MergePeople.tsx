@@ -91,6 +91,10 @@ function getPersonWithMergedUsers(person1: any, person2: any) {
   }
 }
 
+function isUserWithoutTenant(person: any) {
+  return !!person?.user && !person.tenant?.uuid
+}
+
 interface MergePeopleProps {
   pageDispatchers?: PageDispatchersPropType
 }
@@ -222,6 +226,13 @@ const MergePeople = ({ pageDispatchers }: MergePeopleProps) => {
               </Callout>
             </div>
           )}
+          {areAllSet(person1, person2) &&
+            isUserWithoutTenant(person1) !== isUserWithoutTenant(person2) && (
+              <UserWithoutTenantCallout
+                unassigned={isUserWithoutTenant(person1) ? person1 : person2}
+                kept={isUserWithoutTenant(person1) ? person2 : person1}
+              />
+            )}
           {areAllSet(person1, person2, mergedPerson) && (
             <fieldset>
               <MergeField
@@ -573,6 +584,29 @@ const MergePeople = ({ pageDispatchers }: MergePeopleProps) => {
         jumpToTop()
       })
   }
+}
+
+interface UserWithoutTenantCalloutProps {
+  unassigned: any
+  kept: any
+}
+
+// TP-51: e.g. a user who onboarded again after their username changed
+const UserWithoutTenantCallout = ({
+  unassigned,
+  kept
+}: UserWithoutTenantCalloutProps) => {
+  const { currentUser } = useContext(AppContext)
+  return (
+    <div id="user-without-tenant" style={{ padding: "16px 5%" }}>
+      <Callout intent="warning">
+        {Person.fullName(unassigned)} doesn't belong to a tenant yet.{" "}
+        {currentUser?.isPlatformAdmin()
+          ? `Keep the UUID of ${Person.fullName(kept)}: they get the usernames of both, and their tenant and verification don't change.`
+          : "Only a platform administrator can merge them."}
+      </Callout>
+    </div>
+  )
 }
 
 const MidColTitle = styled.div`

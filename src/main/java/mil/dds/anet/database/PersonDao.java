@@ -306,7 +306,8 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
 
   @Transactional
   public int mergePeople(Person winner, Person loser, boolean useWinnerPositionHistory) {
-    assertNoForeignReferences(PersonDao.TABLE_NAME, loser.getUuid(), MERGE_REFERENCES);
+    assertNoForeignReferences(PersonDao.TABLE_NAME, loser.getUuid(),
+        loser.getOwnerTenantUuid() == null ? winner.getUuid() : loser.getUuid(), MERGE_REFERENCES);
     if (!useWinnerPositionHistory) {
       // The survivor's own position history is replaced by the merged person's
       assertNoForeignReferences(PersonDao.TABLE_NAME, winner.getUuid(), List.of(ForeignReference
