@@ -23,6 +23,7 @@ import mil.dds.anet.beans.GenericRelatedObject;
 import mil.dds.anet.beans.Location;
 import mil.dds.anet.beans.Organization;
 import mil.dds.anet.beans.Person;
+import mil.dds.anet.beans.PersonTenantProfile;
 import mil.dds.anet.beans.Position;
 import mil.dds.anet.beans.Report;
 import mil.dds.anet.beans.ReportPerson;
@@ -39,11 +40,11 @@ import mil.dds.anet.config.AnetDictionary;
 import mil.dds.anet.database.AttachmentDao;
 import mil.dds.anet.database.AuditTrailDao;
 import mil.dds.anet.database.CommentDao;
-import mil.dds.anet.database.EmailAddressDao;
 import mil.dds.anet.database.LocationDao;
 import mil.dds.anet.database.MartImportedReportDao;
 import mil.dds.anet.database.OrganizationDao;
 import mil.dds.anet.database.PersonDao;
+import mil.dds.anet.database.PersonTenantProfileDao;
 import mil.dds.anet.database.PositionDao;
 import mil.dds.anet.database.ReportDao;
 import mil.dds.anet.database.TaskDao;
@@ -84,7 +85,7 @@ public class MartReportImporterService implements IMartReportImporterService {
   private final LocationDao locationDao;
   private final MartImportedReportDao martImportedReportDao;
   private final AttachmentDao attachmentDao;
-  private final EmailAddressDao emailAddressDao;
+  private final PersonTenantProfileDao personTenantProfileDao;
   private final CommentDao commentDao;
   private final AuditTrailDao auditTrailDao;
 
@@ -95,8 +96,8 @@ public class MartReportImporterService implements IMartReportImporterService {
   public MartReportImporterService(AnetDictionary dict, ReportDao reportDao, PersonDao personDao,
       PositionDao positionDao, TaskDao taskDao, OrganizationDao organizationDao,
       LocationDao locationDao, MartImportedReportDao martImportedReportDao,
-      AttachmentDao attachmentDao, EmailAddressDao emailAddressDao, CommentDao commentDao,
-      AuditTrailDao auditTrailDao) {
+      AttachmentDao attachmentDao, PersonTenantProfileDao personTenantProfileDao,
+      CommentDao commentDao, AuditTrailDao auditTrailDao) {
     this.reportDao = reportDao;
     this.personDao = personDao;
     this.positionDao = positionDao;
@@ -105,7 +106,7 @@ public class MartReportImporterService implements IMartReportImporterService {
     this.locationDao = locationDao;
     this.martImportedReportDao = martImportedReportDao;
     this.attachmentDao = attachmentDao;
-    this.emailAddressDao = emailAddressDao;
+    this.personTenantProfileDao = personTenantProfileDao;
     this.commentDao = commentDao;
     this.auditTrailDao = auditTrailDao;
 
@@ -585,11 +586,11 @@ public class MartReportImporterService implements IMartReportImporterService {
 
     person = personDao.insert(person);
 
-    // Update email address
-    final EmailAddress emailAddress =
-        new EmailAddress("Internet", Utils.trimStringReturnNull(martReport.getEmail()));
-    emailAddressDao.updateEmailAddresses(PersonDao.TABLE_NAME, person.getUuid(),
-        List.of(emailAddress));
+    // Update email address; TP-52: contact details start restricted to the receiving tenant
+    final PersonTenantProfile tenantProfile = new PersonTenantProfile();
+    tenantProfile.setEmailAddresses(
+        List.of(new EmailAddress("Internet", Utils.trimStringReturnNull(martReport.getEmail()))));
+    personTenantProfileDao.save(person.getUuid(), tenantProfile);
 
     return person;
   }

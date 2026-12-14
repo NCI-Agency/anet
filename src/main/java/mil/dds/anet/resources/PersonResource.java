@@ -16,6 +16,7 @@ import mil.dds.anet.beans.EmailAddress;
 import mil.dds.anet.beans.MembershipMovePreview;
 import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.PersonPreference;
+import mil.dds.anet.beans.PersonTenantProfile;
 import mil.dds.anet.beans.Position;
 import mil.dds.anet.beans.Position.PositionType;
 import mil.dds.anet.beans.Tenant;
@@ -28,6 +29,7 @@ import mil.dds.anet.database.AuditTrailDao;
 import mil.dds.anet.database.EmailAddressDao;
 import mil.dds.anet.database.PersonDao;
 import mil.dds.anet.database.PersonPreferenceDao;
+import mil.dds.anet.database.PersonTenantProfileDao;
 import mil.dds.anet.database.PositionDao;
 import mil.dds.anet.database.TenantDao;
 import mil.dds.anet.database.UserDao;
@@ -53,18 +55,20 @@ public class PersonResource {
   private final PersonDao dao;
   private final EmailAddressDao emailAddressDao;
   private final PersonPreferenceDao personPreferenceDao;
+  private final PersonTenantProfileDao personTenantProfileDao;
   private final PositionDao positionDao;
   private final UserDao userDao;
 
   public PersonResource(AnetDictionary dict, AnetObjectEngine engine, AuditTrailDao auditTrailDao,
       PersonDao dao, EmailAddressDao emailAddressDao, PersonPreferenceDao personPreferenceDao,
-      PositionDao positionDao, UserDao userDao) {
+      PersonTenantProfileDao personTenantProfileDao, PositionDao positionDao, UserDao userDao) {
     this.dict = dict;
     this.engine = engine;
     this.auditTrailDao = auditTrailDao;
     this.dao = dao;
     this.emailAddressDao = emailAddressDao;
     this.personPreferenceDao = personPreferenceDao;
+    this.personTenantProfileDao = personTenantProfileDao;
     this.positionDao = positionDao;
     this.userDao = userDao;
   }
@@ -106,12 +110,9 @@ public class PersonResource {
       p.setUsers(null);
     }
 
-    if (Boolean.TRUE.equals(p.getUser()) && !Utils.isEmptyOrNull(p.getEmailAddresses())) {
-      validateEmail(p.getEmailAddresses());
-    }
+    validateEmails(p);
 
-    p.setBiography(
-        Utils.isEmptyHtml(p.getBiography()) ? null : Utils.sanitizeHtml(p.getBiography()));
+    sanitizeBiographies(p);
     p.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
     final Person created = dao.insert(p);
 
@@ -129,6 +130,7 @@ public class PersonResource {
 
     emailAddressDao.updateEmailAddresses(PersonDao.TABLE_NAME, created.getUuid(),
         p.getEmailAddresses());
+    personTenantProfileDao.save(created.getUuid(), p.getTenantProfile());
 
     DaoUtils.saveCustomSensitiveInformation(user, PersonDao.TABLE_NAME, created.getUuid(),
         p.customSensitiveInformationKey(), p.getCustomSensitiveInformation());
@@ -208,9 +210,7 @@ public class PersonResource {
       p.setUsers(existing.getUsers());
     }
 
-    if (Boolean.TRUE.equals(p.getUser()) && !Utils.isEmptyOrNull(p.getEmailAddresses())) {
-      validateEmail(p.getEmailAddresses());
-    }
+    validateEmails(p);
 
     assertMayRequestAccess(existing, p);
     // TP-50: a member only changes tenant through a move, which handles their attachments too
@@ -260,8 +260,7 @@ public class PersonResource {
       }
     }
 
-    p.setBiography(
-        Utils.isEmptyHtml(p.getBiography()) ? null : Utils.sanitizeHtml(p.getBiography()));
+    sanitizeBiographies(p);
     // TP-38: making a contact a user must not transfer them to another tenant
     if (AuthUtils.isAdmin(user) && !Boolean.TRUE.equals(existing.getUser())
         && Boolean.TRUE.equals(p.getUser()) && existing.getOwnerTenantUuid() != null) {
@@ -306,6 +305,7 @@ public class PersonResource {
     }
 
     emailAddressDao.updateEmailAddresses(PersonDao.TABLE_NAME, p.getUuid(), p.getEmailAddresses());
+    personTenantProfileDao.save(p.getUuid(), p.getTenantProfile());
 
     DaoUtils.saveCustomSensitiveInformation(user, PersonDao.TABLE_NAME, p.getUuid(),
         p.customSensitiveInformationKey(), p.getCustomSensitiveInformation());
@@ -525,9 +525,7 @@ public class PersonResource {
       p.setUsers(existing.getUsers());
     }
 
-    if (Boolean.TRUE.equals(p.getUser()) && !Utils.isEmptyOrNull(p.getEmailAddresses())) {
-      validateEmail(p.getEmailAddresses());
-    }
+    validateEmails(p);
 
     assertMayRequestAccess(existing, p);
 
@@ -552,8 +550,7 @@ public class PersonResource {
         : null;
     p.setOwnerTenantUuid(automaticallyAdmit ? joinedTenantUuid : existing.getOwnerTenantUuid());
 
-    p.setBiography(
-        Utils.isEmptyHtml(p.getBiography()) ? null : Utils.sanitizeHtml(p.getBiography()));
+    sanitizeBiographies(p);
 
     final int numRows;
     if (DaoUtils.isNewUser(user)) {
@@ -567,6 +564,7 @@ public class PersonResource {
     }
 
     emailAddressDao.updateEmailAddresses(PersonDao.TABLE_NAME, p.getUuid(), p.getEmailAddresses());
+    personTenantProfileDao.save(p.getUuid(), p.getTenantProfile());
 
     MembershipMovePreview attachmentChanges = null;
     if (automaticallyAdmit) {
@@ -678,6 +676,7 @@ public class PersonResource {
       AuthUtils.assertAdministratorForAll(user, existingWinner, loser);
     }
 
+    sanitizeBiographies(winner);
     int numRows = dao.mergePeople(winner, loser, useWinnerPositionHistory);
     if (numRows == 0) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND,
@@ -693,6 +692,31 @@ public class PersonResource {
 
     // GraphQL mutations *have* to return something, so we return the number of updated rows
     return numRows;
+  }
+
+  private static void sanitizeBiographies(final Person p) {
+    p.setBiography(sanitizeBiography(p.getBiography()));
+    final PersonTenantProfile tenantProfile = p.getTenantProfile();
+    if (tenantProfile != null) {
+      tenantProfile.setBiography(sanitizeBiography(tenantProfile.getBiography()));
+    }
+  }
+
+  private static String sanitizeBiography(final String biography) {
+    return Utils.isEmptyHtml(biography) ? null : Utils.sanitizeHtml(biography);
+  }
+
+  private void validateEmails(final Person p) {
+    if (!Boolean.TRUE.equals(p.getUser())) {
+      return;
+    }
+    if (p.getEmailAddresses() != null) {
+      validateEmail(p.getEmailAddresses());
+    }
+    final PersonTenantProfile tenantProfile = p.getTenantProfile();
+    if (tenantProfile != null && tenantProfile.getEmailAddresses() != null) {
+      validateEmail(tenantProfile.getEmailAddresses());
+    }
   }
 
   private void validateEmail(final List<EmailAddress> emailAddresses) {

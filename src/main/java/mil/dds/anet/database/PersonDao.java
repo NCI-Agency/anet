@@ -209,9 +209,9 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
               + "LEFT JOIN \"peoplePositions\" pp ON pp.\"personUuid\" = people.uuid "
               + "AND pp.\"endedAt\" IS NULL AND pp.primary IS TRUE "
               + "LEFT JOIN positions ON positions.uuid = pp.\"positionUuid\" "
-              + "LEFT JOIN \"emailAddresses\" ON \"emailAddresses\".\"relatedObjectType\" = '"
-              + TABLE_NAME + "' AND people.uuid = \"emailAddresses\".\"relatedObjectUuid\" "
-              + "WHERE people.status = :status AND \"emailAddresses\".address = :emailAddress")
+              + "WHERE people.status = :status AND people.uuid IN (SELECT ea.\"personUuid\" FROM ("
+              + PersonTenantProfileDao.ALL_EMAIL_ADDRESSES_SQL
+              + ") ea WHERE ea.address = :emailAddress)")
           .bind("emailAddress", emailAddress)
           .bind("status", DaoUtils.getEnumId(WithStatus.Status.ACTIVE)).map(new PersonMapper())
           .list();
@@ -277,6 +277,7 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
   public int deleteInternal(String personUuid) {
     final Handle handle = getDbHandle();
     try {
+      engine().getPersonTenantProfileDao().deleteForPerson(personUuid);
       // Just delete the person; if it fails, this means it still has relations
       final int nr = handle.createUpdate("DELETE FROM people WHERE uuid = :personUuid")
           .bind("personUuid", personUuid).execute();
@@ -449,6 +450,11 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
       emailAddressDao.updateEmailAddresses(PersonDao.TABLE_NAME, winnerUuid,
           winner.getEmailAddresses());
 
+      // Update the tenant profile for winner, and delete that of loser
+      final PersonTenantProfileDao personTenantProfileDao = engine().getPersonTenantProfileDao();
+      personTenantProfileDao.save(winnerUuid, winner.getTenantProfile());
+      personTenantProfileDao.deleteForPerson(loserUuid);
+
       // Update customSensitiveInformation for winner
       DaoUtils.saveCustomSensitiveInformation(Person.SYSTEM_USER, PersonDao.TABLE_NAME, winnerUuid,
           winner.customSensitiveInformationKey(), winner.getCustomSensitiveInformation());
@@ -534,12 +540,24 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
       query.setHasBiography(true);
       final List<Person> persons = search(query).getList();
 
+      final PersonTenantProfileDao personTenantProfileDao = engine().getPersonTenantProfileDao();
       // For each person with an empty html biography, set this one to null
       for (final Person p : persons) {
-        if (Utils.isEmptyHtml(p.getBiography())) {
+        // Either of the two may be missing
+        final boolean clearPublic = p.getBiography() != null && Utils.isEmptyHtml(p.getBiography());
+        final boolean clearInTenant =
+            personTenantProfileDao.getTenantProfilesForPeople(List.of(p.getUuid())).getFirst()
+                .stream().anyMatch(profile -> profile.getBiography() != null
+                    && Utils.isEmptyHtml(profile.getBiography()));
+        if (clearPublic) {
           handle.createUpdate(
               "/* updatePersonBiography */ UPDATE people SET biography = NULL WHERE uuid = :uuid")
               .bind("uuid", p.getUuid()).execute();
+        }
+        if (clearInTenant) {
+          personTenantProfileDao.clearBiography(p.getUuid());
+        }
+        if (clearPublic || clearInTenant) {
           AnetAuditLogger.log(AuditTrail.getUpdateInstance(null, TABLE_NAME, p,
               "has an empty html biography, set to null by the system"));
           personCache.evictFromCacheByPersonUuid(p.getUuid());
@@ -616,8 +634,8 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
     final AnetBeanList<Person> adminList = search(adminQuery);
     adminList.getList().forEach(admin -> {
       final List<String> emailAddresses =
-          admin.loadEmailAddresses(engine().getContext(), emailNetworkForNotifications).join()
-              .stream().map(EmailAddress::getAddress).toList();
+          admin.loadNotificationEmailAddresses(engine().getContext(), emailNetworkForNotifications)
+              .join().stream().map(EmailAddress::getAddress).toList();
       AnetEmailWorker.sendEmailAsync(action, emailAddresses, tenantUuid);
     });
   }
@@ -632,8 +650,8 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
     final AtomicBoolean emailSent = new AtomicBoolean(false);
     administrators.forEach(admin -> {
       final List<String> emailAddresses =
-          admin.loadEmailAddresses(engine().getContext(), emailNetworkForNotifications).join()
-              .stream().map(EmailAddress::getAddress).toList();
+          admin.loadNotificationEmailAddresses(engine().getContext(), emailNetworkForNotifications)
+              .join().stream().map(EmailAddress::getAddress).toList();
       if (AnetEmailWorker.sendEmailAsync(action, emailAddresses, tenant.getUuid())) {
         emailSent.set(true);
       }

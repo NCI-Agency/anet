@@ -209,6 +209,14 @@ export const gqlBasicPersonFields = `
 export const gqlAllPersonFields = `
   ${gqlBasicPersonFields}
   biography
+  tenantProfile {
+    biography
+    ${gqlPhoneNumberFields}
+    emailAddresses {
+      network
+      address
+    }
+  }
   customFields
 `
 
@@ -556,6 +564,21 @@ export const gqlEmailAddressesFields = `
   }
 `
 
+// For a person, the one in their tenant profile, or else the public one
+export const gqlContactEmailAddressesFields = `
+  emailAddresses: contactEmailAddresses {
+    network
+    address
+  }
+`
+
+export const gqlContactEmailAddressesForNetworkFields = `
+  emailAddresses: contactEmailAddresses(network: $emailNetwork) {
+    network
+    address
+  }
+`
+
 export const gqlEmailAddressesForNetworkFields = `
   emailAddresses(network: $emailNetwork) {
     network
@@ -594,7 +617,7 @@ export const gqlAuthorizationGroupMembersWithEmailFields = `
       }
       ... on Person {
         ${gqlEntityFieldsMap.Person}
-        ${gqlEmailAddressesFields}
+        ${gqlContactEmailAddressesFields}
       }
       ... on Position {
         ${gqlEntityFieldsMap.Position}
@@ -616,7 +639,7 @@ export const gqlAuthorizationGroupMembersWithEmailNetworkFields = `
       }
       ... on Person {
         ${gqlEntityFieldsMap.Person}
-        ${gqlEmailAddressesForNetworkFields}
+        ${gqlContactEmailAddressesForNetworkFields}
       }
       ... on Position {
         ${gqlEntityFieldsMap.Position}

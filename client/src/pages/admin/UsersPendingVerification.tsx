@@ -1,5 +1,5 @@
 import {
-  gqlEmailAddressesFields,
+  gqlContactEmailAddressesFields,
   gqlEntityFieldsMap,
   gqlPaginationFields
 } from "constants/GraphQLDefinitions"
@@ -37,7 +37,7 @@ const GQL_GET_USERS_PENDING_VERIFICATION = gql`
       list {
         ${gqlEntityFieldsMap.Person}
         pendingVerification
-        ${gqlEmailAddressesFields}
+        ${gqlContactEmailAddressesFields}
         tenantAccessRequest {
           ${gqlEntityFieldsMap.Tenant}
         }

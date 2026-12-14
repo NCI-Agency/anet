@@ -1,6 +1,6 @@
 import {
   gqlAllPersonFields,
-  gqlEmailAddressesFields,
+  gqlContactEmailAddressesFields,
   gqlEntityAvatarFields,
   gqlEntityFieldsMap,
   gqlPreviousPositionsFields,
@@ -33,7 +33,7 @@ const GQL_GET_PERSON = gql`
   query ($uuid: String!) {
     person(uuid: $uuid) {
       ${gqlAllPersonFields}
-      ${gqlEmailAddressesFields}
+      ${gqlContactEmailAddressesFields}
       ${gqlEntityAvatarFields}
       ${gqlUsersFields}
       country {
@@ -164,7 +164,7 @@ const PersonPreview = ({ className, uuid }: PersonPreviewProps) => {
               value={
                 <PhoneNumberTable
                   label={Settings.fields.person.phoneNumber.label}
-                  phoneNumber={person.phoneNumber}
+                  phoneNumber={Person.getAllPhoneNumbers(person)}
                 />
               }
             />
@@ -222,6 +222,16 @@ const PersonPreview = ({ className, uuid }: PersonPreviewProps) => {
         <div className="preview-field-value">
           <RichTextEditor readOnly value={person.biography} />
         </div>
+        {person.tenantProfile?.biography && (
+          <>
+            <div className="preview-field-label">
+              {Settings.fields.person.biography?.label} (tenant profile)
+            </div>
+            <div className="preview-field-value">
+              <RichTextEditor readOnly value={person.tenantProfile.biography} />
+            </div>
+          </>
+        )}
       </div>
       <h4>{Settings.fields.person.position?.label}</h4>
       <div className="preview-section">

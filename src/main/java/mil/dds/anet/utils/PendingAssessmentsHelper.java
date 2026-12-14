@@ -550,7 +550,7 @@ public class PendingAssessmentsHelper {
               return CompletableFuture.completedFuture(null);
             }
 
-            return advisor.loadEmailAddresses(context, null).thenCompose(l -> {
+            return advisor.loadNotificationEmailAddresses(context, null).thenCompose(l -> {
               final ObjectsToAssess ota = otabp.getValue();
               includedObjectsToAssessByPosition.put(pos, ota);
               final Set<Position> positionsToAssess = ota.positionsToAssess();

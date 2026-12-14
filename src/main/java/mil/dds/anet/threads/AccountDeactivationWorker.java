@@ -81,8 +81,10 @@ public class AccountDeactivationWorker extends AbstractWorker {
     final List<Person> persons = dao.search(query).getList();
 
     // Make sure all email addresses are loaded
-    CompletableFuture.allOf(persons.stream().map(p -> p.loadEmailAddresses(context, null))
-        .toArray(CompletableFuture<?>[]::new)).join();
+    CompletableFuture
+        .allOf(persons.stream().map(p -> p.loadNotificationEmailAddresses(context, null))
+            .toArray(CompletableFuture<?>[]::new))
+        .join();
 
     // Send emails to let users know their account will soon be deactivated or deactivate accounts
     // that reach the end-of-tour date

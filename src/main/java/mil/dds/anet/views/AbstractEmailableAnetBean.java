@@ -32,12 +32,7 @@ public abstract class AbstractEmailableAnetBean extends AbstractCustomizableAnet
 
   @JsonIgnore
   public Optional<EmailAddress> getNotificationEmailAddress() {
-    if (Utils.isEmptyOrNull(emailAddresses)) {
-      return Optional.empty();
-    }
-    return emailAddresses.stream()
-        .filter(ea -> Objects.equals(Utils.getEmailNetworkForNotifications(), ea.getNetwork()))
-        .findFirst();
+    return findNotificationEmailAddress(emailAddresses);
   }
 
   public List<EmailAddress> getEmailAddresses() {
@@ -47,5 +42,15 @@ public abstract class AbstractEmailableAnetBean extends AbstractCustomizableAnet
   @GraphQLInputField(name = "emailAddresses")
   public void setEmailAddresses(List<EmailAddress> emailAddresses) {
     this.emailAddresses = emailAddresses;
+  }
+
+  protected static Optional<EmailAddress> findNotificationEmailAddress(
+      List<EmailAddress> emailAddresses) {
+    if (Utils.isEmptyOrNull(emailAddresses)) {
+      return Optional.empty();
+    }
+    return emailAddresses.stream()
+        .filter(ea -> Objects.equals(Utils.getEmailNetworkForNotifications(), ea.getNetwork()))
+        .findFirst();
   }
 }

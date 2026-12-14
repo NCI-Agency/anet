@@ -1,6 +1,7 @@
 import { Icon } from "@blueprintjs/core"
 import { IconNames } from "@blueprintjs/icons"
 import RemoveButton from "components/RemoveButton"
+import _get from "lodash/get"
 import { ALIGN_OPTIONS, MERGE_SIDES, setAMergedField } from "mergeUtils"
 import { Button, Table } from "react-bootstrap"
 import utils from "utils"
@@ -36,6 +37,7 @@ const PickEmailAddressButton = ({
 
 interface EmailAddressTableProps {
   label: string
+  fieldName?: string
   emailAddresses?: any[]
   align?: (typeof ALIGN_OPTIONS)[keyof typeof ALIGN_OPTIONS]
   mergeState?: any
@@ -44,6 +46,7 @@ interface EmailAddressTableProps {
 
 const EmailAddressTable = ({
   label,
+  fieldName = "emailAddresses",
   emailAddresses,
   align,
   mergeState,
@@ -54,7 +57,7 @@ const EmailAddressTable = ({
     return <em>No {label.toLowerCase()} available</em>
   }
 
-  const getMerged = () => mergeState?.merged?.emailAddresses ?? []
+  const getMerged = () => _get(mergeState?.merged, fieldName) ?? []
 
   const upsertByNetwork = (list, item) => {
     const idx = list.findIndex(e => e?.network === item?.network)
@@ -80,7 +83,7 @@ const EmailAddressTable = ({
     const next = upsertByNetwork(current, item)
     dispatchMergeActions(
       setAMergedField(
-        "emailAddresses",
+        fieldName,
         next,
         isFullySelected(next, emailAddresses) ? align : "partial"
       )
@@ -94,7 +97,7 @@ const EmailAddressTable = ({
     const current = getMerged()
     const next = current.filter(e => e?.network !== network)
     dispatchMergeActions(
-      setAMergedField("emailAddresses", next, getSelectedSide(next))
+      setAMergedField(fieldName, next, getSelectedSide(next))
     )
   }
 
@@ -130,16 +133,16 @@ const EmailAddressTable = ({
     const left = mergeState?.[MERGE_SIDES.LEFT] ?? {}
     const right = mergeState?.[MERGE_SIDES.RIGHT] ?? {}
     const leftMatch = current.every(ea => {
-      const leftEas = left.emailAddresses ?? []
+      const leftEas = _get(left, fieldName) ?? []
       const match = leftEas.find(
         le => le?.network === ea?.network && le?.address === ea?.address
       )
       return !!match
     })
-    if (leftMatch && isFullySelected(current, left.emailAddresses ?? [])) {
+    if (leftMatch && isFullySelected(current, _get(left, fieldName) ?? [])) {
       return MERGE_SIDES.LEFT
     }
-    return isFullySelected(current, right.emailAddresses ?? [])
+    return isFullySelected(current, _get(right, fieldName) ?? [])
       ? MERGE_SIDES.RIGHT
       : "partial"
   }

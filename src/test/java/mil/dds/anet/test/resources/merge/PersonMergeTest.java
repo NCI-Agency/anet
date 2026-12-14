@@ -25,6 +25,7 @@ import mil.dds.anet.test.client.Organization;
 import mil.dds.anet.test.client.Person;
 import mil.dds.anet.test.client.PersonInput;
 import mil.dds.anet.test.client.PersonPositionHistoryInput;
+import mil.dds.anet.test.client.PersonTenantProfileInput;
 import mil.dds.anet.test.client.PhoneNumber;
 import mil.dds.anet.test.client.PhoneNumberInput;
 import mil.dds.anet.test.client.Position;
@@ -299,12 +300,12 @@ class PersonMergeTest extends AnetApplicationTest {
 
   @Test
   void testMergePhoneNumbers() {
-    final PersonInput loserInput = PersonInput.builder().withFamilyName("Loser Phone Merge")
-        .withStatus(Status.ACTIVE)
-        .withPhoneNumber(
-            List.of(PhoneNumberInput.builder().withType("Work").withDetails("+1-111").build(),
-                PhoneNumberInput.builder().withType("Fax").withDetails("+1-222").build()))
-        .build();
+    final PersonInput loserInput =
+        PersonInput.builder().withFamilyName("Loser Phone Merge").withStatus(Status.ACTIVE)
+            .withPhoneNumber(
+                List.of(PhoneNumberInput.builder().withType("Work").withDetails("+1-111").build(),
+                    PhoneNumberInput.builder().withType("Fax").withDetails("+1-222").build()))
+            .withTenantProfile(getTenantProfile("+1-333")).build();
     final Person loser =
         withCredentials(adminUser, t -> mutationExecutor.createPerson(FIELDS, loserInput));
     assertThat(loser).isNotNull();
@@ -314,7 +315,7 @@ class PersonMergeTest extends AnetApplicationTest {
             .withPhoneNumber(
                 List.of(PhoneNumberInput.builder().withType("Work").withDetails("+9-999").build(),
                     PhoneNumberInput.builder().withType("Mobile").withDetails("+9-888").build()))
-            .build();
+            .withTenantProfile(getTenantProfile("+9-777")).build();
     final Person winner =
         withCredentials(adminUser, t -> mutationExecutor.createPerson(FIELDS, winnerInput));
     assertThat(winner).isNotNull();
@@ -325,6 +326,7 @@ class PersonMergeTest extends AnetApplicationTest {
         List.of(PhoneNumberInput.builder().withType("Work").withDetails("+9-999").build(),
             PhoneNumberInput.builder().withType("Mobile").withDetails("+9-888").build(),
             PhoneNumberInput.builder().withType("Fax").withDetails("+1-222").build()));
+    winnerInput.setTenantProfile(getTenantProfile("+1-333"));
     final Integer nrUpdated = withCredentials(adminUser,
         t -> mutationExecutor.mergePeople("", loser.getUuid(), true, winnerInput));
     assertThat(nrUpdated).isOne();
@@ -334,6 +336,15 @@ class PersonMergeTest extends AnetApplicationTest {
     assertThat(merged.getPhoneNumber()).extracting(PhoneNumber::getType, PhoneNumber::getDetails)
         .containsExactly(tuple("Work", "+9-999"), tuple("Mobile", "+9-888"),
             tuple("Fax", "+1-222"));
+    assertThat(merged.getTenantProfile().getPhoneNumber()).extracting(PhoneNumber::getDetails)
+        .containsExactly("+1-333");
+  }
+
+  private static PersonTenantProfileInput getTenantProfile(String phoneNumber) {
+    return PersonTenantProfileInput.builder()
+        .withPhoneNumber(
+            List.of(PhoneNumberInput.builder().withType("Work").withDetails(phoneNumber).build()))
+        .build();
   }
 
   @Test

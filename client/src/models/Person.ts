@@ -24,6 +24,63 @@ import utils from "utils"
 import * as yup from "yup"
 import Position from "./Position"
 
+// For the public as well as the tenant profile
+const yupPersonEmailAddresses = () =>
+  yupEmailAddressesWithValidation(
+    "emailAddress",
+    "emailAddress error",
+    function (address, testContext) {
+      const { from } = this
+      // The person is the outermost object, also for the tenant profile
+      const user = from[from.length - 1].value.user
+      const r = utils.handleEmailValidation(address, user)
+      return Settings.fields.person.emailAddress?.optional || r.isValid
+        ? true
+        : testContext.createError({ message: r.message })
+    }
+  )
+
+const yupPhoneNumber = () =>
+  yup
+    .array()
+    .of(
+      yup.object().shape({
+        type: yup
+          .string()
+          .required(
+            `You must provide the ${Settings.fields.person.phoneNumber?.label} type`
+          )
+          .default(""),
+        details: yup
+          .string()
+          .required(
+            `You must provide the ${Settings.fields.person.phoneNumber?.label} number`
+          )
+          .test(
+            "phoneNumber",
+            "unique phoneNumber",
+            function (details, testContext) {
+              const { from } = this
+              const allPhoneNumbers = from[1].value.phoneNumber
+              const allDetails = new Set()
+              for (const pn of allPhoneNumbers) {
+                if (details === pn.details && allDetails.has(pn.details)) {
+                  return testContext.createError({
+                    message: `You must provide a unique ${Settings.fields.person.phoneNumber?.label} number`
+                  })
+                }
+                allDetails.add(pn.details)
+              }
+              return true
+            }
+          )
+          .default("")
+      })
+    )
+    .nullable()
+    .default([])
+    .label(Settings.fields.person.phoneNumber?.label)
+
 export default class Person extends Model {
   static resourceName = "Person"
   static listName = "personList"
@@ -86,18 +143,7 @@ export default class Person extends Model {
         )
         .nullable()
         .default([]),
-      emailAddresses: yupEmailAddressesWithValidation(
-        "emailAddress",
-        "emailAddress error",
-        function (address, testContext) {
-          const { from } = this
-          const user = from[1].value.user
-          const r = utils.handleEmailValidation(address, user)
-          return Settings.fields.person.emailAddress?.optional || r.isValid
-            ? true
-            : testContext.createError({ message: r.message })
-        }
-      ),
+      emailAddresses: yupPersonEmailAddresses(),
       country: yup
         .object()
         .nullable()
@@ -131,45 +177,7 @@ export default class Person extends Model {
         )
         .default("")
         .label(Settings.fields.person.gender?.label),
-      phoneNumber: yup
-        .array()
-        .of(
-          yup.object().shape({
-            type: yup
-              .string()
-              .required(
-                `You must provide the ${Settings.fields.person.phoneNumber?.label} type`
-              )
-              .default(""),
-            details: yup
-              .string()
-              .required(
-                `You must provide the ${Settings.fields.person.phoneNumber?.label} number`
-              )
-              .test(
-                "phoneNumber",
-                "unique phoneNumber",
-                function (details, testContext) {
-                  const { from } = this
-                  const allPhoneNumbers = from[1].value.phoneNumber
-                  const allDetails = new Set()
-                  for (const pn of allPhoneNumbers) {
-                    if (details === pn.details && allDetails.has(pn.details)) {
-                      return testContext.createError({
-                        message: `You must provide a unique ${Settings.fields.person.phoneNumber?.label} number`
-                      })
-                    }
-                    allDetails.add(pn.details)
-                  }
-                  return true
-                }
-              )
-              .default("")
-          })
-        )
-        .nullable()
-        .default([])
-        .label(Settings.fields.person.phoneNumber?.label),
+      phoneNumber: yupPhoneNumber(),
       code: yup.string().nullable().default(""),
       endOfTourDate: yupDate
         .nullable()
@@ -190,6 +198,16 @@ export default class Person extends Model {
         .default(null)
         .label(Settings.fields.person.endOfTourDate?.label),
       biography: yup.string().nullable().default(""),
+      // When not set, the server keeps it as it is
+      tenantProfile: yup
+        .object()
+        .shape({
+          emailAddresses: yupPersonEmailAddresses(),
+          phoneNumber: yupPhoneNumber(),
+          biography: yup.string().nullable().default("")
+        })
+        .nullable()
+        .default(null),
       position: yup.object().nullable().default({}),
       pendingVerification: yup.boolean().default(false),
       status: yup
@@ -614,6 +632,16 @@ export default class Person extends Model {
     "currentTenant",
     "ownerTenant"
   ]
+
+  /**
+   * @returns The phone numbers in the tenant profile, followed by the public ones
+   */
+  static getAllPhoneNumbers(person) {
+    return [
+      ...(person?.tenantProfile?.phoneNumber ?? []),
+      ...(person?.phoneNumber ?? [])
+    ]
+  }
 
   static filterClientSideFields(obj, ...additionalFields) {
     return Model.filterClientSideFields(

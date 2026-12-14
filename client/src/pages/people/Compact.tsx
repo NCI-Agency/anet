@@ -41,6 +41,7 @@ import {
 import PhoneNumberTable from "components/PhoneNumberTable"
 import RichTextEditor from "components/RichTextEditor"
 import SimpleMultiCheckboxDropdown from "components/SimpleMultiCheckboxDropdown"
+import { TENANT_PROFILE_FIELDS } from "components/TenantProfile"
 import UserTable from "components/UserTable"
 import _isEmpty from "lodash/isEmpty"
 import { Person } from "models"
@@ -133,6 +134,18 @@ const SENSITIVE_FIELD_OPTIONS = Object.entries(
   return accum
 }, {})
 
+const getTenantProfileKey = (key: string) => `tenantProfile.${key}`
+
+const TENANT_PROFILE_FIELD_OPTIONS = TENANT_PROFILE_FIELDS.filter(
+  key => Settings.fields.person[key] && !Settings.fields.person[key].exclude
+).reduce((accum, key) => {
+  accum[getTenantProfileKey(key)] = {
+    text: `${Settings.fields.person[key].label} (tenant profile)`,
+    active: true
+  }
+  return accum
+}, {})
+
 const OTHER_FIELD_OPTIONS = {
   name: {
     text: "Name",
@@ -156,6 +169,7 @@ const ALL_FIELD_OPTIONS = {
   ...NORMAL_FIELD_OPTIONS,
   ...CUSTOM_FIELD_OPTIONS,
   ...SENSITIVE_FIELD_OPTIONS,
+  ...TENANT_PROFILE_FIELD_OPTIONS,
   ...OTHER_FIELD_OPTIONS
 }
 
@@ -174,7 +188,8 @@ const PRESETS = [
       ...Object.without(
         ALL_FIELD_OPTIONS,
         ...DEFAULT_FIELD_GROUP_EXCEPTIONS,
-        ...Object.keys(SENSITIVE_FIELD_OPTIONS)
+        ...Object.keys(SENSITIVE_FIELD_OPTIONS),
+        ...Object.keys(TENANT_PROFILE_FIELD_OPTIONS)
       )
     }
   }
@@ -239,14 +254,20 @@ const CompactPersonView = ({ pageDispatchers }: CompactPersonViewProps) => {
   const hasPosition = position?.uuid
   // Keys of fields which should span over 2 columns
   const fullWidthFieldKeys = person.getFullWidthFields()
-  const orderedFields = orderPersonFields().filter(
-    field => !fullWidthFieldKeys.includes(field.key)
-  )
-  const twoColumnFields = orderPersonFields().filter(field =>
-    fullWidthFieldKeys.includes(field.key)
-  )
-  const containsSensitiveInformation = !!orderedFields.find(field =>
-    Object.keys(Person.customSensitiveInformation).includes(field.key)
+  const isFullWidth = field =>
+    fullWidthFieldKeys.some(
+      key => field.key === key || field.key === getTenantProfileKey(key)
+    )
+  const orderedFields = orderPersonFields().filter(field => !isFullWidth(field))
+  const twoColumnFields = orderPersonFields().filter(isFullWidth)
+  const containsSensitiveInformation = [
+    ...orderedFields,
+    ...twoColumnFields
+  ].some(
+    field =>
+      Object.keys(Person.customSensitiveInformation).includes(field.key) ||
+      (Object.hasOwn(TENANT_PROFILE_FIELD_OPTIONS, field.key) &&
+        hasTenantProfileValue(field.key))
   )
 
   const numberOfFieldsUnderAvatar = leftColumnFields || 6
@@ -355,6 +376,12 @@ const CompactPersonView = ({ pageDispatchers }: CompactPersonViewProps) => {
     return (
       person
         .getShowPageFieldsOrdered()
+        // what is in the tenant profile comes right after what is public
+        .flatMap(key =>
+          TENANT_PROFILE_FIELDS.includes(key)
+            ? [key, getTenantProfileKey(key)]
+            : key
+        )
         // first filter if there is privileged accessed fields and its access condition is true
         .filter(key =>
           privilegedAccessedFields[key]
@@ -450,20 +477,75 @@ const CompactPersonView = ({ pageDispatchers }: CompactPersonViewProps) => {
       status: Person.humanNameOfStatus(person.status),
       tenant: person.tenant?.name
     }
-    return person.getNormalFieldsOrdered().reduce((accum, key) => {
-      accum[key] = (
+    const normalFields = person
+      .getNormalFieldsOrdered()
+      .reduce((accum, key) => {
+        accum[key] = (
+          <DictionaryField
+            wrappedComponent={FieldHelper.ReadonlyField}
+            dictProps={Settings.fields.person[key]}
+            field={{ name: key, value: person[key] }}
+            humanValue={humanValuesExceptions[key]}
+            className={classNameExceptions[key]}
+            id={idExceptions[key]}
+            isCompact
+            hideIfEmpty
+          />
+        )
+
+        return accum
+      }, {})
+    return { ...normalFields, ...mapTenantProfileFields() }
+  }
+
+  function hasTenantProfileValue(tenantProfileKey) {
+    const key = tenantProfileKey.replace("tenantProfile.", "")
+    const value = person.tenantProfile?.[key]
+    return key === "biography" ? !utils.isEmptyHtml(value) : !_isEmpty(value)
+  }
+
+  function mapTenantProfileFields() {
+    const { tenantProfile } = person
+    const humanValues = {
+      biography: (
+        <RichTextEditorS
+          readOnly
+          value={tenantProfile?.biography}
+          style={{ marginBottom: -11 }}
+          pageSize={pageSize}
+        />
+      ),
+      emailAddresses: (
+        <EmailAddressTable
+          label={Settings.fields.person.emailAddresses?.label}
+          emailAddresses={tenantProfile?.emailAddresses}
+        />
+      ),
+      phoneNumber: (
+        <PhoneNumberTable
+          label={Settings.fields.person.phoneNumber?.label}
+          phoneNumber={tenantProfile?.phoneNumber}
+        />
+      )
+    }
+    return TENANT_PROFILE_FIELDS.filter(key =>
+      hasTenantProfileValue(getTenantProfileKey(key))
+    ).reduce((accum, key) => {
+      const tenantProfileKey = getTenantProfileKey(key)
+      accum[tenantProfileKey] = (
         <DictionaryField
           wrappedComponent={FieldHelper.ReadonlyField}
-          dictProps={Settings.fields.person[key]}
-          field={{ name: key, value: person[key] }}
-          humanValue={humanValuesExceptions[key]}
-          className={classNameExceptions[key]}
-          id={idExceptions[key]}
+          dictProps={{
+            ...Settings.fields.person[key],
+            label: `${Settings.fields.person[key]?.label} (tenant profile)`
+          }}
+          field={{ name: tenantProfileKey, value: tenantProfile[key] }}
+          humanValue={humanValues[key]}
+          className={key === "biography" ? "tenant-biography" : undefined}
           isCompact
           hideIfEmpty
         />
       )
-
       return accum
     }, {})
   }

@@ -603,9 +603,8 @@ class MartReportImporterWorkerTest extends AnetApplicationTest {
             .withEmailNetwork("Internet").withHasBiography(false).withRank(rank).build();
     final AnetBeanList_Person searchResults = withCredentials("arthur",
         t -> queryExecutor.personList(getListFields(PersonResourceTest.FIELDS), queryPerson));
-    final List<Person> matches = searchResults.getList().stream()
-        .filter(p -> p.getEmailAddresses().stream().anyMatch(e -> email.equals(e.getAddress())))
-        .toList();
+    final List<Person> matches = searchResults.getList().stream().filter(p -> p.getTenantProfile()
+        .getEmailAddresses().stream().anyMatch(e -> email.equals(e.getAddress()))).toList();
     assertThat(matches).hasSize(1);
     return matches.getFirst();
   }

@@ -39,6 +39,7 @@ import mil.dds.anet.test.client.OrganizationTransferPreview;
 import mil.dds.anet.test.client.Person;
 import mil.dds.anet.test.client.PersonInput;
 import mil.dds.anet.test.client.PersonSearchQueryInput;
+import mil.dds.anet.test.client.PersonTenantProfileInput;
 import mil.dds.anet.test.client.PhoneNumberInput;
 import mil.dds.anet.test.client.Position;
 import mil.dds.anet.test.client.PositionInput;
@@ -1213,7 +1214,7 @@ class TenantOwnershipTest extends AnetApplicationTest {
     final String username = "bonny";
     final String fields = "{ uuid familyName givenName user users { uuid domainUsername }"
         + " pendingVerification updatedAt tenant { uuid } ownerTenant { uuid }"
-        + " tenantAccessRequest { uuid } phoneNumber { type details } }";
+        + " tenantAccessRequest { uuid } tenantProfile { phoneNumber { type details } } }";
     final Tenant initialTenant = getTenant(INITIAL_TENANT);
     final Tenant activeTenant = getTenant(ACTIVE_TENANT);
     final Tenant inactiveTenant = getTenant(INACTIVE_TENANT);
@@ -1227,8 +1228,10 @@ class TenantOwnershipTest extends AnetApplicationTest {
       final PersonInput onboarding =
           getPersonInput(withCredentials(username, t -> queryExecutor.me(fields)));
       onboarding.setPendingVerification(false);
-      onboarding.setPhoneNumber(
-          List.of(PhoneNumberInput.builder().withType("Work").withDetails("+1-555-0100").build()));
+      onboarding.setTenantProfile(PersonTenantProfileInput.builder()
+          .withPhoneNumber(List
+              .of(PhoneNumberInput.builder().withType("Work").withDetails("+1-555-0100").build()))
+          .build());
       onboarding.setTenantAccessRequest(tenantInput(initialTenant));
       assertThat(this.<Integer>withCredentials(username,
           t -> mutationExecutor.updateMe("", false, onboarding))).isOne();
@@ -1242,7 +1245,7 @@ class TenantOwnershipTest extends AnetApplicationTest {
       assertThat(former.getPendingVerification()).isFalse();
       assertThat(former.getTenant()).isNull();
       // They can read their own phone number, so saving their profile doesn't lose it
-      assertThat(former.getPhoneNumber()).singleElement()
+      assertThat(former.getTenantProfile().getPhoneNumber()).singleElement()
           .matches(pn -> "Work".equals(pn.getType()) && "+1-555-0100".equals(pn.getDetails()));
 
       // When approval is required, asking to join a tenant is only a request

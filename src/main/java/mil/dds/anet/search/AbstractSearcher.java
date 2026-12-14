@@ -66,6 +66,14 @@ public abstract class AbstractSearcher<B, T extends AbstractSearchQuery<?>> {
   protected abstract void addTextQuery(T query);
 
   protected void addFullTextSearch(String tableName, String text, boolean isSortByPresent) {
+    addFullTextSearch(tableName, text, isSortByPresent, null);
+  }
+
+  /**
+   * @param additionalMatches an optional query for the uuids of other records that match
+   */
+  protected void addFullTextSearch(String tableName, String text, boolean isSortByPresent,
+      String additionalMatches) {
     final List<String> whereClauses = new ArrayList<>();
     final List<String> selectClauses = new ArrayList<>();
 
@@ -82,6 +90,9 @@ public abstract class AbstractSearcher<B, T extends AbstractSearchQuery<?>> {
     final String tsQuery = getTsQuery();
     whereClauses.add(String.format("SELECT uuid FROM %1$s WHERE %2$s @@ %3$s", materializedView,
         fullTextColumn, tsQuery));
+    if (additionalMatches != null) {
+      whereClauses.add(additionalMatches);
+    }
     qb.addWhereClause(String.format("\"%1$s\".uuid IN (%2$s)", tableName,
         Joiner.on(" UNION ").join(whereClauses)));
     qb.addSqlArg("fullTextQuery", qb.getFullTextQuery(text));
@@ -95,8 +106,12 @@ public abstract class AbstractSearcher<B, T extends AbstractSearchQuery<?>> {
     }
   }
 
-  private String getTsQuery() {
-    final String tsQueryTpl = "to_tsquery('%1$s', :fullTextQuery)";
+  protected String getTsQuery() {
+    return getTsQuery("fullTextQuery");
+  }
+
+  protected String getTsQuery(String paramName) {
+    final String tsQueryTpl = "to_tsquery('%1$s', :" + paramName + ")";
     final String tsQueryAnet = String.format(tsQueryTpl, "anet");
     final String tsQuerySimple = String.format(tsQueryTpl, "simple");
     return String.format("(%1$s || %2$s)", tsQueryAnet, tsQuerySimple);

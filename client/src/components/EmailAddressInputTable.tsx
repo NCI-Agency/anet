@@ -31,7 +31,7 @@ const EmailAddressInputTable = ({
         </tr>
       </thead>
       <tbody>
-        <FieldArray name="emailAddresses">
+        <FieldArray name={fieldArrayName}>
           {({ form, replace }) =>
             emailAddresses.map((e, i) => {
               const fieldName = `${fieldArrayName}.${i}.address`

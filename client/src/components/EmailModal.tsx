@@ -69,7 +69,7 @@ export const EmailModal = ({
     return `${Person.fullName(user)}${email ? ` <${email}>` : ""}`
   }
 
-  const personFields = `${Person.autocompleteQuery} emailAddresses(network: "${EMAIL_NETWORK}") { network address }`
+  const personFields = `${Person.autocompleteQuery} emailAddresses: contactEmailAddresses(network: "${EMAIL_NETWORK}") { network address }`
   return (
     <Modal
       backdrop="static"

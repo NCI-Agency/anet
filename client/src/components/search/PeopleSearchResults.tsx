@@ -1,5 +1,5 @@
 import {
-  gqlEmailAddressesForNetworkFields,
+  gqlContactEmailAddressesForNetworkFields,
   gqlEntityFieldsMap,
   gqlPaginationFields
 } from "constants/GraphQLDefinitions"
@@ -16,7 +16,7 @@ const GQL_GET_PERSON_LIST = gql`
       ${gqlPaginationFields}
       list {
         ${gqlEntityFieldsMap.Person}
-        ${gqlEmailAddressesForNetworkFields}
+        ${gqlContactEmailAddressesForNetworkFields}
         position {
           ${gqlEntityFieldsMap.Position}
           location {

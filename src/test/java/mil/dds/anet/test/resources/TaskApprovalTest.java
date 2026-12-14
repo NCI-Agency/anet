@@ -60,11 +60,11 @@ class TaskApprovalTest extends AnetApplicationTest {
   private static final String POSITION_FIELDS =
       "{ uuid name code type status organization " + ORGANIZATION_FIELDS + " }";
   private static final String PERSON_FIELDS =
-      "{ uuid familyName givenName status user rank users { uuid domainUsername } emailAddresses "
+      "{ uuid familyName givenName status user rank users { uuid domainUsername } contactEmailAddresses "
           + EMAIL_ADDRESS_FIELDS + " position " + POSITION_FIELDS + " }";
   private static final String APPROVAL_STEP_FIELDS =
       "{ uuid name restrictedApproval relatedObjectUuid nextStepUuid approvers"
-          + " { uuid name person { uuid familyName givenName rank emailAddresses "
+          + " { uuid name person { uuid familyName givenName rank contactEmailAddresses "
           + EMAIL_ADDRESS_FIELDS + "} } }";
   private static final String REPORT_FIELDS =
       "{ uuid updatedAt state workflow { type createdAt person { uuid } step "
@@ -739,10 +739,10 @@ class TaskApprovalTest extends AnetApplicationTest {
     assertThat(emails).hasSize(expectedRecipients.size());
     // Check that each message has one of the intended recipients
     emails.forEach(e -> assertThat(expectedRecipients)
-        .anyMatch(r -> emailMatchesRecipient(e, r.getEmailAddresses())));
+        .anyMatch(r -> emailMatchesRecipient(e, r.getContactEmailAddresses())));
     // Check that each recipient received a message
-    expectedRecipients.forEach(
-        r -> assertThat(emails).anyMatch(e -> emailMatchesRecipient(e, r.getEmailAddresses())));
+    expectedRecipients.forEach(r -> assertThat(emails)
+        .anyMatch(e -> emailMatchesRecipient(e, r.getContactEmailAddresses())));
     // Clean up
     clearEmailsOnServer();
   }

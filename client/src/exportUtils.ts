@@ -15,6 +15,13 @@ const getEmailAddresses = () => `
     address
   }
 `
+// For a person, the one in their tenant profile, or else the public one
+const getContactEmailAddresses = () => `
+  emailAddresses: contactEmailAddresses(network: $emailNetwork) {
+    network
+    address
+  }
+`
 const getOrganizationFragment = (fields: string[] = []) => `
   fragment organizations on Query {
     organizations: organizationList(query: $organizationQuery) {
@@ -38,7 +45,7 @@ const getPersonFragment = (fields: string[] = []) => `
         ${shouldInclude(fields, "familyName")}
         ${shouldInclude(fields, "givenName")}
         ${shouldInclude(fields, "rank")}
-        ${shouldInclude(fields, "emailAddresses", getEmailAddresses())}
+        ${shouldInclude(fields, "emailAddresses", getContactEmailAddresses())}
         ${shouldInclude(
           fields,
           "position",
@@ -309,7 +316,7 @@ const getAuthorizationGroupFragment = (fields: string[] = []) => `
               familyName
               givenName
               rank
-              ${getEmailAddresses()}
+              ${getContactEmailAddresses()}
             }
             ... on Position {
               type

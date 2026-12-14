@@ -1,6 +1,7 @@
 import { Icon } from "@blueprintjs/core"
 import { IconNames } from "@blueprintjs/icons"
 import RemoveButton from "components/RemoveButton"
+import _get from "lodash/get"
 import { ALIGN_OPTIONS, MERGE_SIDES, setAMergedField } from "mergeUtils"
 import { Button, Table } from "react-bootstrap"
 
@@ -35,6 +36,7 @@ const PickPhoneNumberButton = ({
 
 interface PhoneNumberTableProps {
   label: string
+  fieldName?: string
   phoneNumber?: any[]
   align?: (typeof ALIGN_OPTIONS)[keyof typeof ALIGN_OPTIONS]
   mergeState?: any
@@ -43,6 +45,7 @@ interface PhoneNumberTableProps {
 
 const PhoneNumberTable = ({
   label,
+  fieldName = "phoneNumber",
   phoneNumber,
   align,
   mergeState,
@@ -54,7 +57,7 @@ const PhoneNumberTable = ({
   if (rows.length === 0) {
     return <em>No {label.toLowerCase()} available</em>
   }
-  const getMerged = () => mergeState?.merged?.phoneNumber ?? []
+  const getMerged = () => _get(mergeState?.merged, fieldName) ?? []
   const isSamePhoneNumber = (pn1, pn2) =>
     isSamePhoneType(pn1, pn2) && isSamePhoneNumberDetails(pn1, pn2)
   const isSamePhoneType = (pn1, pn2) => pn1?.type === pn2?.type
@@ -84,7 +87,7 @@ const PhoneNumberTable = ({
     const next = upsertByDetails(current, item)
     dispatchMergeActions(
       setAMergedField(
-        "phoneNumber",
+        fieldName,
         next,
         isFullySelected(next, phoneNumber) ? align : "partial"
       )
@@ -98,7 +101,7 @@ const PhoneNumberTable = ({
     const current = getMerged()
     const next = current.filter(p => !isSamePhoneNumber(p, pn))
     dispatchMergeActions(
-      setAMergedField("phoneNumber", next, getSelectedSide(next))
+      setAMergedField(fieldName, next, getSelectedSide(next))
     )
   }
 
@@ -129,14 +132,14 @@ const PhoneNumberTable = ({
     const left = mergeState?.[MERGE_SIDES.LEFT] ?? {}
     const right = mergeState?.[MERGE_SIDES.RIGHT] ?? {}
     const leftMatch = current.every(pn => {
-      const leftPns = left.phoneNumber ?? []
+      const leftPns = _get(left, fieldName) ?? []
       const match = leftPns.some(lp => isSamePhoneNumber(lp, pn))
       return !!match
     })
-    if (leftMatch && isFullySelected(current, left.phoneNumber ?? [])) {
+    if (leftMatch && isFullySelected(current, _get(left, fieldName) ?? [])) {
       return MERGE_SIDES.LEFT
     }
-    return isFullySelected(current, right.phoneNumber ?? [])
+    return isFullySelected(current, _get(right, fieldName) ?? [])
       ? MERGE_SIDES.RIGHT
       : "partial"
   }

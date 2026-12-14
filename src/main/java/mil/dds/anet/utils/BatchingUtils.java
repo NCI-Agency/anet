@@ -28,6 +28,7 @@ import mil.dds.anet.beans.Organization;
 import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.PersonPositionHistory;
 import mil.dds.anet.beans.PersonPreference;
+import mil.dds.anet.beans.PersonTenantProfile;
 import mil.dds.anet.beans.Position;
 import mil.dds.anet.beans.Preference;
 import mil.dds.anet.beans.Report;
@@ -172,6 +173,12 @@ public final class BatchingUtils {
             (BatchLoader<String, List<EmailAddress>>) foreignKeys -> CompletableFuture.supplyAsync(
                 () -> engine.getEmailAddressDao().getEmailAddressesForRelatedObjects(foreignKeys),
                 dispatcherService),
+            dataLoaderOptions));
+    dataLoaderRegistry.register(FkDataLoaderKey.PERSON_TENANT_PROFILES.toString(),
+        DataLoaderFactory.newDataLoader(
+            (BatchLoader<String, List<PersonTenantProfile>>) foreignKeys -> CompletableFuture
+                .supplyAsync(() -> engine.getPersonTenantProfileDao()
+                    .getTenantProfilesForPeople(foreignKeys), dispatcherService),
             dataLoaderOptions));
     dataLoaderRegistry.register(IdDataLoaderKey.ENTITY_AVATARS.toString(),
         DataLoaderFactory.newDataLoader(

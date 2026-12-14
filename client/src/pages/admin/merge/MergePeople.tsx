@@ -80,6 +80,14 @@ const GQL_MERGE_PERSON = gql`
   }
 `
 
+// The same fields as in the public profile
+function getTenantProfileDictProps(fieldName: string) {
+  const dictProps = Settings.fields.person[fieldName]
+  return (
+    dictProps && { ...dictProps, label: `${dictProps.label} (tenant profile)` }
+  )
+}
+
 function getMergedUsers(person1: any, person2: any) {
   return [...(person1?.users ?? []), ...(person2?.users ?? [])]
 }
@@ -476,6 +484,56 @@ const MergePeople = ({ pageDispatchers }: MergePeopleProps) => {
                 }
                 align={ALIGN_OPTIONS.CENTER}
                 fieldName="biography"
+                mergeState={mergeState}
+                dispatchMergeActions={dispatchMergeActions}
+              />
+              <DictionaryField
+                wrappedComponent={MergeField}
+                dictProps={getTenantProfileDictProps("emailAddresses")}
+                fieldName="tenantProfile.emailAddresses"
+                value={
+                  <MergeEmailAddresses
+                    label={Settings.fields.person.emailAddresses.label}
+                    fieldName="tenantProfile.emailAddresses"
+                    emailAddresses={mergedPerson.tenantProfile?.emailAddresses}
+                    align={ALIGN_OPTIONS.CENTER}
+                    mergeState={mergeState}
+                    dispatchMergeActions={dispatchMergeActions}
+                  />
+                }
+                align={ALIGN_OPTIONS.CENTER}
+                mergeState={mergeState}
+                dispatchMergeActions={dispatchMergeActions}
+              />
+              <DictionaryField
+                wrappedComponent={MergeField}
+                dictProps={getTenantProfileDictProps("phoneNumber")}
+                fieldName="tenantProfile.phoneNumber"
+                value={
+                  <MergePhoneNumbers
+                    label={Settings.fields.person.phoneNumber.label}
+                    fieldName="tenantProfile.phoneNumber"
+                    phoneNumber={mergedPerson.tenantProfile?.phoneNumber}
+                    align={ALIGN_OPTIONS.CENTER}
+                    mergeState={mergeState}
+                    dispatchMergeActions={dispatchMergeActions}
+                  />
+                }
+                align={ALIGN_OPTIONS.CENTER}
+                mergeState={mergeState}
+                dispatchMergeActions={dispatchMergeActions}
+              />
+              <DictionaryField
+                wrappedComponent={MergeField}
+                dictProps={getTenantProfileDictProps("biography")}
+                fieldName="tenantProfile.biography"
+                value={
+                  <RichTextEditor
+                    readOnly
+                    value={mergedPerson.tenantProfile?.biography}
+                  />
+                }
+                align={ALIGN_OPTIONS.CENTER}
                 mergeState={mergeState}
                 dispatchMergeActions={dispatchMergeActions}
               />
@@ -1058,6 +1116,86 @@ const PersonColumn = ({
             }}
             mergeState={mergeState}
             autoMerge
+            dispatchMergeActions={dispatchMergeActions}
+          />
+          <DictionaryField
+            wrappedComponent={MergeField}
+            dictProps={getTenantProfileDictProps("emailAddresses")}
+            fieldName="tenantProfile.emailAddresses"
+            value={
+              <MergeEmailAddresses
+                label={Settings.fields.person.emailAddresses.label}
+                fieldName="tenantProfile.emailAddresses"
+                emailAddresses={person.tenantProfile?.emailAddresses}
+                align={align}
+                mergeState={mergeState}
+                dispatchMergeActions={dispatchMergeActions}
+              />
+            }
+            align={align}
+            action={() => {
+              dispatchMergeActions(
+                setAMergedField(
+                  "tenantProfile.emailAddresses",
+                  person.tenantProfile?.emailAddresses,
+                  align
+                )
+              )
+            }}
+            autoMerge
+            mergeState={mergeState}
+            dispatchMergeActions={dispatchMergeActions}
+          />
+          <DictionaryField
+            wrappedComponent={MergeField}
+            dictProps={getTenantProfileDictProps("phoneNumber")}
+            fieldName="tenantProfile.phoneNumber"
+            value={
+              <MergePhoneNumbers
+                label={Settings.fields.person.phoneNumber.label}
+                fieldName="tenantProfile.phoneNumber"
+                phoneNumber={person.tenantProfile?.phoneNumber}
+                align={align}
+                mergeState={mergeState}
+                dispatchMergeActions={dispatchMergeActions}
+              />
+            }
+            align={align}
+            action={() => {
+              dispatchMergeActions(
+                setAMergedField(
+                  "tenantProfile.phoneNumber",
+                  person.tenantProfile?.phoneNumber,
+                  align
+                )
+              )
+            }}
+            autoMerge
+            mergeState={mergeState}
+            dispatchMergeActions={dispatchMergeActions}
+          />
+          <DictionaryField
+            wrappedComponent={MergeField}
+            dictProps={getTenantProfileDictProps("biography")}
+            fieldName="tenantProfile.biography"
+            value={
+              <RichTextEditor
+                readOnly
+                value={person.tenantProfile?.biography}
+              />
+            }
+            align={align}
+            action={() => {
+              dispatchMergeActions(
+                setAMergedField(
+                  "tenantProfile.biography",
+                  person.tenantProfile?.biography,
+                  align
+                )
+              )
+            }}
+            autoMerge
+            mergeState={mergeState}
             dispatchMergeActions={dispatchMergeActions}
           />
           {Settings.fields.person.customFields &&

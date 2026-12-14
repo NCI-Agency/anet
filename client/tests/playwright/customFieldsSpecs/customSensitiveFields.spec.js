@@ -214,6 +214,7 @@ test.describe(() => {
         await (await CreatePerson.getCountryInput()).fill("Türkiye")
         await CreatePerson.waitForCountryAdvancedSelectToChange("Türkiye")
         await (await CreatePerson.getCountryAdvancedSelectFirstItem()).click()
+        await CreatePerson.openTenantProfile()
         await expect(await CreatePerson.getBirthday()).toBeHidden()
         await (await CreatePerson.getLeftButton()).click()
         await CreatePerson.submitForm()
@@ -228,6 +229,7 @@ test.describe(() => {
       test("Should edit political position information through community membership", async () => {
         await (await ShowPerson.getEditButton()).click()
         await expect(await CreatePerson.getForm()).toBeVisible()
+        await CreatePerson.openTenantProfile()
         await (await CreatePerson.getMiddleButton()).click()
         await CreatePerson.submitForm()
         await CreatePerson.waitForAlertSuccessToLoad()
@@ -278,6 +280,7 @@ test.describe(() => {
         })
       })
       test("Should not be able to edit sensitive fields if not authorized", async () => {
+        await CreatePerson.openTenantProfile()
         await (
           await CreatePerson.getPoliticalPositionSensitiveFieldContainer()
         ).waitFor({
@@ -288,6 +291,7 @@ test.describe(() => {
       test("Should be able to create a new person with sensitive information", async () => {
         await CreatePerson.deleteInput(CreatePerson.getBirthday())
         await (await CreatePerson.getBirthday()).fill("08-06-1963")
+        await CreatePerson.openPublicProfile()
         await (await CreatePerson.getFamilyName()).click()
         await CreatePerson.submitForm()
         await CreatePerson.waitForAlertSuccessToLoad()
@@ -302,8 +306,10 @@ test.describe(() => {
         ).waitFor({
           state: "visible"
         })
+        await CreatePerson.openTenantProfile()
         await CreatePerson.deleteInput(CreatePerson.getBirthday())
         await (await CreatePerson.getBirthday()).fill("01-01-1956")
+        await CreatePerson.openPublicProfile()
         await (await CreatePerson.getFamilyName()).click()
         await CreatePerson.submitForm()
         await CreatePerson.waitForAlertSuccessToLoad()
@@ -356,6 +362,7 @@ test.describe(() => {
         })
       })
       test("Should not be able to create protected information based on admin status alone", async () => {
+        await CreatePerson.openTenantProfile()
         await expect(await CreatePerson.getBirthday()).toBeHidden()
         await expect(
           await CreatePerson.getPoliticalPositionSensitiveFieldContainer()
@@ -368,6 +375,7 @@ test.describe(() => {
       test("Should not be able to edit protected information based on admin status alone", async () => {
         await (await ShowPerson.getEditButton()).click()
         await expect(await CreatePerson.getForm()).toBeVisible()
+        await CreatePerson.openTenantProfile()
         await expect(await CreatePerson.getBirthday()).toBeHidden()
         await expect(
           await CreatePerson.getPoliticalPositionSensitiveFieldContainer()

@@ -41,6 +41,7 @@ import mil.dds.anet.database.MartImportedReportDao;
 import mil.dds.anet.database.NoteDao;
 import mil.dds.anet.database.OrganizationDao;
 import mil.dds.anet.database.PersonDao;
+import mil.dds.anet.database.PersonTenantProfileDao;
 import mil.dds.anet.database.PositionDao;
 import mil.dds.anet.database.PreferenceDao;
 import mil.dds.anet.database.ReportActionDao;
@@ -65,6 +66,10 @@ import org.springframework.stereotype.Component;
 public class AnetObjectEngine {
 
   private ThreadLocal<GraphQLContext> context;
+
+  public PersonTenantProfileDao getPersonTenantProfileDao() {
+    return ApplicationContextProvider.getBean(PersonTenantProfileDao.class);
+  }
 
   public PersonDao getPersonDao() {
     return ApplicationContextProvider.getBean(PersonDao.class);

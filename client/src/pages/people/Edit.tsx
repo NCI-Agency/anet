@@ -67,6 +67,10 @@ const GQL_GET_PERSON = gql`
       }
       ${gqlCustomSensitiveInformationFields}
       ${gqlNotesFields}
+      ownerTenant {
+        uuid
+        name
+      }
     }
   }
 `
@@ -128,6 +132,7 @@ const PersonEdit = ({ pageDispatchers }: PersonEditProps) => {
         edit
         title={legendText}
         saveText={saveText}
+        tenantName={data?.person?.ownerTenant?.name}
         notesComponent={
           <RelatedObjectNotes
             notes={person.notes}

@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 import mil.dds.anet.beans.EmailAddress;
 import mil.dds.anet.beans.Person;
+import mil.dds.anet.beans.PersonTenantProfile;
 import mil.dds.anet.beans.User;
 import mil.dds.anet.beans.WithStatus;
 import mil.dds.anet.config.ApplicationContextProvider;
@@ -129,7 +130,10 @@ public class SecurityUtils {
     if (!Utils.isEmptyOrNull(email)) {
       final EmailAddress emailAddress =
           new EmailAddress(Utils.getEmailNetworkForNotifications(), email);
-      newPerson.setEmailAddresses(List.of(emailAddress));
+      // TP-52: contact details start restricted
+      final PersonTenantProfile tenantProfile = new PersonTenantProfile();
+      tenantProfile.setEmailAddresses(List.of(emailAddress));
+      newPerson.setTenantProfile(tenantProfile);
     }
 
     return newPerson;

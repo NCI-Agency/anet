@@ -12,6 +12,7 @@ import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.search.AbstractSearchQuery;
 import mil.dds.anet.database.mappers.CustomSensitiveInformationMapper;
 import mil.dds.anet.utils.AnetAuditLogger;
+import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.FkDataLoaderKey;
 import mil.dds.anet.utils.TenantUtils;
@@ -247,6 +248,14 @@ public class CustomSensitiveInformationDao
       return false;
     }
 
+    final String ownerTenantUuid =
+        getRecordOwnerTenantUuid(csi.getRelatedObjectType(), csi.getRelatedObjectUuid());
+    if (PersonDao.TABLE_NAME.equals(csi.getRelatedObjectType()) && ownerTenantUuid != null
+        && !AuthUtils.isInActingTenant(user, ownerTenantUuid)) {
+      // TP-52: that of a person is always restricted to the tenant that owns them
+      return false;
+    }
+
     // Check against the dictionary whether the field is protected at all
     final List<String> authorizationGroupUuids =
         getAuthorizationGroupUuids(csi.getRelatedObjectType(), csi.getCustomFieldName());
@@ -260,8 +269,6 @@ public class CustomSensitiveInformationDao
     }
 
     // Check against the protection communities of the record's own tenant
-    final String ownerTenantUuid =
-        getRecordOwnerTenantUuid(csi.getRelatedObjectType(), csi.getRelatedObjectUuid());
     final List<String> protectionCommunityUuids = engine().getAuthorizationGroupDao()
         .getByIds(authorizationGroupUuids).stream().filter(ag -> ag != null
             && ownerTenantUuid != null && ownerTenantUuid.equals(ag.getOwnerTenantUuid()))

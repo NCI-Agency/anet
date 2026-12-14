@@ -1528,6 +1528,10 @@ type Person {
   authorizationGroups: [AuthorizationGroup]
   biography: String
   code: String
+  contactEmailAddresses(
+    """"""
+    network: String
+  ): [EmailAddress]
   country: Location
   createdAt: Instant
   currentTenant: Tenant
@@ -1555,6 +1559,7 @@ type Person {
   status: Status
   tenant: Tenant
   tenantAccessRequest: Tenant
+  tenantProfile: PersonTenantProfile
   updatedAt: Instant
   user: Boolean
   users: [User]
@@ -1586,6 +1591,7 @@ input PersonInput {
   status: Status
   tenant: TenantInput
   tenantAccessRequest: TenantInput
+  tenantProfile: PersonTenantProfileInput
   updatedAt: Instant
   user: Boolean
   users: [UserInput]
@@ -1668,6 +1674,29 @@ enum PersonSearchSortBy {
   NAME
   RANK
   RECENT
+}
+
+""""""
+type PersonTenantProfile {
+  biography: String
+  createdAt: Instant
+  emailAddresses(
+    """"""
+    network: String
+  ): [EmailAddress]
+  phoneNumber: [PhoneNumber]
+  updatedAt: Instant
+  uuid: String
+}
+
+""""""
+input PersonTenantProfileInput {
+  biography: String
+  createdAt: Instant
+  emailAddresses: [EmailAddressInput]
+  phoneNumber: [PhoneNumberInput]
+  updatedAt: Instant
+  uuid: String
 }
 
 """"""
@@ -2165,6 +2194,10 @@ type ReportPerson {
   authorizationGroups: [AuthorizationGroup]
   biography: String
   code: String
+  contactEmailAddresses(
+    """"""
+    network: String
+  ): [EmailAddress]
   country: Location
   createdAt: Instant
   currentTenant: Tenant
@@ -2195,6 +2228,7 @@ type ReportPerson {
   status: Status
   tenant: Tenant
   tenantAccessRequest: Tenant
+  tenantProfile: PersonTenantProfile
   updatedAt: Instant
   user: Boolean
   users: [User]
@@ -2231,6 +2265,7 @@ input ReportPersonInput {
   status: Status
   tenant: TenantInput
   tenantAccessRequest: TenantInput
+  tenantProfile: PersonTenantProfileInput
   updatedAt: Instant
   user: Boolean
   users: [UserInput]

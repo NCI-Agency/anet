@@ -47,6 +47,11 @@ import PreviousPositions from "components/PreviousPositions"
 import RelatedObjectNotes from "components/RelatedObjectNotes"
 import ReportCollection from "components/ReportCollection"
 import RichTextEditor from "components/RichTextEditor"
+import {
+  getTenantProfileTitle,
+  TENANT_PROFILE_FIELDS,
+  TenantProfileInfo
+} from "components/TenantProfile"
 import UserTable from "components/UserTable"
 import _isEmpty from "lodash/isEmpty"
 import { Person, Position } from "models"
@@ -81,6 +86,7 @@ const GQL_GET_PERSON = gql`
       }
       ownerTenant {
         uuid
+        name
       }
     }
   }
@@ -379,6 +385,16 @@ const PersonShow = ({ pageDispatchers }: PersonShowProps) => {
             </Container>
           </Fieldset>
 
+          {person.tenantProfile && (
+            <Fieldset
+              id="tenant-profile"
+              title={getTenantProfileTitle(data.person.ownerTenant?.name)}
+            >
+              <TenantProfileInfo tenantName={data.person.ownerTenant?.name} />
+              {getTenantProfileFields()}
+            </Fieldset>
+          )}
+
           {canEditPosition && (
             <AssignPositionModal
               showModal={showAssignPositionModal}
@@ -475,14 +491,75 @@ const PersonShow = ({ pageDispatchers }: PersonShowProps) => {
     </AttachmentContext>
   )
 
+  // What only the tenant that owns the person can see
+  function getTenantProfileFields() {
+    const { tenantProfile } = person
+    const canSeeAll =
+      isSelf ||
+      (canEdit &&
+        (!data.person.ownerTenant ||
+          data.person.ownerTenant.uuid === currentUser.currentTenant?.uuid))
+    const humanValues = {
+      emailAddresses: (
+        <EmailAddressTable
+          label={Settings.fields.person.emailAddresses?.label}
+          emailAddresses={tenantProfile.emailAddresses}
+        />
+      ),
+      phoneNumber: (
+        <PhoneNumberTable
+          label={Settings.fields.person.phoneNumber?.label}
+          phoneNumber={tenantProfile.phoneNumber}
+        />
+      ),
+      biography: <RichTextEditor readOnly value={tenantProfile.biography} />
+    }
+    const showPageFields = person.getShowPageFieldsOrdered()
+    const sensitiveFields = mapReadonlyCustomFieldsToComps({
+      fieldsConfig: person.getSensitiveFieldsOrderedAsObject(),
+      parentFieldName: SENSITIVE_CUSTOM_FIELDS_PARENT,
+      values: person
+    })
+    return [
+      ...TENANT_PROFILE_FIELDS.filter(key => showPageFields.includes(key)).map(
+        key => (
+          <DictionaryField
+            key={key}
+            wrappedComponent={FieldHelper.ReadonlyField}
+            dictProps={Settings.fields.person[key]}
+            field={{ name: `tenantProfile.${key}` }}
+            humanValue={
+              canSeeAll ||
+              // Without access, we can't tell whether there is any
+              !Settings.fields.person[key]?.authorizationGroupUuids ||
+              !_isEmpty(tenantProfile[key]) ? (
+                humanValues[key]
+              ) : (
+                <em>Not available, or not shared with you</em>
+              )
+            }
+            className={key === "biography" ? "tenant-biography" : undefined}
+          />
+        )
+      ),
+      ...showPageFields
+        .filter(
+          key =>
+            sensitiveFields[key] &&
+            Person.isAuthorized(
+              currentUser,
+              Person.customSensitiveInformation?.[key],
+              key,
+              person
+            )
+        )
+        .map(key => cloneField([sensitiveFields[key], key], 2))
+    ]
+  }
+
   function orderPersonFields() {
     const mappedCustomFields = mapReadonlyCustomFieldsToComps({
       fieldsConfig: person.getCustomFieldsOrderedAsObject(),
-      values: person
-    })
-    const mappedSensitiveFields = mapReadonlyCustomFieldsToComps({
-      fieldsConfig: person.getSensitiveFieldsOrderedAsObject(),
-      parentFieldName: SENSITIVE_CUSTOM_FIELDS_PARENT,
       values: person
     })
     const mappedNonCustomFields = mapNonCustomFields()
@@ -505,28 +582,12 @@ const PersonShow = ({ pageDispatchers }: PersonShowProps) => {
             ? privilegedAccessedFields[key].accessCond
             : true
         )
-        // filter out unauthorized sensitive fields
-        .filter(
-          key =>
-            !Object.keys(Person.customSensitiveInformation).includes(key) ||
-            Person.isAuthorized(
-              currentUser,
-              Person.customSensitiveInformation?.[key],
-              position
-            )
-        )
-        // Also filter if somehow there is no field in both maps
-        .filter(
-          key =>
-            mappedNonCustomFields[key] ||
-            mappedCustomFields[key] ||
-            mappedSensitiveFields[key]
-        )
+        // Also filter if somehow there is no field in both maps;
+        // sensitive fields are in the tenant profile
+        .filter(key => mappedNonCustomFields[key] || mappedCustomFields[key])
         // then map it to components and keys, keys used for React list rendering
         .map(key => [
-          mappedNonCustomFields[key] ||
-            mappedCustomFields[key] ||
-            mappedSensitiveFields[key],
+          mappedNonCustomFields[key] || mappedCustomFields[key],
           key
         ])
     )

@@ -15,6 +15,15 @@ export class CreatePerson extends Page {
     return this.page.locator("form.form-horizontal").first()
   }
 
+  async openPublicProfile() {
+    await this.page.getByRole("tab", { name: "Public profile" }).click()
+  }
+
+  // Contact details and biography for the tenant only, and sensitive information
+  async openTenantProfile() {
+    await this.page.locator("#person-profile-tabs-tab-tenant").click()
+  }
+
   async getFamilyName() {
     return (await this.getForm()).locator("#familyName").first()
   }

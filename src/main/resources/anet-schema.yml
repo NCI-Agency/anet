@@ -1033,7 +1033,7 @@ properties:
           endOfTourDate:
             "$ref": "#/$defs/optionableExcludableInputField"
           biography:
-            "$ref": "#/$defs/inputField"
+            "$ref": "#/$defs/restrictableInputField"
           authorizationGroups:
             "$ref": "#/$defs/labeledField"
           tenantAccessRequest:

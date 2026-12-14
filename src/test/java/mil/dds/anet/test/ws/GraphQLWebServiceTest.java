@@ -68,8 +68,8 @@ class GraphQLWebServiceTest extends AnetApplicationTest {
 
     final Map<String, Object> person = sendGraphQLRequest(personQuery, variables, "person");
     assertThat(person).isNotNull().containsEntry("uuid", uuid)
-        // Should not be able to retrieve sensitive fields
-        .containsEntry("phoneNumber", null).containsEntry("emailAddresses", null);
+        // The public profile has no contact details, those are in the tenant profile
+        .containsEntry("phoneNumber", null).containsEntry("emailAddresses", List.of());
 
     // Should not be able to retrieve custom sensitive information
     @SuppressWarnings("unchecked")

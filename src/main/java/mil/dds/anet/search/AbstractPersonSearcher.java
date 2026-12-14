@@ -105,11 +105,9 @@ public abstract class AbstractPersonSearcher extends AbstractSearcher<Person, Pe
     }
 
     if (query.getHasBiography() != null) {
-      if (query.getHasBiography()) {
-        qb.addWhereClause("people.biography IS NOT NULL");
-      } else {
-        qb.addWhereClause("people.biography IS NULL");
-      }
+      final String hasBiography =
+          new PersonalDataSearch(qb, query.getPrincipal()).getHasBiographyClause();
+      qb.addWhereClause(query.getHasBiography() ? hasBiography : "NOT " + hasBiography);
     }
 
     qb.addInClause("types", "positions.type", query.getPositionType());
@@ -142,11 +140,8 @@ public abstract class AbstractPersonSearcher extends AbstractSearcher<Person, Pe
     }
 
     if (query.getEmailNetwork() != null) {
-      qb.addFromClause("JOIN \"emailAddresses\" \"pplEmail\""
-          + " ON \"pplEmail\".\"relatedObjectType\" = '" + PersonDao.TABLE_NAME + "'"
-          + " AND \"pplEmail\".\"relatedObjectUuid\" = people.uuid");
-      qb.addStringEqualsClause("emailNetwork", "\"pplEmail\".network", query.getEmailNetwork());
-      qb.addIsNotNullOrEmptyClause("\"pplEmail\".address");
+      qb.addWhereClause(new PersonalDataSearch(qb, query.getPrincipal())
+          .getHasEmailAddressClause(query.getEmailNetwork()));
     }
 
     if (Boolean.FALSE.equals(query.getHasTenant()) && !Utils.isEmptyOrNull(query.getTenantUuid())) {

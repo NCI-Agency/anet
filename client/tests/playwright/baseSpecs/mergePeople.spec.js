@@ -249,12 +249,15 @@ test.describe(() => {
         useInnerText: true
       })
       await expect(
-        await MergePeople.getColumnContent("left", "Email addresses")
+        await MergePeople.getColumnContent(
+          "left",
+          "Email addresses (tenant profile)"
+        )
       ).toHaveText(EXAMPLE_PEOPLE.validLeft.email, {
         useInnerText: true
       })
       await expect(
-        await MergePeople.getColumnContent("left", "Phone")
+        await MergePeople.getColumnContent("left", "Phone (tenant profile)")
       ).toHaveText(EXAMPLE_PEOPLE.validLeft.phone, {
         useInnerText: true
       })
@@ -340,12 +343,15 @@ test.describe(() => {
         useInnerText: true
       })
       await expect(
-        await MergePeople.getColumnContent("right", "Email addresses")
+        await MergePeople.getColumnContent(
+          "right",
+          "Email addresses (tenant profile)"
+        )
       ).toHaveText(EXAMPLE_PEOPLE.validRight.email, {
         useInnerText: true
       })
       await expect(
-        await MergePeople.getColumnContent("right", "Phone")
+        await MergePeople.getColumnContent("right", "Phone (tenant profile)")
       ).toHaveText(EXAMPLE_PEOPLE.validRight.phone, {
         useInnerText: true
       })
@@ -480,12 +486,15 @@ test.describe(() => {
         useInnerText: true
       })
       await expect(
-        await MergePeople.getColumnContent("mid", "Email addresses")
+        await MergePeople.getColumnContent(
+          "mid",
+          "Email addresses (tenant profile)"
+        )
       ).toHaveText(EXAMPLE_PEOPLE.validLeft.email, {
         useInnerText: true
       })
       await expect(
-        await MergePeople.getColumnContent("mid", "Phone")
+        await MergePeople.getColumnContent("mid", "Phone (tenant profile)")
       ).toHaveText(EXAMPLE_PEOPLE.validLeft.phone, {
         useInnerText: true
       })
@@ -565,12 +574,15 @@ test.describe(() => {
         useInnerText: true
       })
       await expect(
-        await MergePeople.getColumnContent("mid", "Email addresses")
+        await MergePeople.getColumnContent(
+          "mid",
+          "Email addresses (tenant profile)"
+        )
       ).toHaveText(EXAMPLE_PEOPLE.validRight.email, {
         useInnerText: true
       })
       await expect(
-        await MergePeople.getColumnContent("mid", "Phone")
+        await MergePeople.getColumnContent("mid", "Phone (tenant profile)")
       ).toHaveText(EXAMPLE_PEOPLE.validRight.phone, {
         useInnerText: true
       })
@@ -660,26 +672,34 @@ test.describe(() => {
         .poll(async () => await MergePeople.getPreviousPositions("mid"))
         .toEqual(EXAMPLE_PEOPLE.validRight.previousPositions)
       await (
-        await MergePeople.getSelectButton("left", "Email addresses")
+        await MergePeople.getSelectButton(
+          "left",
+          "Email addresses (tenant profile)"
+        )
       ).click()
       await MergePeople.waitForColumnToChange(
         EXAMPLE_PEOPLE.validLeft.email,
         "mid",
-        "Email addresses"
+        "Email addresses (tenant profile)"
       )
       await expect(
-        await MergePeople.getColumnContent("mid", "Email addresses")
+        await MergePeople.getColumnContent(
+          "mid",
+          "Email addresses (tenant profile)"
+        )
       ).toHaveText(EXAMPLE_PEOPLE.validLeft.email, {
         useInnerText: true
       })
-      await (await MergePeople.getSelectButton("left", "Phone")).click()
+      await (
+        await MergePeople.getSelectButton("left", "Phone (tenant profile)")
+      ).click()
       await MergePeople.waitForColumnToChange(
         EXAMPLE_PEOPLE.validLeft.phone,
         "mid",
-        "Phone"
+        "Phone (tenant profile)"
       )
       await expect(
-        await MergePeople.getColumnContent("mid", "Phone")
+        await MergePeople.getColumnContent("mid", "Phone (tenant profile)")
       ).toHaveText(EXAMPLE_PEOPLE.validLeft.phone, {
         useInnerText: true
       })
@@ -937,28 +957,40 @@ test.describe(() => {
       // select all left
       const selectAllEmailsLeftButton = await MergePeople.getSingleSelectButton(
         "left",
-        "Email addresses"
+        "Email addresses (tenant profile)"
       )
       await selectAllEmailsLeftButton.click()
       await expect(
-        await MergePeople.getColumnContent("mid", "Email addresses")
+        await MergePeople.getColumnContent(
+          "mid",
+          "Email addresses (tenant profile)"
+        )
       ).toHaveText(EXAMPLE_PEOPLE.validLeft.email, {
         useInnerText: true
       })
 
       // select all right
       const selectAllEmailsRightButton =
-        await MergePeople.getSingleSelectButton("right", "Email addresses")
+        await MergePeople.getSingleSelectButton(
+          "right",
+          "Email addresses (tenant profile)"
+        )
       await selectAllEmailsRightButton.click()
       await expect(
-        await MergePeople.getColumnContent("mid", "Email addresses")
+        await MergePeople.getColumnContent(
+          "mid",
+          "Email addresses (tenant profile)"
+        )
       ).toHaveText(EXAMPLE_PEOPLE.userRight.email, {
         useInnerText: true
       })
 
       // select one on the left and keep one on the right
       const selectOneEmailLeftButton = await (
-        await MergePeople.getColumnContent("left", "Email addresses")
+        await MergePeople.getColumnContent(
+          "left",
+          "Email addresses (tenant profile)"
+        )
       )
         .locator("button")
         .first()
@@ -968,34 +1000,49 @@ test.describe(() => {
         "\n" +
         EXAMPLE_PEOPLE.userRight.email.split("\n")[2]
       await expect(
-        await MergePeople.getColumnContent("mid", "Email addresses")
+        await MergePeople.getColumnContent(
+          "mid",
+          "Email addresses (tenant profile)"
+        )
       ).toHaveText(expectedEmail, {
         useInnerText: true
       })
 
       // remove the first email from the middle
       const removeFirstEmailButton = await (
-        await MergePeople.getColumnContent("mid", "Email addresses")
+        await MergePeople.getColumnContent(
+          "mid",
+          "Email addresses (tenant profile)"
+        )
       )
         .locator("button")
         .first()
       await removeFirstEmailButton.click()
       const emailsRight = EXAMPLE_PEOPLE.userRight.email.split("\n")
       await expect(
-        await MergePeople.getColumnContent("mid", "Email addresses")
+        await MergePeople.getColumnContent(
+          "mid",
+          "Email addresses (tenant profile)"
+        )
       ).toHaveText(`${emailsRight[0]}\n${emailsRight[2]}`, {
         useInnerText: true
       })
 
       // remove the second email from the middle
       const removeSecondEmailButton = await (
-        await MergePeople.getColumnContent("mid", "Email addresses")
+        await MergePeople.getColumnContent(
+          "mid",
+          "Email addresses (tenant profile)"
+        )
       )
         .locator("button")
         .first()
       await removeSecondEmailButton.click()
       await expect(
-        await MergePeople.getColumnContent("mid", "Email addresses")
+        await MergePeople.getColumnContent(
+          "mid",
+          "Email addresses (tenant profile)"
+        )
       ).toHaveText("No email addresses available", {
         useInnerText: true
       })
@@ -1037,12 +1084,15 @@ test.describe(() => {
         useInnerText: true
       })
       await expect(
-        await MergePeople.getColumnContent("mid", "Email addresses")
+        await MergePeople.getColumnContent(
+          "mid",
+          "Email addresses (tenant profile)"
+        )
       ).toHaveText(EXAMPLE_PEOPLE.validLeft.email, {
         useInnerText: true
       })
       await expect(
-        await MergePeople.getColumnContent("mid", "Phone")
+        await MergePeople.getColumnContent("mid", "Phone (tenant profile)")
       ).toHaveText(EXAMPLE_PEOPLE.validLeft.phone, {
         useInnerText: true
       })
@@ -1136,12 +1186,15 @@ test.describe(() => {
         useInnerText: true
       })
       await expect(
-        await MergePeople.getColumnContent("mid", "Email addresses")
+        await MergePeople.getColumnContent(
+          "mid",
+          "Email addresses (tenant profile)"
+        )
       ).toHaveText(EXAMPLE_PEOPLE.userRight.email, {
         useInnerText: true
       })
       await expect(
-        await MergePeople.getColumnContent("mid", "Phone")
+        await MergePeople.getColumnContent("mid", "Phone (tenant profile)")
       ).toHaveText(EXAMPLE_PEOPLE.userRight.phone, {
         useInnerText: true
       })

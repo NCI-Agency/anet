@@ -22,6 +22,7 @@ public enum FkDataLoaderKey {
   PERSON_PERSON_ADDITIONAL_POSITIONS, // person.personAdditionalPositions
   PERSON_PERSON_POSITION_HISTORY, // person.personPositionHistory
   PERSON_PERSON_PREFERENCES, // person.personPreferences
+  PERSON_TENANT_PROFILES, // person.tenantProfile
   POSITION_ASSOCIATED_POSITIONS, // position.associatedPositions
   POSITION_PERSON_POSITION_HISTORY, // position.personPositionHistory
   POSITION_PRIMARY_POSITION_FOR_PERSON, // position.primaryPositionForPerson

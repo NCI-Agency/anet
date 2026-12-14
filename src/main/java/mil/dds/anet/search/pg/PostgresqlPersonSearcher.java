@@ -5,6 +5,7 @@ import mil.dds.anet.beans.search.PersonSearchQuery;
 import mil.dds.anet.database.DatabaseHandler;
 import mil.dds.anet.search.AbstractPersonSearcher;
 import mil.dds.anet.search.AbstractSearchQueryBuilder;
+import mil.dds.anet.search.PersonalDataSearch;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -16,7 +17,10 @@ public class PostgresqlPersonSearcher extends AbstractPersonSearcher {
 
   @Override
   protected void addTextQuery(PersonSearchQuery query) {
-    addFullTextSearch("people", query.getText(), query.isSortByPresent());
+    qb.addSqlArg("anyWordQuery", qb.getFullTextQuery(query.getText()).replace(" & ", " | "));
+    addFullTextSearch("people", query.getText(), query.isSortByPresent(),
+        new PersonalDataSearch(qb, query.getPrincipal()).getTenantProfileTextQuery(getTsQuery(),
+            getTsQuery("anyWordQuery")));
   }
 
   @Override

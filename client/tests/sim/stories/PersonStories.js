@@ -130,6 +130,11 @@ async function randomPerson(user, isUser, status) {
       : { uuid: tenantUuid }
   }
 
+  const tenantProfile = {
+    phoneNumber: phoneNumbers(locale),
+    emailAddresses: createEmailAddresses(isUser, email)
+  }
+
   return {
     familyName: () => name.familyName,
     givenName: () => name.givenName,
@@ -137,13 +142,12 @@ async function randomPerson(user, isUser, status) {
     country: () => country,
     rank: () => rank,
     gender: () => gender,
-    phoneNumber: () => phoneNumbers(locale),
     endOfTourDate: () => faker.date.future(),
     biography: async () => await createHtmlParagraphs(),
     user: () => isUser,
     users: () => createUsers(domainUsername),
     tenant,
-    emailAddresses: () => createEmailAddresses(isUser, email)
+    tenantProfile: () => tenantProfile
   }
 }
 
@@ -182,13 +186,12 @@ const _createPerson = async function (user, isUser, status) {
   await personGenerator.rank.always()
   await personGenerator.user.always()
   await personGenerator.users.always()
-  await personGenerator.phoneNumber.always()
   await personGenerator.tenant.always()
   await personGenerator.country.always()
   await personGenerator.gender.always()
   await personGenerator.endOfTourDate.always()
   await personGenerator.biography.always()
-  await personGenerator.emailAddresses.always()
+  await personGenerator.tenantProfile.always()
 
   const fullName = Person.fullName(person)
   console.debug(

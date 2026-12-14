@@ -7923,6 +7923,41 @@
 		</createIndex>
 	</changeSet>
 
+	<changeSet id="add-personTenantProfiles" author="midmarch">
+		<comment>Next to what is public, the tenant that owns a person has a profile of them for
+			itself, with its own biography, phone numbers and email addresses. Existing contact
+			details move there; biographies stay public. The full-text search below depends on
+			this.</comment>
+		<createTable tableName="personTenantProfiles">
+			<column name="uuid" type="uuid">
+				<constraints nullable="false" primaryKey="true" primaryKeyName="PK_personTenantProfiles" />
+			</column>
+			<column name="personUuid" type="uuid">
+				<constraints nullable="false" unique="true"
+					uniqueConstraintName="UQ_personTenantProfiles_person" />
+			</column>
+			<column name="biography" type="${long_text_type}" />
+			<column name="phoneNumber" type="${long_text_type}" />
+		</createTable>
+		<addForeignKeyConstraint constraintName="FK_personTenantProfiles_person"
+			baseTableName="personTenantProfiles" baseColumnNames="personUuid"
+			referencedTableName="people" referencedColumnNames="uuid" />
+		<sql>
+			INSERT INTO "personTenantProfiles" (uuid, "personUuid", "phoneNumber")
+				SELECT ${uuid_function}, people.uuid, people."phoneNumber" FROM people
+				WHERE people."phoneNumber" IS NOT NULL OR EXISTS (
+					SELECT 1 FROM "emailAddresses" ea
+					WHERE ea."relatedObjectType" = 'people' AND ea."relatedObjectUuid" = people.uuid
+				);
+			UPDATE people SET "phoneNumber" = NULL WHERE "phoneNumber" IS NOT NULL;
+			UPDATE "emailAddresses" SET "relatedObjectType" = 'personTenantProfiles',
+				"relatedObjectUuid" = ptp.uuid
+				FROM "personTenantProfiles" ptp
+				WHERE "emailAddresses"."relatedObjectType" = 'people'
+					AND "emailAddresses"."relatedObjectUuid" = ptp."personUuid";
+		</sql>
+	</changeSet>
+
 	<!-- Keep this change set as the last one in the change log;
 	     it will be re-run whenever it changes. -->
 	<changeSet id="set-up-full-text-search" runOnChange="true" author="gjvoosten">
@@ -7940,6 +7975,7 @@
 			DROP MATERIALIZED VIEW IF EXISTS mv_fts_locations;
 			DROP MATERIALIZED VIEW IF EXISTS mv_fts_organizations;
 			DROP MATERIALIZED VIEW IF EXISTS mv_fts_people;
+			DROP MATERIALIZED VIEW IF EXISTS "mv_fts_personTenantProfiles";
 			DROP MATERIALIZED VIEW IF EXISTS mv_fts_positions;
 			DROP MATERIALIZED VIEW IF EXISTS mv_fts_reports;
 			DROP MATERIALIZED VIEW IF EXISTS mv_fts_tasks;
@@ -7952,6 +7988,7 @@
 			DROP MATERIALIZED VIEW IF EXISTS mv_lts_locations;
 			DROP MATERIALIZED VIEW IF EXISTS mv_lts_organizations;
 			DROP MATERIALIZED VIEW IF EXISTS mv_lts_people;
+			DROP MATERIALIZED VIEW IF EXISTS "mv_lts_personTenantProfiles";
 			DROP MATERIALIZED VIEW IF EXISTS mv_lts_positions;
 			DROP MATERIALIZED VIEW IF EXISTS mv_lts_reports;
 			DROP MATERIALIZED VIEW IF EXISTS mv_lts_tasks;
@@ -8459,6 +8496,16 @@
 			WITH DATA;
 			CREATE UNIQUE INDEX "UQ_mv_lts_people_uuid" ON mv_lts_people(uuid);
 
+			CREATE MATERIALIZED VIEW IF NOT EXISTS "mv_lts_personTenantProfiles"(uuid, link_text) AS
+			SELECT
+				ptp.uuid,
+				setweight(coalesce(tsvector_agg(get_core_text(rt_links.object_table, rt_links.object_uuid)), ''::tsvector), ${fts_low})
+			FROM "personTenantProfiles" ptp
+			LEFT JOIN get_rt_referenced_objects('personTenantProfiles', 'biography') rt_links ON rt_links.uuid = ptp.uuid
+			GROUP BY ptp.uuid
+			WITH DATA;
+			CREATE UNIQUE INDEX "UQ_mv_lts_personTenantProfiles_uuid" ON "mv_lts_personTenantProfiles"(uuid);
+
 			CREATE MATERIALIZED VIEW IF NOT EXISTS mv_lts_positions(uuid, link_text) AS
 			WITH rt_links AS (
 				SELECT * FROM get_rt_referenced_objects('positions', 'description')
@@ -8671,6 +8718,34 @@
 			CREATE UNIQUE INDEX "UQ_mv_fts_people_uuid" ON mv_fts_people(uuid);
 			CREATE INDEX "FT_mv_fts_people" ON mv_fts_people USING gin(full_text);
 			CREATE INDEX "TR_people_uuid" ON mv_fts_people USING gin((uuid::text) gin_trgm_ops);
+
+			<!-- What a tenant keeps to itself is not in mv_fts_people. Not everybody in the tenant can see
+			     each field, so these are kept apart; full_text has them all, for an indexed first selection
+			     before the fields the user can see are checked. -->
+			CREATE MATERIALIZED VIEW IF NOT EXISTS "mv_fts_personTenantProfiles"(uuid, "personUuid",
+				biography, "phoneNumber", "emailAddresses", full_text) AS
+			SELECT fts.uuid, fts."personUuid", fts.biography, fts."phoneNumber", fts."emailAddresses",
+				fts.biography || fts."phoneNumber" || fts."emailAddresses"
+			FROM (
+				SELECT
+					ptp.uuid,
+					ptp."personUuid",
+					setweight(to_tsvector(${fts_config}, coalesce(ptp.biography, ''))
+						|| to_tsvector('simple', coalesce(ptp.biography, '')), ${fts_low})
+						|| coalesce(tsvector_agg("mv_lts_personTenantProfiles".link_text), ''::tsvector) AS biography,
+					coalesce(setweight(to_tsvector('simple', jsonb_value_agg(ptp."phoneNumber"::jsonb, '{"type"}')), ${fts_low}),
+						''::tsvector) AS "phoneNumber",
+					coalesce(tsvector_agg("emailAddresses".core_text), ''::tsvector) AS "emailAddresses"
+				FROM "personTenantProfiles" ptp
+				LEFT JOIN "mv_lts_personTenantProfiles" ON "mv_lts_personTenantProfiles".uuid = ptp.uuid
+				LEFT JOIN "emailAddresses" ON "emailAddresses"."relatedObjectType" = 'personTenantProfiles'
+					AND "emailAddresses"."relatedObjectUuid" = ptp.uuid
+				GROUP BY ptp.uuid
+			) fts
+			WITH DATA;
+			CREATE UNIQUE INDEX "UQ_mv_fts_personTenantProfiles_uuid" ON "mv_fts_personTenantProfiles"(uuid);
+			CREATE INDEX "IDX_mv_fts_personTenantProfiles_personUuid" ON "mv_fts_personTenantProfiles"("personUuid");
+			CREATE INDEX "FT_mv_fts_personTenantProfiles" ON "mv_fts_personTenantProfiles" USING gin(full_text);
 
 			CREATE MATERIALIZED VIEW IF NOT EXISTS mv_fts_positions(uuid, full_text) AS
 			SELECT

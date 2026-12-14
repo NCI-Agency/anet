@@ -15,6 +15,13 @@ class Onboard extends CreatePerson {
     return this.waitForElementToChange(this.getWelcomeText.bind(this), value)
   }
 
+  // When onboarding, contact details start in the tenant profile
+  async getEmailAddress(index) {
+    return this.page
+      .locator(`input[name="tenantProfile.emailAddresses.${index}.address"]`)
+      .first()
+  }
+
   async getBiography() {
     return this.page.locator("#biography").first()
   }

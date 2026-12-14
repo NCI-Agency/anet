@@ -35,7 +35,13 @@ const PersonNew = ({ pageDispatchers }: PersonNewProps) => {
   // mutates the object
   initInvisibleFields(person, Settings.fields.person.customFields)
 
-  return <PersonForm initialValues={person} title="Create a new Person" />
+  return (
+    <PersonForm
+      initialValues={person}
+      title="Create a new Person"
+      tenantName={currentUser?.currentTenant?.name}
+    />
+  )
 }
 
 export default connect(null, mapPageDispatchersToProps)(PersonNew)

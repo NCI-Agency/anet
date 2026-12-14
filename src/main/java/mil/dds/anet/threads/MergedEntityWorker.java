@@ -35,6 +35,7 @@ public class MergedEntityWorker extends AbstractWorker {
       new FieldWithEntityReference("organizations", "customFields", true), // -
       new FieldWithEntityReference("people", "biography"), // -
       new FieldWithEntityReference("people", "customFields", true), // -
+      new FieldWithEntityReference("personTenantProfiles", "biography"), // -
       new FieldWithEntityReference("positions", "description"), // -
       new FieldWithEntityReference("positions", "customFields", true), // -
       new FieldWithEntityReference("reports", "text"), // -

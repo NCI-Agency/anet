@@ -183,13 +183,15 @@ const OnboardingShow = ({ pageDispatchers }: OnboardingShowProps) => {
       phoneNumber: (
         <PhoneNumberTable
           label={Settings.fields.person.phoneNumber.label}
-          phoneNumber={person.phoneNumber}
+          phoneNumber={Person.getAllPhoneNumbers(person)}
         />
       ),
       emailAddresses: (
         <EmailAddressTable
           label={Settings.fields.person.emailAddresses.label}
-          emailAddresses={person.emailAddresses}
+          emailAddresses={
+            person.tenantProfile?.emailAddresses ?? person.emailAddresses
+          }
         />
       ),
       endOfTourDate:

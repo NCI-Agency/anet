@@ -31,6 +31,7 @@ TRUNCATE TABLE "organizationAdministrativePositions" CASCADE;
 TRUNCATE TABLE "organizations" CASCADE;
 TRUNCATE TABLE "pendingEmails" CASCADE;
 TRUNCATE TABLE "peoplePreferences" CASCADE;
+TRUNCATE TABLE "personTenantProfiles" CASCADE;
 TRUNCATE TABLE "peoplePositions" CASCADE;
 TRUNCATE TABLE "positionRelationships" CASCADE;
 TRUNCATE TABLE "positions" CASCADE;
@@ -2048,6 +2049,16 @@ UPDATE "assessments" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE nam
   WHERE "ownerTenantUuid" IS NULL;
 ALTER TABLE "assessments" ALTER COLUMN "ownerTenantUuid" SET NOT NULL;
 
+-- The contact details of people are in their tenant profiles, as after an upgrade
+INSERT INTO "personTenantProfiles" (uuid, "personUuid", "phoneNumber")
+  SELECT uuid_generate_v4(), people.uuid, people."phoneNumber" FROM people
+  WHERE people."phoneNumber" IS NOT NULL OR EXISTS (SELECT 1 FROM "emailAddresses" ea
+    WHERE ea."relatedObjectType" = 'people' AND ea."relatedObjectUuid" = people.uuid);
+UPDATE people SET "phoneNumber" = NULL WHERE "phoneNumber" IS NOT NULL;
+UPDATE "emailAddresses" SET "relatedObjectType" = 'personTenantProfiles', "relatedObjectUuid" = ptp.uuid
+  FROM "personTenantProfiles" ptp
+  WHERE "emailAddresses"."relatedObjectType" = 'people' AND "emailAddresses"."relatedObjectUuid" = ptp."personUuid";
+
 -- Update the link-text indexes
 REFRESH MATERIALIZED VIEW CONCURRENTLY "mv_lts_attachments";
 -- authorizationGroups currently have no links
@@ -2056,6 +2067,7 @@ REFRESH MATERIALIZED VIEW CONCURRENTLY "mv_lts_eventSeries";
 REFRESH MATERIALIZED VIEW CONCURRENTLY "mv_lts_locations";
 REFRESH MATERIALIZED VIEW CONCURRENTLY "mv_lts_organizations";
 REFRESH MATERIALIZED VIEW CONCURRENTLY "mv_lts_people";
+REFRESH MATERIALIZED VIEW CONCURRENTLY "mv_lts_personTenantProfiles";
 REFRESH MATERIALIZED VIEW CONCURRENTLY "mv_lts_positions";
 REFRESH MATERIALIZED VIEW CONCURRENTLY "mv_lts_reports";
 REFRESH MATERIALIZED VIEW CONCURRENTLY "mv_lts_tasks";
@@ -2068,6 +2080,7 @@ REFRESH MATERIALIZED VIEW CONCURRENTLY "mv_fts_eventSeries";
 REFRESH MATERIALIZED VIEW CONCURRENTLY "mv_fts_locations";
 REFRESH MATERIALIZED VIEW CONCURRENTLY "mv_fts_organizations";
 REFRESH MATERIALIZED VIEW CONCURRENTLY "mv_fts_people";
+REFRESH MATERIALIZED VIEW CONCURRENTLY "mv_fts_personTenantProfiles";
 REFRESH MATERIALIZED VIEW CONCURRENTLY "mv_fts_positions";
 REFRESH MATERIALIZED VIEW CONCURRENTLY "mv_fts_reports";
 REFRESH MATERIALIZED VIEW CONCURRENTLY "mv_fts_tasks";

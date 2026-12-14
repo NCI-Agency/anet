@@ -2,8 +2,10 @@ package mil.dds.anet.utils;
 
 import graphql.GraphQLContext;
 import java.lang.invoke.MethodHandles;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 import mil.dds.anet.beans.AccessToken;
 import mil.dds.anet.beans.Organization;
@@ -177,6 +179,23 @@ public class AuthUtils {
     return position.getType() == PositionType.PLATFORM_ADMINISTRATOR
         || position.getType() == PositionType.ADMINISTRATOR
         || position.getType() == PositionType.SUPERUSER;
+  }
+
+  /**
+   * @return the organizations this superuser position administers, including their descendants
+   */
+  public static Set<String> getAdministratedOrgUuids(final Position position) {
+    final GraphQLContext context = ApplicationContextProvider.getEngine().getContext();
+    final OrganizationSearchQuery osQuery = new OrganizationSearchQuery();
+    osQuery.setPageSize(0);
+    final Set<String> orgUuids = new HashSet<>();
+    for (final Organization administratedOrg : position.loadOrganizationsAdministrated(context)
+        .join()) {
+      orgUuids.add(administratedOrg.getUuid());
+      administratedOrg.loadDescendantOrgs(context, osQuery).join()
+          .forEach(o -> orgUuids.add(o.getUuid()));
+    }
+    return orgUuids;
   }
 
   public static void assertCanAdministrateOrg(Person user, String organizationUuid) {

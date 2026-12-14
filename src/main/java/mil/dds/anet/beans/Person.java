@@ -13,20 +13,25 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import mil.dds.anet.beans.lists.AnetBeanList;
 import mil.dds.anet.beans.recentActivity.Activity;
 import mil.dds.anet.beans.search.ReportSearchQuery;
 import mil.dds.anet.config.ApplicationContextProvider;
 import mil.dds.anet.database.PersonDao;
 import mil.dds.anet.graphql.AllowUnverifiedUsers;
-import mil.dds.anet.graphql.RestrictToAuthorizationGroups;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.IdDataLoaderKey;
 import mil.dds.anet.utils.InsertionOrderLinkedList;
+import mil.dds.anet.utils.PersonalData;
+import mil.dds.anet.utils.PersonalDataAccess;
 import mil.dds.anet.utils.Utils;
 import mil.dds.anet.views.AbstractEmailableAnetBean;
 import mil.dds.anet.views.UuidFetcher;
@@ -114,6 +119,8 @@ public class Person extends AbstractEmailableAnetBean implements WithOwnerTenant
   private Set<String> authorizationGroupUuids;
   // annotated below; non-GraphQL input, assigned by the server
   private ForeignObjectHolder<Tenant> ownerTenant = new ForeignObjectHolder<>();
+  // annotated below
+  private PersonTenantProfile tenantProfile;
 
   @Override
   @AllowUnverifiedUsers
@@ -185,20 +192,21 @@ public class Person extends AbstractEmailableAnetBean implements WithOwnerTenant
   }
 
   @AllowUnverifiedUsers
-  @RestrictToAuthorizationGroups(
-      authorizationGroupSetting = "fields.person.phoneNumber.authorizationGroupUuids")
   public List<PhoneNumber> getPhoneNumber() {
     return phoneNumber;
   }
 
   public void setPhoneNumber(List<PhoneNumber> phoneNumber) {
+    this.phoneNumber = withoutEmptyPhoneNumbers(phoneNumber);
+  }
+
+  static List<PhoneNumber> withoutEmptyPhoneNumbers(List<PhoneNumber> phoneNumber) {
     if (Utils.isEmptyOrNull(phoneNumber)) {
-      this.phoneNumber = null;
-      return;
+      return null;
     }
     final List<PhoneNumber> cleaned =
         phoneNumber.stream().filter(Person::nonEmptyPhoneNumber).toList();
-    this.phoneNumber = cleaned.isEmpty() ? null : cleaned;
+    return cleaned.isEmpty() ? null : cleaned;
   }
 
   @AllowUnverifiedUsers
@@ -469,8 +477,6 @@ public class Person extends AbstractEmailableAnetBean implements WithOwnerTenant
   @Override
   @GraphQLQuery(name = "emailAddresses")
   @AllowUnverifiedUsers
-  @RestrictToAuthorizationGroups(
-      authorizationGroupSetting = "fields.person.emailAddresses.authorizationGroupUuids")
   public CompletableFuture<List<EmailAddress>> loadEmailAddresses(
       @GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "network") String network) {
@@ -622,6 +628,79 @@ public class Person extends AbstractEmailableAnetBean implements WithOwnerTenant
     return Boolean.TRUE.equals(user);
   }
 
+  /**
+   * The profile the owning tenant keeps of this person for itself (TP-52); null when the user can't
+   * see that. Within it, each field has its own access check.
+   */
+  @GraphQLQuery(name = "tenantProfile")
+  @AllowUnverifiedUsers
+  public CompletableFuture<PersonTenantProfile> loadTenantProfile(
+      @GraphQLRootContext GraphQLContext context) {
+    return PersonalDataAccess.of(context).canSeeTenantProfile(this)
+        ? loadTenantProfileUnchecked(context)
+        : CompletableFuture.completedFuture(null);
+  }
+
+  private CompletableFuture<PersonTenantProfile> loadTenantProfileUnchecked(
+      GraphQLContext context) {
+    final CompletableFuture<PersonTenantProfile> profile;
+    if (tenantProfile != null) {
+      profile = CompletableFuture.completedFuture(tenantProfile);
+    } else if (uuid == null) {
+      profile = CompletableFuture.completedFuture(new PersonTenantProfile());
+    } else {
+      profile = engine().getPersonTenantProfileDao().getTenantProfiles(context, uuid)
+          .thenApply(l -> l.isEmpty() ? new PersonTenantProfile() : l.getFirst());
+    }
+    return profile.thenApply(o -> {
+      o.setPerson(this);
+      tenantProfile = o;
+      return o;
+    });
+  }
+
+  public PersonTenantProfile getTenantProfile() {
+    return tenantProfile;
+  }
+
+  @GraphQLInputField(name = "tenantProfile")
+  public void setTenantProfile(PersonTenantProfile tenantProfile) {
+    this.tenantProfile = tenantProfile;
+  }
+
+  /**
+   * The email addresses to contact this person with, one for each network: the one in their tenant
+   * profile if the user can see that, or else the public one.
+   */
+  @GraphQLQuery(name = "contactEmailAddresses")
+  @AllowUnverifiedUsers
+  public CompletableFuture<List<EmailAddress>> loadContactEmailAddresses(
+      @GraphQLRootContext GraphQLContext context,
+      @GraphQLArgument(name = "network") String network) {
+    return PersonalDataAccess.of(context).canSee(this, PersonalData.EMAIL_ADDRESSES)
+        ? loadNotificationEmailAddresses(context, network)
+        : loadEmailAddresses(context, network);
+  }
+
+  /**
+   * As {@link #loadContactEmailAddresses}, but for ANET itself to send the person their
+   * notifications, so without access checks.
+   */
+  public CompletableFuture<List<EmailAddress>> loadNotificationEmailAddresses(
+      GraphQLContext context, String network) {
+    return loadTenantProfileUnchecked(context)
+        .thenCompose(profile -> profile.loadEmailAddresses(context, network))
+        .thenCombine(loadEmailAddresses(context, network), Person::getOneForEachNetwork);
+  }
+
+  @Override
+  @JsonIgnore
+  public Optional<EmailAddress> getNotificationEmailAddress() {
+    return Optional.ofNullable(tenantProfile)
+        .flatMap(profile -> findNotificationEmailAddress(profile.getEmailAddresses()))
+        .or(super::getNotificationEmailAddress);
+  }
+
   @Override
   public int compareTo(Person o) {
     // Used by Collections.sort() in AdminResource::recentActivities
@@ -688,5 +767,13 @@ public class Person extends AbstractEmailableAnetBean implements WithOwnerTenant
 
   private static boolean nonEmptyPhoneNumber(PhoneNumber pn) {
     return Objects.nonNull(pn) && !Utils.isEmptyOrNull(pn.getDetails());
+  }
+
+  private static List<EmailAddress> getOneForEachNetwork(List<EmailAddress> preferred,
+      List<EmailAddress> others) {
+    final Map<String, EmailAddress> byNetwork = new TreeMap<>();
+    Stream.concat(preferred.stream(), others.stream())
+        .forEach(ea -> byNetwork.putIfAbsent(ea.getNetwork(), ea));
+    return List.copyOf(byNetwork.values());
   }
 }

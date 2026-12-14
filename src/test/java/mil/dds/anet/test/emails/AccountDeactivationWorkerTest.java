@@ -12,6 +12,7 @@ import mil.dds.anet.AnetObjectEngine;
 import mil.dds.anet.beans.AnetEmail;
 import mil.dds.anet.beans.EmailAddress;
 import mil.dds.anet.beans.Person;
+import mil.dds.anet.beans.PersonTenantProfile;
 import mil.dds.anet.beans.Position;
 import mil.dds.anet.beans.User;
 import mil.dds.anet.beans.WithStatus;
@@ -171,7 +172,12 @@ class AccountDeactivationWorkerTest extends AnetApplicationTest {
     testPerson.setEndOfTourDate(endOfTour);
     final EmailAddress emailAddress =
         new EmailAddress(Utils.getEmailNetworkForNotifications(), email);
-    testPerson.setEmailAddresses(List.of(emailAddress));
+    final PersonTenantProfile tenantProfile = new PersonTenantProfile();
+    tenantProfile.setEmailAddresses(List.of(emailAddress));
+    testPerson.setTenantProfile(tenantProfile);
+    // Not used, as the address in the tenant profile takes precedence
+    testPerson.setEmailAddresses(
+        List.of(new EmailAddress(Utils.getEmailNetworkForNotifications(), "public@example.com")));
     testPerson.setStatus(WithStatus.Status.ACTIVE);
     final User testUser = new User();
     testUser.setUuid(UUID.randomUUID().toString());

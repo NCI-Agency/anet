@@ -20,6 +20,7 @@ import mil.dds.anet.test.client.Organization;
 import mil.dds.anet.test.client.OrganizationSearchQueryInput;
 import mil.dds.anet.test.client.Person;
 import mil.dds.anet.test.client.PersonSearchQueryInput;
+import mil.dds.anet.test.client.PersonTenantProfile;
 import mil.dds.anet.test.client.PhoneNumber;
 import mil.dds.anet.test.client.Position;
 import mil.dds.anet.test.client.PositionSearchQueryInput;
@@ -35,8 +36,9 @@ class RestrictedFieldsTest extends AnetApplicationTest {
   private static final String EMAIL_ADDRESSES_FIELDS =
       "emailAddresses(network: ?" + EMAIL_NETWORK_PARAMETER + ") { network address }";
   private static final String PERSON_FIELDS =
-      "{ uuid familyName givenName users { uuid domainUsername } phoneNumber { type details } "
-          + EMAIL_ADDRESSES_FIELDS + " }";
+      "{ uuid familyName givenName users { uuid domainUsername } tenantProfile { phoneNumber"
+          + " { type details } } contactEmailAddresses(network: ?" + EMAIL_NETWORK_PARAMETER
+          + ") { network address } }";
   private static final String ORGANIZATION_FIELDS =
       "{ uuid shortName longName identificationCode " + EMAIL_ADDRESSES_FIELDS + " }";
   private static final String POSITION_FIELDS =
@@ -114,9 +116,9 @@ class RestrictedFieldsTest extends AnetApplicationTest {
 
   @Test
   void testAsAuthorizedUser() {
-    // Jim is in the EF 5 community which can access all restricted fields
-    // (also those of the two users of Department Q)
-    testAsAuthorizedUser("jim", 39, 30);
+    // Jim is in the EF 5 community which can access all restricted fields of its own tenant
+    // (so not those of the two users of Department Q)
+    testAsAuthorizedUser("jim", 37, 28);
   }
 
   private void testAsAuthorizedUser(final String domainUsername,
@@ -191,13 +193,15 @@ class RestrictedFieldsTest extends AnetApplicationTest {
     final AnetBeanList_Person results = withCredentials(domainUsername, t -> queryExecutor
         .personList(getListFields(PERSON_FIELDS), query, EMAIL_NETWORK_PARAMETER, emailNetwork));
     assertThat(results).isNotNull();
-    assertThat(results.getList()).filteredOn(p -> !Utils.isEmptyOrNull(p.getPhoneNumber()))
-        .hasSize(expectedNrOfPhoneNumbers).flatMap(Person::getPhoneNumber)
+    assertThat(results.getList()).extracting(Person::getTenantProfile)
+        .filteredOn(p -> p != null && !Utils.isEmptyOrNull(p.getPhoneNumber()))
+        .hasSize(expectedNrOfPhoneNumbers).flatMap(PersonTenantProfile::getPhoneNumber)
         .map(PhoneNumber::getDetails).containsAll(expectedPhoneNumbers);
     assertThat(results.getList())
-        .filteredOn(p -> !Utils.isEmptyOrNull(p.getEmailAddresses()) && p.getEmailAddresses()
-            .stream().noneMatch(ea -> MART_EMAIL_ADDRESSES.contains(ea.getAddress())))
-        .flatMap(Person::getEmailAddresses).hasSize(expectedNrOfEmailAddresses)
+        .filteredOn(
+            p -> !Utils.isEmptyOrNull(p.getContactEmailAddresses()) && p.getContactEmailAddresses()
+                .stream().noneMatch(ea -> MART_EMAIL_ADDRESSES.contains(ea.getAddress())))
+        .flatMap(Person::getContactEmailAddresses).hasSize(expectedNrOfEmailAddresses)
         .usingRecursiveFieldByFieldElementComparator().containsAll(
             expectedEmailAddresses.stream().map(a -> buildEmailAddress(emailNetwork, a)).toList());
   }
@@ -245,7 +249,7 @@ class RestrictedFieldsTest extends AnetApplicationTest {
         .flatMap(ag -> Objects.requireNonNullElse(switch (ag.getRelatedObjectType()) {
           case OrganizationDao.TABLE_NAME ->
             ((Organization) ag.getRelatedObject()).getEmailAddresses();
-          case PersonDao.TABLE_NAME -> ((Person) ag.getRelatedObject()).getEmailAddresses();
+          case PersonDao.TABLE_NAME -> ((Person) ag.getRelatedObject()).getContactEmailAddresses();
           case PositionDao.TABLE_NAME -> ((Position) ag.getRelatedObject()).getEmailAddresses();
           default -> list();
         }, list())).hasSize(expectedNrOfEmailAddresses)

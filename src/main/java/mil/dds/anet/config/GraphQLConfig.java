@@ -22,9 +22,11 @@ import java.security.Principal;
 import java.util.List;
 import mil.dds.anet.beans.Organization;
 import mil.dds.anet.beans.Person;
+import mil.dds.anet.beans.PersonTenantProfile;
 import mil.dds.anet.beans.Position;
 import mil.dds.anet.graphql.AllowUnverifiedUsers;
 import mil.dds.anet.graphql.DateTimeMapper;
+import mil.dds.anet.graphql.RestrictPersonalData;
 import mil.dds.anet.graphql.RestrictToAuthorizationGroups;
 import mil.dds.anet.resources.AccessTokenResource;
 import mil.dds.anet.resources.AdminResource;
@@ -52,6 +54,7 @@ import mil.dds.anet.resources.SubscriptionUpdateResource;
 import mil.dds.anet.resources.TaskResource;
 import mil.dds.anet.resources.TenantResource;
 import mil.dds.anet.utils.DaoUtils;
+import mil.dds.anet.utils.PersonalDataAccess;
 import mil.dds.anet.ws.security.AccessTokenPrincipal;
 import org.springframework.context.annotation.Bean;
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
@@ -229,6 +232,12 @@ public class GraphQLConfig implements WebMvcConfigurer {
         return null;
       }
 
+      // Check for access to personal data
+      if (denyPersonalData(delegate, resolutionEnvironment, context)) {
+        // Simply return null so the GraphQL response contains no extra information
+        return null;
+      }
+
       // Check for access restricted to authorizationGroups
       if (denyRestrictedAccess(delegate, resolutionEnvironment, principal)) {
         // Simply return null so the GraphQL response contains no extra information
@@ -254,6 +263,16 @@ public class GraphQLConfig implements WebMvcConfigurer {
       return graphQLMutation != null;
     }
 
+    private boolean denyPersonalData(AnnotatedElement delegate,
+        ResolutionEnvironment resolutionEnvironment, GraphQLContext context) {
+      final RestrictPersonalData restrictPersonalData =
+          delegate.getAnnotation(RestrictPersonalData.class);
+      return restrictPersonalData != null
+          && resolutionEnvironment.context instanceof PersonTenantProfile profile
+          && !PersonalDataAccess.of(context).canSee(profile.getPerson(),
+              restrictPersonalData.value());
+    }
+
     private boolean denyRestrictedAccess(AnnotatedElement delegate,
         ResolutionEnvironment resolutionEnvironment, Principal principal) {
       final RestrictToAuthorizationGroups restrictToAuthorizationGroups =
@@ -274,9 +293,7 @@ public class GraphQLConfig implements WebMvcConfigurer {
           currentUser.loadAuthorizationGroups();
           if (!DaoUtils.isInAuthorizationGroup(currentUser.getAuthorizationGroupUuids(),
               authorizationGroupUuids)) {
-            if (resolutionEnvironment.context instanceof Person contextPerson) {
-              return !PersonResource.hasPermission(currentUser, contextPerson);
-            } else if (resolutionEnvironment.context instanceof Position contextPosition) {
+            if (resolutionEnvironment.context instanceof Position contextPosition) {
               return !PositionResource.hasPermission(currentUser, contextPosition);
             } else if (resolutionEnvironment.context instanceof Organization contextOrganization) {
               return !OrganizationResource.hasPermission(currentUser, contextOrganization);

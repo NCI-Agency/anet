@@ -156,15 +156,16 @@ public abstract class AnetBaseDao<T extends AbstractAnetBean, S extends Abstract
     final String emailNetworkParam = "emailNetwork";
     try {
       return handle.createQuery("/* getEmailAddressesBasedOnPreference */"
-          + " SELECT DISTINCT ea.address FROM \"emailAddresses\" ea"
+          // For each of them, the address in their tenant profile takes precedence
+          + " SELECT DISTINCT ea.address FROM (SELECT DISTINCT ON (pea.\"personUuid\") pea.*"
+          + " FROM (" + PersonTenantProfileDao.ALL_EMAIL_ADDRESSES_SQL + ") pea"
+          + " WHERE pea.network = :" + emailNetworkParam + " AND pea.\"personUuid\" IN (<"
+          + peopleUuidsParam + ">) ORDER BY pea.\"personUuid\", pea.\"isPublic\") ea"
           + " JOIN preferences pref ON pref.name = :" + preferenceNameParam
           + " AND pref.category = :" + preferenceCategoryParam
           + " LEFT JOIN \"peoplePreferences\" pp"
-          + " ON pp.\"preferenceUuid\" = pref.uuid AND pp.\"personUuid\" = ea.\"relatedObjectUuid\""
-          + " WHERE ea.network = :" + emailNetworkParam
-          + " AND ea.\"relatedObjectType\" = 'people' AND ea.\"relatedObjectUuid\" IN (<"
-          + peopleUuidsParam + ">)"
-          + " AND ( (pp.\"personUuid\" IS NULL AND UPPER(pref.\"defaultValue\") = 'TRUE')"
+          + " ON pp.\"preferenceUuid\" = pref.uuid AND pp.\"personUuid\" = ea.\"personUuid\""
+          + " WHERE ( (pp.\"personUuid\" IS NULL AND UPPER(pref.\"defaultValue\") = 'TRUE')"
           + " OR (UPPER(pp.value) = 'TRUE') )").bindList(peopleUuidsParam, peopleUuids)
           .bind(preferenceNameParam, preferenceName)
           .bind(preferenceCategoryParam, preferenceCategory)

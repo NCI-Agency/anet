@@ -68,7 +68,8 @@ public class PersonResourceTest extends AnetApplicationTest {
           _EMAIL_ADDRESSES_FIELDS);
   private static final String _PERSON_FIELDS =
       String.format("uuid familyName givenName status user phoneNumber { type details }"
-          + " rank biography obsoleteCountry" + " country { uuid name } code gender endOfTourDate"
+          + " rank biography obsoleteCountry tenantProfile { biography phoneNumber { type details } emailAddresses { network address } }"
+          + " country { uuid name } code gender endOfTourDate"
           + " users { uuid domainUsername } pendingVerification createdAt updatedAt"
           + " preferences { value } customFields %1$s", _EMAIL_ADDRESSES_FIELDS);
   public static final String PERSON_FIELDS_ONLY_HISTORY =
@@ -347,8 +348,10 @@ public class PersonResourceTest extends AnetApplicationTest {
     query2.setText("jack@example.com");
     searchResults =
         withCredentials(jackUser, t -> queryExecutor.personList(getListFields(FIELDS), query2));
-    matchCount = searchResults.getList().stream().filter(p -> p.getEmailAddresses().stream()
-        .anyMatch(ea -> "jack@example.com".equals(ea.getAddress()))).count();
+    matchCount = searchResults.getList().stream()
+        .filter(p -> p.getTenantProfile() != null && p.getTenantProfile().getEmailAddresses()
+            .stream().anyMatch(ea -> "jack@example.com".equals(ea.getAddress())))
+        .count();
     assertThat(matchCount).isEqualTo(1);
 
     // Search by phone number digits
@@ -383,7 +386,9 @@ public class PersonResourceTest extends AnetApplicationTest {
 
     final String erinUuid = "df9c7381-56ac-4bc5-8e24-ec524bccd7e9";
     final Person erin = withCredentials(adminUser, t -> queryExecutor.person(FIELDS, erinUuid));
-    assertThat(erin.getPhoneNumber()).extracting(PhoneNumber::getType, PhoneNumber::getDetails)
+    assertThat(erin.getPhoneNumber()).isNull();
+    assertThat(erin.getTenantProfile().getPhoneNumber())
+        .extracting(PhoneNumber::getType, PhoneNumber::getDetails)
         .containsExactly(tuple("Work", "+9-23-2323-2323"));
 
     // Create a person with dictionary types plus a custom type; empty details are dropped
