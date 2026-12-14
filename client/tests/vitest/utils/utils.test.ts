@@ -1,4 +1,4 @@
-import utils from "../../../src/utils"
+import utils from "utils"
 
 const MAXLENGTH = 40
 

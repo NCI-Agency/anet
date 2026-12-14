@@ -4,7 +4,7 @@ const neostandard = require("neostandard")
 const globals = require("globals")
 const babelParser = require("@babel/eslint-parser")
 const _import = require("eslint-plugin-import")
-const jest = require("eslint-plugin-jest")
+const vitest = require("@vitest/eslint-plugin")
 const jsxA11Y = require("eslint-plugin-jsx-a11y")
 const react = require("eslint-plugin-react")
 const reactHooks = require("eslint-plugin-react-hooks")
@@ -29,7 +29,7 @@ module.exports = defineConfig([
       globals: {
         ...globals.browser,
         ...globals.commonjs,
-        ...jest.environments.globals.globals,
+        ...vitest.environments.env.globals,
         ...globals.jquery,
         browser: "readonly"
       },
@@ -37,7 +37,7 @@ module.exports = defineConfig([
     },
     plugins: {
       import: _import,
-      jest,
+      vitest,
       "jsx-a11y": jsxA11Y,
       react,
       "react-hooks": reactHooks
@@ -132,7 +132,7 @@ module.exports = defineConfig([
             {
               name: "chai",
               message:
-                "Use expect from @playwright/test for browser tests, or from the Jest globals for Jest tests."
+                "Use expect from @playwright/test for browser tests, or from the Vitest globals for unit tests."
             }
           ]
         }

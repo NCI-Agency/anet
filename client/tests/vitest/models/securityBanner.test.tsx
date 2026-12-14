@@ -1,8 +1,8 @@
 import { render, screen } from "@testing-library/react"
+import AppContext from "components/AppContext"
+import PollingContext from "components/PollingContext"
+import SecurityBanner from "components/SecurityBanner"
 import { BrowserRouter } from "react-router"
-import AppContext from "../../../src/components/AppContext"
-import PollingContext from "../../../src/components/PollingContext"
-import SecurityBanner from "../../../src/components/SecurityBanner"
 
 const Wrapper = connection => {
   const currentUser = {}
