@@ -21,7 +21,7 @@ module.exports = defineConfig([
   {
     settings: {
       react: {
-        version: "18"
+        version: "19"
       }
     },
     languageOptions: {

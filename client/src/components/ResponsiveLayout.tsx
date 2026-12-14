@@ -112,8 +112,8 @@ const ResponsiveLayout = ({ pageProps }: ResponsiveLayoutProps) => {
   }
 
   return (
-    <ResponsiveLayoutContext.Provider value={layoutContext}>
-      <PollingContext.Provider value={pollingContext}>
+    <ResponsiveLayoutContext value={layoutContext}>
+      <PollingContext value={pollingContext}>
         <div style={anetContainer} className="anet">
           <TopBar
             handleTopbarHeight={handleTopbarHeight}
@@ -146,8 +146,8 @@ const ResponsiveLayout = ({ pageProps }: ResponsiveLayoutProps) => {
             </Element>
           </div>
         </div>
-      </PollingContext.Provider>
-    </ResponsiveLayoutContext.Provider>
+      </PollingContext>
+    </ResponsiveLayoutContext>
   )
 
   function handleTopbarHeight(topbarHeight) {

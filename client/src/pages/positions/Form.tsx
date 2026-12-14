@@ -196,7 +196,6 @@ const PositionForm = ({
 
   return (
     <Formik
-      enableReinitialize
       onSubmit={onSubmit}
       validationSchema={Position.yupSchema}
       initialValues={initialValues}
@@ -266,7 +265,7 @@ const PositionForm = ({
         const locationFilters = Location.getPositionLocationFilters()
 
         return (
-          <AttachmentContext.Provider value={values}>
+          <AttachmentContext value={values}>
             <div>
               <NavigationWarning isBlocking={dirty && !isSubmitting} />
               <MessagesWithConflict
@@ -580,7 +579,7 @@ const PositionForm = ({
                 </div>
               </Form>
             </div>
-          </AttachmentContext.Provider>
+          </AttachmentContext>
         )
       }}
     </Formik>

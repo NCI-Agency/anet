@@ -163,7 +163,6 @@ const LocationForm = ({
 
   return (
     <Formik
-      enableReinitialize
       onSubmit={onSubmit}
       validationSchema={Location.yupSchema}
       initialValues={{
@@ -210,7 +209,7 @@ const LocationForm = ({
         }
 
         return (
-          <AttachmentContext.Provider value={values}>
+          <AttachmentContext value={values}>
             <div>
               <NavigationWarning isBlocking={dirty && !isSubmitting} />
               <MessagesWithConflict
@@ -491,7 +490,7 @@ const LocationForm = ({
                 </div>
               </Form>
             </div>
-          </AttachmentContext.Provider>
+          </AttachmentContext>
         )
 
         function updateCoordinateFields(latLng) {
