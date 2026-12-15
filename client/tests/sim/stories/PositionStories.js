@@ -3,7 +3,7 @@ import Model from "components/Model"
 import _isEmpty from "lodash/isEmpty"
 import { Location, Person, Position, PositionRole } from "models"
 import moment from "moment"
-import { admins } from "../scenarios/users/userTypes"
+import { admins, advisors } from "../scenarios/users/userTypes"
 import {
   createEmailAddresses,
   createHtmlParagraphs,
@@ -11,9 +11,9 @@ import {
   getRandomObject,
   getUserInfo,
   identity,
+  pickRandom,
   populate,
-  runGQL,
-  specialUser
+  runGQL
 } from "../simutils"
 
 /**
@@ -53,51 +53,69 @@ async function getPosition(user, uuid) {
   ).data.position
 }
 
-async function listOrganizations(user) {
-  const totalCount = (
+const POSITION_FIELDS = `
+  uuid
+  updatedAt
+  name
+  code
+  status
+  type
+  role
+  location {
+    uuid
+  }
+  associatedPositions {
+    uuid
+    name
+  }
+  organization {
+    uuid
+  }
+  person {
+    uuid
+  }
+`
+
+/**
+ * Gets a position as it is now, with the fields needed to update it
+ */
+async function getPositionForUpdate(user, uuid) {
+  return (
     await runGQL(user, {
       query: `
-      query ($organizationsQuery: OrganizationSearchQueryInput) {
-        organizationList(query: $organizationsQuery) {
-          totalCount
+      query ($uuid: String!) {
+        position(uuid: $uuid) {
+          ${POSITION_FIELDS}
         }
       }
     `,
-      variables: {
-        organizationsQuery: {
-          pageNum: 0,
-          pageSize: 1,
-          status: Model.STATUS.ACTIVE
-        }
-      }
+      variables: { uuid }
     })
-  ).data.organizationList.totalCount
-  let organizations = null
-  if (totalCount > 0) {
-    const random = faker.number.int({ max: totalCount - 1 })
-    organizations = (
-      await runGQL(user, {
-        query: `
-        query ($organizationsQuery: OrganizationSearchQueryInput) {
-          organizationList(query: $organizationsQuery) {
-            list {
-              uuid
-              shortName
-            }
-          }
-        }
-      `,
-        variables: {
-          organizationsQuery: {
-            pageNum: random,
-            pageSize: 1,
-            status: Model.STATUS.ACTIVE
-          }
-        }
-      })
-    ).data.organizationList.list
+  ).data.position
+}
+
+const isSimAdmin = person =>
+  (person?.users ?? []).some(u => admins.includes(u.domainUsername))
+
+const isSimUser = person =>
+  (person?.users ?? []).some(u => advisors.includes(u.domainUsername))
+
+/**
+ * Gives a random active organization of the user's own tenant
+ */
+async function getRandomOrganization(user, fields = "uuid shortName") {
+  const { tenantUuid } = await getUserInfo(user)
+  const organization = await getRandomObject(
+    "organizations",
+    { status: Model.STATUS.ACTIVE },
+    `${fields} ownerTenant { uuid }`,
+    o => o.ownerTenant?.uuid !== tenantUuid
+  )
+  if (!organization) {
+    return null
   }
-  return organizations
+  const { ownerTenant, ...organizationOnly } = organization
+  return organizationOnly
 }
 
 /**
@@ -111,7 +129,7 @@ function randomPositionTemplate(organizations) {
     status: () =>
       fuzzy.withProbability(0.9) ? Model.STATUS.ACTIVE : Model.STATUS.INACTIVE,
     person: identity,
-    organization: () => faker.helpers.arrayElement(organizations),
+    organization: () => pickRandom(organizations),
     name: () => faker.person.jobTitle(),
     location: identity,
     role: () => getPositionRole(),
@@ -148,13 +166,15 @@ const _createPosition = async function (user) {
   const position = Position.filterClientSideFields(new Position())
   const code = faker.lorem.slug()
   // Positions can only be created in organizations of the user's own tenant
-  const { tenantUuid } = await getUserInfo(user)
-  const { ownerTenant, ...organization } = await getRandomObject(
-    "organizations",
-    {},
-    "uuid ownerTenant { uuid } emailAddresses { network address }",
-    organization => organization.ownerTenant?.uuid !== tenantUuid
+  const { tenantUuid, isPlatformAdmin } = await getUserInfo(user)
+  const organization = await getRandomOrganization(
+    user,
+    "uuid emailAddresses { network address }"
   )
+  if (!organization) {
+    console.debug("No organization to create a position in")
+    return "(nop)"
+  }
   const location = await getRandomObject("locations", {
     type: Location.LOCATION_TYPES.POINT_LOCATION
   })
@@ -208,17 +228,18 @@ const _createPosition = async function (user) {
     })
   ).data.createPosition
 
-  // Put a person in this position
+  // Put a person of the user's own tenant in this position; the administrators the simulator uses
+  // must keep theirs
   const person = await getRandomObject(
     "people",
     {},
-    "uuid familyName givenName user tenant { uuid } users { domainUsername }",
-    // Users can only have a position in their own tenant, and the administrators the simulator
-    // uses must keep theirs
+    "uuid familyName givenName ownerTenant { uuid } users { domainUsername }",
     randomObject =>
-      (randomObject.user && randomObject.tenant?.uuid !== tenantUuid) ||
-      (randomObject.users ?? []).some(u => admins.includes(u.domainUsername))
+      randomObject.ownerTenant?.uuid !== tenantUuid || isSimAdmin(randomObject)
   )
+  if (!person) {
+    return createdPosition
+  }
   const primary = faker.datatype.boolean(0.75)
   const fullName = Person.fullName(person)
   console.debug(
@@ -242,7 +263,11 @@ const _createPosition = async function (user) {
   // Update the position history
   const assignedPosition = await getPosition(user, createdPosition.uuid)
   const firstHistoryItem = assignedPosition.previousPeople[0]
-  if (firstHistoryItem.person.previousPositions.length <= 1) {
+  // Only platform administrators can change the history
+  if (
+    isPlatformAdmin &&
+    firstHistoryItem.person.previousPositions.length <= 1
+  ) {
     // Set startTime back by a year
     firstHistoryItem.startTime = moment(firstHistoryItem.startTime).subtract(
       1,
@@ -250,16 +275,20 @@ const _createPosition = async function (user) {
     )
     // This next mutation could fail because of history conflicts, but we don't care (much)
     console.debug(`Updating position history for ${position.name.green}`)
-    await runGQL(user, {
-      query: `
+    try {
+      await runGQL(user, {
+        query: `
         mutation ($position: PositionInput!) {
           updatePositionHistory(position: $position)
         }
       `,
-      variables: {
-        position: assignedPosition
-      }
-    })
+        variables: {
+          position: assignedPosition
+        }
+      })
+    } catch (e) {
+      console.debug("Position history not updated")
+    }
   }
   return assignedPosition
 }
@@ -313,41 +342,7 @@ const _deactivatePosition = async function (user) {
   })
 
   if (position) {
-    position = (
-      await runGQL(user, {
-        query: `
-        query {
-          position (uuid:"${position.uuid}") {
-            uuid
-            name
-            code
-            status
-            type
-            location {
-              uuid
-            }
-            associatedPositions {
-              uuid
-              name
-              person {
-                uuid
-                familyName
-                givenName
-                rank
-              }
-            }
-            organization {
-              uuid
-            }
-            person {
-              uuid
-            }
-          }
-        }
-      `,
-        variables: {}
-      })
-    ).data.position
+    position = await getPositionForUpdate(user, position.uuid)
     position.status = Model.STATUS.INACTIVE
 
     console.debug(`Removing position of ${position.name.green}`)
@@ -379,42 +374,11 @@ const updatePosition = async function (user) {
   if (position) {
     console.debug(`Updating position of ${position.name.green}`)
 
-    const organizations = await listOrganizations(user)
-    position = (
-      await runGQL(user, {
-        query: `
-        query {
-          position (uuid:"${position.uuid}") {
-            uuid
-            name
-            code
-            status
-            type
-            location {
-              uuid
-            }
-            associatedPositions {
-              uuid
-              name
-              person {
-                uuid
-                familyName
-                givenName
-                rank
-              }
-            }
-            organization {
-              uuid
-            }
-            person {
-              uuid
-            }
-          }
-        }
-      `,
-        variables: {}
-      })
-    ).data.position
+    const organization = await getRandomOrganization(user)
+    const organizations = organization
+      ? [organization]
+      : [position.organization]
+    position = await getPositionForUpdate(user, position.uuid)
 
     const positionGenerator = await populate(
       position,
@@ -450,37 +414,26 @@ const updatePosition = async function (user) {
  * @param {*} user  The user to do the assignment
  */
 const putPersonInPosition = async function (user) {
-  const persons = (
-    await runGQL(user, {
-      query: `
-      query ($peopleQuery: PersonSearchQueryInput) {
-        personList(query: $peopleQuery) {
-          list {
-            uuid
-            familyName
-            givenName
-            position {
-              uuid
-            }
-          }
-        }
-      }
-    `,
-      variables: {
-        peopleQuery: {
-          pageNum: 0,
-          pageSize: 0
-        }
-      }
-    })
-  ).data.personList.list.filter(p => !p.position)
+  // People and positions of the user's own tenant only; the administrators the simulator uses
+  // keep their position
+  const { tenantUuid } = await getUserInfo(user)
+  const person = await getRandomObject(
+    "people",
+    { status: Model.STATUS.ACTIVE },
+    "uuid familyName givenName ownerTenant { uuid } position { uuid } users { domainUsername }",
+    p => p.position || p.ownerTenant?.uuid !== tenantUuid || isSimUser(p)
+  )
   const position = await getRandomPosition(user, {
     isFilled: false,
+    status: Model.STATUS.ACTIVE,
     type: [Position.TYPE.REGULAR]
   })
-  const person = faker.helpers.arrayElement(persons)
 
-  if (!position) {
+  // The cached list may be outdated
+  const isFilled =
+    position && !!(await getPositionForUpdate(user, position.uuid))?.person
+
+  if (!position || isFilled) {
     console.debug("No positions to fill available")
     return "(nop)"
   } else if (!person) {
@@ -510,46 +463,17 @@ const putPersonInPosition = async function (user) {
 }
 
 const deletePersonFromPosition = async function (user) {
-  const positions = (
-    await runGQL(user, {
-      query: `
-      query ($positionsQuery: PositionSearchQueryInput) {
-        positionList(query: $positionsQuery) {
-          list {
-            uuid
-            name
-            type
-            person {
-              familyName
-              givenName
-              users {
-                domainUsername
-              }
-            }
-          }
-        }
-      }
-    `,
-      variables: {
-        positionsQuery: {
-          pageNum: 0,
-          pageSize: 0,
-          isFilled: true,
-          type: [Position.TYPE.REGULAR]
-        }
-      }
-    })
-  ).data.positionList.list.filter(
-    p =>
-      p.person &&
-      !(p.person.users ?? []).some(
-        u => u.domainUsername === specialUser.name
-      ) &&
-      p.type !== Position.TYPE.PLATFORM_ADMINISTRATOR
+  const position = await getRandomPosition(
+    user,
+    { isFilled: true, type: [Position.TYPE.REGULAR] },
+    "uuid name person { familyName givenName users { domainUsername } }",
+    p => !p.person || isSimUser(p.person)
   )
-  const position = faker.helpers.arrayElement(positions)
+  // The cached list may be outdated
+  const isFilled =
+    position && !!(await getPositionForUpdate(user, position.uuid))?.person
 
-  if (position) {
+  if (position && isFilled) {
     const fullName = Person.fullName(position.person)
     console.debug(
       `Removing ${fullName.green} from position of ${position.name.green}`
@@ -579,56 +503,28 @@ const deletePersonFromPosition = async function (user) {
  * @param {*} user The user to do the association
  */
 const updateAssociatedPosition = async function (user) {
-  async function listPositions(type) {
-    return (
-      await runGQL(user, {
-        query: `
-        query ($positionsQuery: PositionSearchQueryInput) {
-          positionList(query: $positionsQuery) {
-            list {
-              associatedPositions {
-                uuid
-              }
-              code
-              name
-              organization {
-                uuid
-                shortName
-                longName
-                identificationCode
-              }
-              status
-              type
-              role
-              uuid
-            }
-          }
-        }
-      `,
-        variables: {
-          positionsQuery: {
-            pageNum: 0,
-            pageSize: 0,
-            isFilled: faker.datatype.boolean(),
-            type: [type]
-          }
-        }
-      })
-    ).data.positionList.list
-  }
-
-  // for now just take a random position and do not take the organization level into account
-  const interlocutorPosition = faker.helpers.arrayElement(
-    listPositions(Position.TYPE.REGULAR)
+  const variables = () => ({
+    isFilled: faker.datatype.boolean(),
+    type: [Position.TYPE.REGULAR]
+  })
+  // for now just take a random position and do not take the organization level into account;
+  // the counterpart can be a position of any tenant, the position that is changed is one of the
+  // user's own tenant
+  const interlocutorPosition = await getRandomObject(
+    "positions",
+    variables(),
+    "uuid name"
   )
-  const advisorPosition = faker.helpers.arrayElement(
-    listPositions(Position.TYPE.REGULAR)
-  )
-
+  const randomPosition = await getRandomPosition(user, variables())
+  const advisorPosition =
+    randomPosition && (await getPositionForUpdate(user, randomPosition.uuid))
   if (
     interlocutorPosition &&
     advisorPosition &&
-    interlocutorPosition.uuid !== advisorPosition.uuid
+    interlocutorPosition.uuid !== advisorPosition.uuid &&
+    !advisorPosition.associatedPositions.some(
+      ap => ap.uuid === interlocutorPosition.uuid
+    )
   ) {
     console.debug(
       `Associating advisor position ${advisorPosition.name.green} with ${interlocutorPosition.name.green}`
@@ -666,51 +562,16 @@ const updateAssociatedPosition = async function (user) {
  * @param {*} user The user to do the association
  */
 const removeAssociatedPosition = async function (user) {
-  const type = Position.TYPE.REGULAR
-  const query = `
-    query ($positionsQuery: PositionSearchQueryInput) {
-      positionList(query: $positionsQuery) {
-        list {
-          associatedPositions {
-            uuid
-            name
-          }
-          code
-          name
-          organization {
-            uuid
-            shortName
-            longName
-            identificationCode
-          }
-          status
-          type
-          role
-          uuid
-        }
-      }
-    }
-  `
-  const positions = (
-    await runGQL(user, {
-      query,
-      variables: {
-        positionsQuery: {
-          pageNum: 0,
-          pageSize: 0,
-          isFilled: faker.datatype.boolean(),
-          type: [type]
-        }
-      }
-    })
-  ).data.positionList.list
-
   // for now just take a random position and do not take the organization level into account
-  const position = faker.helpers.arrayElement(
-    positions.filter(p => p.associatedPositions && p.associatedPositions.length)
+  const randomPosition = await getRandomPosition(
+    user,
+    { isFilled: faker.datatype.boolean(), type: [Position.TYPE.REGULAR] },
+    "uuid name associatedPositions { uuid }",
+    p => _isEmpty(p.associatedPositions)
   )
-
-  if (position) {
+  const position =
+    randomPosition && (await getPositionForUpdate(user, randomPosition.uuid))
+  if (position && !_isEmpty(position.associatedPositions)) {
     const associatedPosition = faker.helpers.arrayElement(
       position.associatedPositions
     )
@@ -789,47 +650,22 @@ const deletePosition = async function (user, grow) {
   return _deactivatePosition(user)
 }
 
-async function getRandomPosition(user, variables) {
-  const positionsQuery = Object.assign({}, variables, {
-    pageNum: 0,
-    pageSize: 1
-  })
-  const totalCount = (
-    await runGQL(user, {
-      query: `
-      query ($positionsQuery: PositionSearchQueryInput) {
-        positionList(query: $positionsQuery) {
-          totalCount
-        }
-      }
-    `,
-      variables: {
-        positionsQuery
-      }
-    })
-  ).data.positionList.totalCount
-  let positions = null
-  if (totalCount > 0) {
-    positionsQuery.pageNum = faker.number.int({ max: totalCount - 1 })
-    positions = (
-      await runGQL(user, {
-        query: `
-        query ($positionsQuery: PositionSearchQueryInput) {
-          positionList(query: $positionsQuery) {
-            list {
-              uuid,
-              name
-            }
-          }
-        }
-      `,
-        variables: {
-          positionsQuery
-        }
-      })
-    ).data.positionList.list
-  }
-  return _isEmpty(positions) ? null : positions[0]
+/**
+ * Gives a random position of the user's own tenant that matches the search variables
+ */
+async function getRandomPosition(
+  user,
+  variables,
+  fields = "uuid name",
+  ignoreCallback = position => false
+) {
+  const { tenantUuid } = await getUserInfo(user)
+  return getRandomObject(
+    "positions",
+    variables,
+    `${fields} organization { ownerTenant { uuid } }`,
+    p => p.organization?.ownerTenant?.uuid !== tenantUuid || ignoreCallback(p)
+  )
 }
 
 export {

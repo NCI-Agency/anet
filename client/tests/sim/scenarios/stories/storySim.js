@@ -63,7 +63,7 @@ const stories = [
     name: "Update person",
     frequency: 1 / 10,
     runnable: updatePerson,
-    userTypes: ["existingSuperuser"]
+    userTypes: ["existingAdmin"]
   },
   {
     name: "Delete person",
@@ -71,7 +71,7 @@ const stories = [
     mean: 125,
     stddev: 10,
     runnable: deletePerson,
-    userTypes: ["existingSuperuser"]
+    userTypes: ["existingAdmin"]
   },
   {
     name: "Create organization",

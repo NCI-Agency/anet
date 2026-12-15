@@ -5,6 +5,7 @@ import { countries, getCountryCode } from "countries-list"
 import _isEmpty from "lodash/isEmpty"
 import { Location, Person } from "models"
 import Settings from "settings"
+import { advisors } from "../scenarios/users/userTypes"
 import {
   createEmailAddresses,
   createHtmlParagraphs,
@@ -205,70 +206,74 @@ const _createPerson = async function (user, isUser, status) {
   ).data.createPerson
 }
 
-const updatePerson = async function (user) {
-  const totalCount = (
-    await runGQL(user, {
-      query: `
-      query {
-        personList(query: {
-          pageNum: 0,
-          pageSize: 1,
-          status: ${Model.STATUS.ACTIVE}
-        }) {
-          totalCount
-        }
-      }
-    `,
-      variables: {}
-    })
-  ).data.personList.totalCount
-  if (totalCount === 0) {
+const PERSON_FIELDS = `
+  uuid
+  updatedAt
+  biography
+  country {
+    uuid
+  }
+  endOfTourDate
+  gender
+  familyName
+  givenName
+  user
+  users {
+    uuid
+    domainUsername
+  }
+  phoneNumber {
+    type
+    details
+  }
+  rank
+  status
+  tenant {
+    uuid
+  }
+`
+
+/**
+ * Gives a random active person of the user's own tenant, as they are now. The users the simulator
+ * acts as are left out.
+ */
+async function getRandomPersonForUpdate(
+  user,
+  ignoreCallback = person => false
+) {
+  const { tenantUuid } = await getUserInfo(user)
+  const randomPerson = await getRandomObject(
+    "people",
+    { status: Model.STATUS.ACTIVE },
+    "uuid ownerTenant { uuid } position { uuid } users { domainUsername }",
+    p =>
+      p.ownerTenant?.uuid !== tenantUuid ||
+      (p.users ?? []).some(u => advisors.includes(u.domainUsername)) ||
+      ignoreCallback(p)
+  )
+  if (!randomPerson) {
     return null
   }
-  const random = faker.number.int({ max: totalCount - 1 })
-  const people = (
+  return (
     await runGQL(user, {
       query: `
-      query {
-        personList(query: {
-          pageNum: ${random},
-          pageSize: 1,
-          status: ${Model.STATUS.ACTIVE}
-        }) {
-          list {
-            uuid
-            biography
-            country {
-              uuid
-            }
-            endOfTourDate
-            gender
-            familyName
-            givenName
-            user
-            users {
-              uuid
-              domainUsername
-            }
-            phoneNumber {
-              type
-              details
-            }
-            rank
-            role
-            status
-            tenant {
-              uuid
-            }
-          }
+      query ($uuid: String!) {
+        person(uuid: $uuid) {
+          ${PERSON_FIELDS}
         }
       }
     `,
-      variables: {}
+      variables: { uuid: randomPerson.uuid }
     })
-  ).data.personList.list
+  ).data.person
+}
 
-  const person = people && people[0]
+const updatePerson = async function (user) {
+  const person = await getRandomPersonForUpdate(user)
+  if (!person) {
+    console.debug("No person to update")
+    return null
+  }
   const personGenerator = await populate(
     person,
     modifiedPerson(getLocale(person.country))
@@ -295,68 +300,8 @@ const updatePerson = async function (user) {
 }
 
 const _deletePerson = async function (user) {
-  const totalCount = (
-    await runGQL(user, {
-      query: `
-      query {
-        personList(query: {
-          pageNum: 0,
-          pageSize: 1,
-          status: ${Model.STATUS.ACTIVE}
-      }) {
-        totalCount
-      }
-    }
-  `,
-      variables: {}
-    })
-  ).data.personList.totalCount
-  if (totalCount === 0) {
-    return null
-  }
-  let person
-  for (let i = 0; i < Math.max(totalCount, 10); i++) {
-    const random = faker.number.int({ max: totalCount - 1 })
-    const people = (
-      await runGQL(user, {
-        query: `
-        query {
-          personList(query: {
-            pageNum: ${random},
-            pageSize: 1,
-            status: ${Model.STATUS.ACTIVE}
-        }) {
-          list {
-            uuid
-            familyName
-            givenName
-            biography
-            country {
-              uuid
-            }
-            endOfTourDate
-            gender
-            phoneNumber {
-              type
-              details
-            }
-            rank
-            status
-            position {
-              uuid
-            }
-          }
-        }
-      }
-    `,
-        variables: {}
-      })
-    ).data.personList.list.filter(p => !p.position)
-    person = people && people[0]
-    if (person) {
-      break
-    }
-  }
+  // Only possible if the person has been removed from their position
+  const person = await getRandomPersonForUpdate(user, p => p.position)
   if (person) {
     person.status = Model.STATUS.INACTIVE
 

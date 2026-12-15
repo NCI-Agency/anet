@@ -94,11 +94,12 @@ async function runTask(buildup, user, n) {
   }
 }
 
-async function runTasks(buildup, user, nrOfParallelTasks) {
+// Every parallel task acts as a user of its own, so the data is spread over their tenants
+async function runTasks(buildup, userType, nrOfParallelTasks) {
   await Promise.all(
     Array(nrOfParallelTasks)
       .keys()
-      .map(n => runTask(buildup, user, n + 1))
+      .map(async n => runTask(buildup, await userType.userFunction(), n + 1))
   )
 }
 
@@ -115,10 +116,9 @@ async function runBuildup(scenario) {
     const userTypeName = faker.helpers.arrayElement(buildup.userTypes)
     const userType = scenario.userTypes.find(d => d.name === userTypeName)
     if (userType) {
-      const user = await userType.userFunction()
       await sleep(buildup.preDelay)
       const nrOfParallelTasks = buildup.nrOfParallelTasks ?? 1
-      await runTasks(buildup, user, nrOfParallelTasks)
+      await runTasks(buildup, userType, nrOfParallelTasks)
     }
   })
 
@@ -204,21 +204,30 @@ async function runStories(scenario, cycle, runningTime) {
           run.statistics.sumVar += Math.pow(delay - run.period, 2)
 
           if (user) {
-            if (story.mean && story.stddev) {
-              // Compute the Cumulative Distribution Function for the 'grow' function.
-              // The 'grow' function advises to grow the input count (true) or not (false).
-              // For example if a 'createPerson' story would pass in the number of persons,
-              // then it should only execute if grow returns true. And on the other hand if
-              // a 'deletePerson' story would pass in the number of persons, it should
-              // only execute if grow returns false (i.e. not grow is shrink).
-              const cdf = normalCDF(story.mean, story.stddev)
-              const grow = function (x) {
-                const p = cdf(x)
-                return !fuzzy.withProbability(p)
+            try {
+              if (story.mean && story.stddev) {
+                // Compute the Cumulative Distribution Function for the 'grow' function.
+                // The 'grow' function advises to grow the input count (true) or not (false).
+                // For example if a 'createPerson' story would pass in the number of persons,
+                // then it should only execute if grow returns true. And on the other hand if
+                // a 'deletePerson' story would pass in the number of persons, it should
+                // only execute if grow returns false (i.e. not grow is shrink).
+                const cdf = normalCDF(story.mean, story.stddev)
+                const grow = function (x) {
+                  const p = cdf(x)
+                  return !fuzzy.withProbability(p)
+                }
+                jsonResult = await story.runnable(user, grow)
+              } else {
+                jsonResult = await story.runnable(user)
               }
-              jsonResult = await story.runnable(user, grow)
-            } else {
-              jsonResult = await story.runnable(user)
+            } catch (e) {
+              // One story the server refuses (e.g. across tenants) must not end the whole run
+              console.log(
+                colors.red(`${user.name} failed to perform ${story.name}: ${e}`)
+              )
+              process.exitCode = 1
+              return
             }
             console.log(
               `${user.name}`.blue +

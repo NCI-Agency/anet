@@ -1,5 +1,6 @@
 import { faker } from "@faker-js/faker"
 import fetch from "cross-fetch"
+import _isEmpty from "lodash/isEmpty"
 import { Position } from "models"
 import moment from "moment"
 import Settings from "settings"
@@ -364,6 +365,13 @@ function getCache(cacheObject, key) {
   return cacheObject[key]
 }
 
+/**
+ * Gives a random element of the list, or undefined when the list is empty.
+ */
+export function pickRandom(list) {
+  return _isEmpty(list) ? undefined : faker.helpers.arrayElement(list)
+}
+
 export async function getRandomObject(
   type,
   variables = {},
@@ -436,8 +444,9 @@ export async function getRandomObject(
 const userInfoCache = {}
 
 /**
- * Returns the uuid of the tenant the user belongs to (and so acts for), and whether the user is a
- * platform administrator, who is not limited to that tenant when creating users.
+ * Returns the uuid of the user's person, the uuid of the tenant the user belongs to (and so acts
+ * for), and whether the user is a platform administrator, who is not limited to that tenant when
+ * creating users.
  */
 export async function getUserInfo(user) {
   if (!userInfoCache[user.name]) {
@@ -448,6 +457,7 @@ export async function getUserInfo(user) {
       })
     ).data.me
     userInfoCache[user.name] = {
+      personUuid: me?.uuid,
       tenantUuid: me?.tenant?.uuid,
       isPlatformAdmin:
         me?.position?.type === Position.TYPE.PLATFORM_ADMINISTRATOR

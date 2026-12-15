@@ -22,7 +22,8 @@ const getRandomPerson = async function (isUser, tenantUuid) {
   )
 }
 
-async function getAuthorizedMembers() {
+// Sensitive information can only be shared within the report's own tenant
+async function getAuthorizedMembers(tenantUuid) {
   const authorizedMemberTypes = {
     authorizationGroups: {
       status: Model.STATUS.ACTIVE,
@@ -32,6 +33,13 @@ async function getAuthorizedMembers() {
     people: { status: Model.STATUS.ACTIVE, pendingVerification: false },
     positions: { status: Model.STATUS.ACTIVE }
   }
+  const tenantFields = {
+    positions: "uuid organization { ownerTenant { uuid } }"
+  }
+  const getTenantUuid = (type, object) =>
+    type === "positions"
+      ? object.organization?.ownerTenant?.uuid
+      : object.ownerTenant?.uuid
   const nrOfAuthorizedMembers = faker.number.int({ min: 1, max: 5 })
   const authorizedMembers = []
   const authorizedMemberUuids = new Set()
@@ -41,7 +49,9 @@ async function getAuthorizedMembers() {
     )
     const authorizedMember = await getRandomObject(
       authorizedMemberType,
-      authorizedMemberTypes[authorizedMemberType]
+      authorizedMemberTypes[authorizedMemberType],
+      tenantFields[authorizedMemberType] ?? "uuid ownerTenant { uuid }",
+      object => getTenantUuid(authorizedMemberType, object) !== tenantUuid
     )
     if (
       authorizedMember?.uuid &&
@@ -89,10 +99,11 @@ async function populateReport(user, report, args) {
     ])
   }
 
+  // Authors must belong to the tenant that owns the report
+  const { tenantUuid } = await getUserInfo(user)
+
   async function getAttendees(engagementDate) {
     let reportPeople = []
-    // Authors must belong to the tenant that owns the report
-    const { tenantUuid } = await getUserInfo(user)
     const author = await getRandomPerson(true, tenantUuid)
     if (author) {
       reportPeople.push({
@@ -218,7 +229,7 @@ async function populateReport(user, report, args) {
     reportSensitiveInformation: async () => ({
       text: await createHtmlParagraphs()
     }),
-    authorizedMembers: async () => await getAuthorizedMembers(),
+    authorizedMembers: async () => await getAuthorizedMembers(tenantUuid),
     state,
     allTenants,
     tenants,
@@ -274,6 +285,11 @@ const createReport = async function (user, grow, args) {
 }
 
 const updateDraftReport = async function (user) {
+  const { personUuid } = await getUserInfo(user)
+  if (!personUuid) {
+    console.debug(`${user.name} is not a person in ANET`)
+    return null
+  }
   const totalCount = (
     await runGQL(user, {
       query: `
@@ -282,7 +298,7 @@ const updateDraftReport = async function (user) {
           pageNum: 0,
           pageSize: 1,
           state: ${Report.STATE.DRAFT},
-          authorUuid: "${user.person.uuid}"
+          authorUuid: "${personUuid}"
         }) {
           totalCount
         }
@@ -303,7 +319,7 @@ const updateDraftReport = async function (user) {
           pageNum: ${random},
           pageSize: 1,
           state: ${Report.STATE.DRAFT},
-          authorUuid: "${user.person.uuid}"
+          authorUuid: "${personUuid}"
         }) {
           list {
             uuid
@@ -346,6 +362,11 @@ const updateDraftReport = async function (user) {
 }
 
 const submitDraftReport = async function (user) {
+  const { personUuid } = await getUserInfo(user)
+  if (!personUuid) {
+    console.debug(`${user.name} is not a person in ANET`)
+    return null
+  }
   const totalCount = (
     await runGQL(user, {
       query: `
@@ -354,7 +375,7 @@ const submitDraftReport = async function (user) {
           pageNum: 0,
           pageSize: 1,
           state: ${Report.STATE.DRAFT},
-          authorUuid: "${user.person.uuid}"
+          authorUuid: "${personUuid}"
         }) {
           totalCount
         }
@@ -375,7 +396,7 @@ const submitDraftReport = async function (user) {
           pageNum: ${random},
           pageSize: 1,
           state: ${Report.STATE.DRAFT},
-          authorUuid: "${user.person.uuid}"
+          authorUuid: "${personUuid}"
         }) {
           list {
             uuid
@@ -386,20 +407,25 @@ const submitDraftReport = async function (user) {
       variables: {}
     })
   ).data.reportList.list
-  const report = _isEmpty(reports) && reports[0]
+  const report = !_isEmpty(reports) && reports[0]
   if (!report) {
     return null
   }
 
   return (
     await runGQL(user, {
-      query: "mutation($uuid: String!) { submitReport(uuid: $uuid) { uuid } }",
+      query: "mutation($uuid: String!) { submitReport(uuid: $uuid) }",
       variables: { uuid: report.uuid }
     })
   ).data.submitReport
 }
 
 const approveReport = async function (user) {
+  const { personUuid } = await getUserInfo(user)
+  if (!personUuid) {
+    console.debug(`${user.name} is not a person in ANET`)
+    return null
+  }
   const totalCount = (
     await runGQL(user, {
       query: `
@@ -407,7 +433,7 @@ const approveReport = async function (user) {
         reportList(query: {
           pageNum: 0,
           pageSize: 1,
-          pendingApprovalOf: "${user.person.uuid}"
+          pendingApprovalOf: "${personUuid}"
         }) {
           totalCount
         }
@@ -427,7 +453,7 @@ const approveReport = async function (user) {
         reportList(query: {
           pageNum: ${random},
           pageSize: 1,
-          pendingApprovalOf: "${user.person.uuid}"
+          pendingApprovalOf: "${personUuid}"
         }) {
           list {
             uuid
@@ -438,15 +464,14 @@ const approveReport = async function (user) {
       variables: {}
     })
   ).data.reportList.list
-  const report = _isEmpty(reports) && reports[0]
+  const report = !_isEmpty(reports) && reports[0]
   if (!report) {
     return null
   }
 
   return (
     await runGQL(user, {
-      query:
-        "mutation ($uuid: String!) { approveReport(uuid: $uuid) { uuid } }",
+      query: "mutation ($uuid: String!) { approveReport(uuid: $uuid) }",
       variables: { uuid: report.uuid }
     })
   ).data.approveReport

@@ -1,8 +1,9 @@
 import { faker } from "@faker-js/faker"
 
-// These are the users configured in Keycloak, which can be used to execute GQL requests
+// These are the users configured in Keycloak, which can be used to execute GQL requests; they
+// belong to different tenants, and each of them creates and changes data of their own tenant only
 const platformAdmins = ["arthur", "michael"]
-export const admins = [...platformAdmins, "mads"]
+export const admins = [...platformAdmins, "mads", "quinn"]
 const superusers = [
   ...admins,
   "andrew",
@@ -13,7 +14,8 @@ const superusers = [
   "jim",
   "rebecca"
 ]
-const advisors = [
+// All users the simulator acts as; stories leave their accounts and positions alone
+export const advisors = [
   ...superusers,
   "advisor",
   "bonny",
@@ -26,6 +28,7 @@ const advisors = [
   "lin",
   "mona",
   "nick",
+  "quentin",
   "reina",
   "reportgirl",
   "reportguy",
