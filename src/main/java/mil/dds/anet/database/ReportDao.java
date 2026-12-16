@@ -5,6 +5,7 @@ import static org.jdbi.v3.sqlobject.customizer.BindList.EmptyHandling.NULL_STRIN
 import com.google.common.collect.ObjectArrays;
 import graphql.GraphQLContext;
 import java.lang.invoke.MethodHandles;
+import java.security.Principal;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -18,7 +19,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import mil.dds.anet.AnetObjectEngine;
-import mil.dds.anet.beans.AnetEmail;
 import mil.dds.anet.beans.ApprovalStep;
 import mil.dds.anet.beans.ApprovalStep.ApprovalStepType;
 import mil.dds.anet.beans.AuthorizationGroup;
@@ -34,6 +34,7 @@ import mil.dds.anet.beans.ReportAction.ActionType;
 import mil.dds.anet.beans.ReportPerson;
 import mil.dds.anet.beans.ReportSensitiveInformation;
 import mil.dds.anet.beans.Task;
+import mil.dds.anet.beans.Tenant;
 import mil.dds.anet.beans.lists.AnetBeanList;
 import mil.dds.anet.beans.search.ReportSearchQuery;
 import mil.dds.anet.config.ApplicationContextProvider;
@@ -49,7 +50,6 @@ import mil.dds.anet.emails.ReportEmail;
 import mil.dds.anet.emails.ReportPublishedEmail;
 import mil.dds.anet.search.pg.PostgresqlReportSearcher;
 import mil.dds.anet.threads.AnetEmailWorker;
-import mil.dds.anet.utils.AuthUtils;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.FkDataLoaderKey;
 import mil.dds.anet.utils.SqDataLoaderKey;
@@ -83,15 +83,18 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
           "engagementDate", "releasedAt", "state", "classification"};
   public static final String[] additionalFields = {"duration", "intent", "exsum", "locationUuid",
       "interlocutorOrganizationUuid", "atmosphere", "cancelledReason", "atmosphereDetails", "text",
-      "keyOutcomes", "nextSteps", "customFields", "eventUuid"};
+      "keyOutcomes", "nextSteps", "customFields", "eventUuid", "allTenants"};
   public static final String[] allFields =
       ObjectArrays.concat(minimalFields, additionalFields, String.class);
   public static final String TABLE_NAME = "reports";
   public static final String REPORT_FIELDS =
       DaoUtils.buildFieldAliases(TABLE_NAME, allFields, true);
 
-  public ReportDao(DatabaseHandler databaseHandler) {
+  private final PersonDao personDao;
+
+  public ReportDao(DatabaseHandler databaseHandler, PersonDao personDao) {
     super(databaseHandler);
+    this.personDao = personDao;
   }
 
   @Transactional
@@ -118,15 +121,15 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
     final Handle handle = getDbHandle();
     try {
       final String sql = "/* insertReport */ INSERT INTO reports "
-          + "(uuid, state, \"createdAt\", \"updatedAt\", \"locationUuid\", intent, exsum, "
-          + "text, \"keyOutcomes\", \"nextSteps\", "
-          + "\"engagementDate\", \"releasedAt\", duration, atmosphere, \"cancelledReason\", "
-          + "\"atmosphereDetails\", \"advisorOrganizationUuid\", "
-          + "\"interlocutorOrganizationUuid\", \"customFields\", \"classification\", \"eventUuid\") VALUES "
-          + "(:uuid, :state, :createdAt, :updatedAt, :locationUuid, :intent, "
-          + ":exsum, :reportText, :keyOutcomes, :nextSteps, :engagementDate, :releasedAt, "
-          + ":duration, :atmosphere, :cancelledReason, :atmosphereDetails, :advisorOrgUuid, "
-          + ":interlocutorOrgUuid, :customFields, :classification, :eventUuid)";
+          + "(uuid, state, \"createdAt\", \"updatedAt\", \"locationUuid\", intent, exsum, text, "
+          + "\"keyOutcomes\", \"nextSteps\", \"engagementDate\", \"releasedAt\", duration, "
+          + "atmosphere, \"cancelledReason\", \"atmosphereDetails\", \"advisorOrganizationUuid\", "
+          + "\"interlocutorOrganizationUuid\", \"customFields\", \"classification\", "
+          + "\"eventUuid\", \"allTenants\") VALUES "
+          + "(:uuid, :state, :createdAt, :updatedAt, :locationUuid, :intent, :exsum, :reportText, "
+          + ":keyOutcomes, :nextSteps, :engagementDate, :releasedAt, :duration, "
+          + ":atmosphere, :cancelledReason, :atmosphereDetails, :advisorOrgUuid, "
+          + ":interlocutorOrgUuid, :customFields, :classification, :eventUuid, :allTenants)";
 
       handle.createUpdate(sql).bindBean(r)
           .bind("createdAt", DaoUtils.asLocalDateTime(r.getCreatedAt()))
@@ -164,6 +167,10 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
         rb.insertReportCommunities(r.getUuid(), r.getReportCommunities());
       }
 
+      if (!Boolean.TRUE.equals(r.getAllTenants()) && r.getTenants() != null) {
+        rb.insertTenants(r.getUuid(), r.getTenants());
+      }
+
       return r;
     } finally {
       closeDbHandle(handle);
@@ -195,6 +202,9 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
     @SqlBatch("INSERT INTO \"reportCommunities\" (\"reportUuid\", \"authorizationGroupUuid\") VALUES (:reportUuid, :uuid)")
     void insertReportCommunities(@Bind("reportUuid") String reportUuid,
         @BindBean List<AuthorizationGroup> authorizationGroups);
+
+    @SqlBatch("INSERT INTO \"reportTenants\" (\"reportUuid\", \"tenantUuid\") VALUES (:reportUuid, :uuid)")
+    void insertTenants(@Bind("reportUuid") String reportUuid, @BindBean List<Tenant> tenants);
   }
 
   @Override
@@ -203,8 +213,8 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
   }
 
   @Transactional
-  public Report getByUuid(String uuid, Person user) {
-    return getByIds(Arrays.asList(uuid), user).getFirst();
+  public Report getByUuid(String uuid, Principal principal) {
+    return getByIds(Arrays.asList(uuid), principal).getFirst();
   }
 
   @Transactional
@@ -246,8 +256,8 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
           + "\"cancelledReason\" = :cancelledReason, "
           + "\"interlocutorOrganizationUuid\" = :interlocutorOrgUuid, "
           + "\"advisorOrganizationUuid\" = :advisorOrgUuid, " + "\"customFields\" = :customFields, "
-          + "\"classification\" = :classification, \"eventUuid\" = :eventUuid "
-          + "WHERE uuid = :uuid";
+          + "\"classification\" = :classification, \"eventUuid\" = :eventUuid, "
+          + "\"allTenants\" = :allTenants WHERE uuid = :uuid";
 
       return handle.createUpdate(sql).bindBean(r)
           .bind("updatedAt", DaoUtils.asLocalDateTime(r.getUpdatedAt()))
@@ -506,17 +516,17 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
   }
 
   @Transactional
-  public List<EngagementInformation> getEngagementsBetweenCommunities(
+  public List<EngagementInformation> getEngagementsBetweenCommunities(Principal principal,
       String advisorAuthorizationGroupUuid, String interlocutorAuthorizationGroupUuid,
       boolean plannedEngagements) {
     final Handle handle = getDbHandle();
     try {
-      final Map<String, Object> sqlArgs = Map.of( // -
+      final Map<String, Object> sqlArgs = new HashMap<>(Map.of( // -
           "advisorAuthorizationGroupUuid", advisorAuthorizationGroupUuid, // -
           "interlocutorAuthorizationGroupUuid", interlocutorAuthorizationGroupUuid, // -
           "approvedState", DaoUtils.getEnumId(ReportState.APPROVED), // -
           "publishedState", DaoUtils.getEnumId(ReportState.PUBLISHED) // -
-      );
+      ));
 
       final StringBuilder sql = new StringBuilder();
 
@@ -564,6 +574,8 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
       }
       sql.append(" CURRENT_TIMESTAMP ");
 
+      applyReportsFilter(principal, "r", sql, sqlArgs);
+
       sql.append(
           "ORDER BY agroa.\"relatedObjectType\", agroa.\"relatedObjectUuid\", agroi.\"relatedObjectType\", agroi.\"relatedObjectUuid\", r.\"engagementDate\" ");
       if (plannedEngagements) {
@@ -594,23 +606,32 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
     final Map<Object, Object> keyContexts = context.getKeyContexts();
     // GraphQLContext is the same for all keys
     final GraphQLContext gqlContext = (GraphQLContext) keyContexts.get(uuids.getFirst());
-    return getByIds(uuids, DaoUtils.getUserFromContext(gqlContext));
+    return getByIds(uuids, DaoUtils.getPrincipalFromContext(gqlContext));
   }
 
-  private List<Report> getByIds(List<String> uuids, Person user) {
-    return new SelfIdBatcher(getSql(user), DaoUtils.getReportsParamsMap(user)).getByIds(uuids);
+  private List<Report> getByIds(List<String> uuids, Principal principal) {
+    final Map<String, Object> params = new HashMap<>();
+    final String sql = getSql(principal, params);
+    return new SelfIdBatcher(sql, params).getByIds(uuids);
   }
 
-  private String getSql(final Person user) {
+  private String getSql(final Principal principal, Map<String, Object> params) {
     final String selectClause = "/* getReportByUuid */ SELECT " + REPORT_FIELDS;
     final StringBuilder fromClause = new StringBuilder("FROM reports");
     final StringBuilder whereClause = new StringBuilder("WHERE reports.uuid IN ( <uuids> )");
-    // Apply a filter to restrict access to reports if necessary.
-    if (!Person.isSystemUser(user) && !AuthUtils.isAdmin(user)) {
-      whereClause.append(" AND ");
-      whereClause.append(DaoUtils.getReportsWhereClause());
-    }
+    applyReportsFilter(principal, "reports", whereClause, params);
     return "%s %s %s".formatted(selectClause, fromClause, whereClause);
+  }
+
+  private void applyReportsFilter(Principal principal, String tableName, StringBuilder sql,
+      Map<String, Object> sqlArgs) {
+    // Apply a filter to restrict access to reports if necessary.
+    if (principal == null || DaoUtils.isAccessToken(principal)
+        || principal instanceof Person user && !Person.isSystemUser(user)) {
+      sql.append(" AND ");
+      sql.append(DaoUtils.getReportsWhereClause(principal, tableName));
+      sqlArgs.putAll(DaoUtils.getReportsParamsMap(principal));
+    }
   }
 
   class ReportPeopleBatcher extends ForeignKeyBatcher<ReportPerson> {
@@ -699,6 +720,32 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
     }
   }
 
+  @Transactional
+  public int addTenantToReport(Tenant t, Report r) {
+    final Handle handle = getDbHandle();
+    try {
+      return handle.createUpdate(
+          "/* addTenantToReport */ INSERT INTO \"reportTenants\" (\"tenantUuid\", \"reportUuid\") "
+              + "VALUES (:tenantUuid, :reportUuid)")
+          .bind("reportUuid", r.getUuid()).bind("tenantUuid", t.getUuid()).execute();
+    } finally {
+      closeDbHandle(handle);
+    }
+  }
+
+  @Transactional
+  public int removeTenantFromReport(String tenantUuid, Report r) {
+    final Handle handle = getDbHandle();
+    try {
+      return handle
+          .createUpdate("/* removeTenantFromReport */ DELETE FROM \"reportTenants\" "
+              + "WHERE \"reportUuid\" = :reportUuid AND \"tenantUuid\" = :tenantUuid")
+          .bind("reportUuid", r.getUuid()).bind("tenantUuid", tenantUuid).execute();
+    } finally {
+      closeDbHandle(handle);
+    }
+  }
+
   static class ReportSearchBatcher extends SearchQueryBatcher<Report, ReportSearchQuery> {
     public ReportSearchBatcher() {
       super(ApplicationContextProvider.getEngine().getReportDao());
@@ -716,7 +763,7 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
         SqDataLoaderKey.REPORTS_SEARCH, new ImmutablePair<>(uuid, query));
   }
 
-  public void sendApprovalNeededEmail(Report r, ApprovalStep approvalStep) {
+  public void sendApprovalNeededEmail(Person user, Report r, ApprovalStep approvalStep) {
     final AnetObjectEngine engine = engine();
     final List<ReportPerson> authors = r.loadAuthors(engine.getContext()).join();
     final List<String> authorUuids = authors.stream().map(ReportPerson::getUuid).toList();
@@ -726,29 +773,35 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
     final ApprovalNeededEmail action = new ApprovalNeededEmail();
     action.setReport(r);
     if (!approverUuids.isEmpty()) {
-      sendEmailToReportPeople(action, approverUuids);
+      final List<Person> approvers = personDao.getByIds(approverUuids);
+      sendEmailToReportPeople(user, action, approvers);
     }
   }
 
-  public void sendReportPublishedEmail(Report r) {
+  public void sendReportPublishedEmail(Person user, Report r) {
     final ReportPublishedEmail action = new ReportPublishedEmail();
     action.setReport(r);
-    sendEmailToReportAuthors(action, r);
+    sendEmailToReportAuthors(user, action, r);
   }
 
-  public void sendEmailToReportAuthors(AnetEmailAction action, Report report) {
+  public void sendEmailToReportAuthors(Person user, AnetEmailAction action, Report report) {
     final List<ReportPerson> authors =
         report.loadAuthors(ApplicationContextProvider.getEngine().getContext()).join();
-    final List<String> authorUuids = authors.stream().map(ReportPerson::getUuid).toList();
-    if (!authorUuids.isEmpty()) {
-      sendEmailToReportPeople(action, authorUuids);
+    if (!authors.isEmpty()) {
+      sendEmailToReportPeople(user, action, authors);
     }
   }
 
-  public void sendEmailToReportPeople(AnetEmailAction action, List<String> peopleUuids) {
-    final List<String> emailAddresses = getEmailAddressesBasedOnPreference(peopleUuids,
-        PreferenceDao.PREFERENCE_REPORTS, PreferenceDao.CATEGORY_EMAILING);
-    sendEmailToAddresses(action, emailAddresses);
+  public void sendEmailToReportPeople(Person user, AnetEmailAction action,
+      List<? extends Person> people) {
+    people.forEach(person -> {
+      final List<String> emailAddresses =
+          getEmailAddressesBasedOnPreference(List.of(person.getUuid()),
+              PreferenceDao.PREFERENCE_REPORTS, PreferenceDao.CATEGORY_EMAILING);
+      AnetEmailWorker.sendEmailAsync(action, emailAddresses,
+          user == null || Person.isSystemUser(user) ? person.getTenantUuid()
+              : user.getCurrentTenantUuid());
+    });
   }
 
   public void sendReportToArchive(Report r) {
@@ -759,16 +812,9 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
           (List<String>) dict().getDictionaryEntry("emailArchive.addresses");
       final ReportEmail action = new ReportEmail();
       action.setReport(r);
-      sendEmailToAddresses(action, emailArchiveAddresses);
-    }
-  }
-
-  private static void sendEmailToAddresses(AnetEmailAction action, List<String> emailAddresses) {
-    if (!emailAddresses.isEmpty()) {
-      AnetEmail email = new AnetEmail();
-      email.setAction(action);
-      email.setToAddresses(emailAddresses);
-      AnetEmailWorker.sendEmailAsync(email);
+      // TODO: set tenantUuid
+      AnetEmailWorker.sendEmailAsync(action, emailArchiveAddresses, null);
+      // TODO: send email to tenant archive
     }
   }
 
@@ -826,7 +872,7 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
     r.setReleasedAt(null);
     final int numRows = update(r, user);
     if (numRows != 0 && !Utils.isEmptyOrNull(steps)) {
-      sendApprovalNeededEmail(r, steps.get(0));
+      sendApprovalNeededEmail(user, r, steps.get(0));
       logger.info("Putting report {} into step {}", r.getUuid(), steps.get(0).getUuid());
     }
     return numRows;
@@ -863,7 +909,7 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
         r.loadAuthors(engine().getContext()).join().stream().findFirst();
     final int numRows = update(r, firstAuthor.orElse(null));
     if (numRows != 0 && nextStep != null) {
-      sendApprovalNeededEmail(r, nextStep);
+      sendApprovalNeededEmail(user, r, nextStep);
     }
     return numRows;
   }
@@ -912,7 +958,7 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
         r.loadAuthors(engine().getContext()).join().stream().findFirst();
     final int numRows = update(r, firstAuthor.orElse(null));
     if (numRows != 0) {
-      sendReportPublishedEmail(r);
+      sendReportPublishedEmail(user, r);
       // Also send the report to the archive
       sendReportToArchive(r);
     }

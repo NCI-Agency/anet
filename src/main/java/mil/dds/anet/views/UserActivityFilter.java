@@ -33,6 +33,9 @@ public class UserActivityFilter extends OncePerRequestFilter {
     if (request.getUserPrincipal() != null) {
       final Person person = SecurityUtils.getPersonFromPrincipal(request.getUserPrincipal());
       if (!DaoUtils.isNewUser(person)) {
+        // Set current tenant in session
+        SecurityUtils.setCurrentTenant(SecurityUtils.getSession(request), person);
+
         // Store recent user activities in Person bean
         final Activity activity = new Activity(ResponseUtils.getRemoteAddr(request),
             ResponseUtils.getReferer(request), DaoUtils.getCurrentMinute());
@@ -40,7 +43,8 @@ public class UserActivityFilter extends OncePerRequestFilter {
         // Store this request in the database (only once per minute)
         final Position position = person.getPosition();
         final UserActivity userActivity = new UserActivity(person.getUuid(),
-            position == null ? null : position.getOrganizationUuid(), DaoUtils.getCurrentMinute());
+            person.getCurrentTenantUuid(), position == null ? null : position.getOrganizationUuid(),
+            DaoUtils.getCurrentMinute());
         userActivityDao.insert(userActivity);
       }
     }

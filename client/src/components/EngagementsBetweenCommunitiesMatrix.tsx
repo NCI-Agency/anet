@@ -4,6 +4,7 @@ import { IconNames } from "@blueprintjs/icons"
 import styled from "@emotion/styled"
 import API from "api"
 import classNames from "classnames"
+import AppContext from "components/AppContext"
 import LinkTo from "components/LinkTo"
 import Messages from "components/Messages"
 import { mapPageDispatchersToProps } from "components/Page"
@@ -96,6 +97,7 @@ const EngagementsBetweenCommunitiesMatrix = ({
   authorizationGroupAdvisors,
   authorizationGroupInterlocutors
 }: EngagementsBetweenCommunitiesMatrixProps) => {
+  const { currentUser } = useContext(AppContext)
   const scrollContainerRef = useRef<HTMLDivElement | null>(null)
   const [advisorEntities, setAdvisorEntities] = useState([])
   const [interlocutorEntities, setInterlocutorEntities] = useState([])
@@ -164,7 +166,8 @@ const EngagementsBetweenCommunitiesMatrix = ({
   }, [
     authorizationGroupAdvisors,
     authorizationGroupInterlocutors,
-    plannedEngagements
+    plannedEngagements,
+    currentUser?.currentTenant
   ])
 
   const visibleAdvisorEntities = focusedAdvisorUuid

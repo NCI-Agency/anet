@@ -203,7 +203,8 @@ const EventMatrix = ({
       taskUuid: taskUuid ? [taskUuid] : (tasks?.map(t => t.uuid) ?? []),
       pageSize: 0,
       engagementDateStart: isoStartDate,
-      engagementDateEnd: isoEndDate
+      engagementDateEnd: isoEndDate,
+      tenantUuid: currentUser?.currentTenant?.uuid
     }
     fetchEventsAndReports(eventQuery, reportQuery).then(response => {
       if (eventSeries !== null) {
@@ -211,7 +212,7 @@ const EventMatrix = ({
       }
       setReports(response?.reportList?.list)
     })
-  }, [periodDays, taskUuid, tasks, eventSeries])
+  }, [periodDays, taskUuid, tasks, eventSeries, currentUser?.currentTenant])
 
   const { loading, error, data } = API.useApiQuery(GET_TASKS, {
     taskUuid,

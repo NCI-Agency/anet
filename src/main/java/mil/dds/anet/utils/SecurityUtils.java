@@ -1,5 +1,7 @@
 package mil.dds.anet.utils;
 
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpSession;
 import java.lang.invoke.MethodHandles;
 import java.security.Principal;
 import java.util.List;
@@ -11,16 +13,21 @@ import mil.dds.anet.beans.WithStatus;
 import mil.dds.anet.config.ApplicationContextProvider;
 import mil.dds.anet.database.AuditTrailDao;
 import mil.dds.anet.database.PersonDao;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.core.oidc.StandardClaimNames;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 public class SecurityUtils {
 
   private static final Logger logger =
       LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+  private static final String CURRENT_TENANT_UUID_SESSION_ATTRIBUTE = "currentTenantUuid";
 
   private SecurityUtils() {}
 
@@ -49,6 +56,8 @@ public class SecurityUtils {
       // Call synchronized method
       person = findOrPrepareUser(dao, claims);
     }
+    // Set current tenant in session
+    setCurrentTenant(SecurityUtils.getSession(null), person);
     return person;
   }
 
@@ -124,5 +133,38 @@ public class SecurityUtils {
     }
 
     return newPerson;
+  }
+
+  public static void setCurrentTenant(HttpSession session, Person person) {
+    if (person != null && person.getTenantUuid() != null) {
+      final String currentTenantUuid = getCurrentTenantUuid(session);
+      if (currentTenantUuid == null) {
+        // Set current tenant in session
+        setCurrentTenantUuid(session, person.getTenantUuid());
+        person.setCurrentTenantUuid(person.getTenantUuid());
+      } else {
+        person.setCurrentTenantUuid(currentTenantUuid);
+      }
+    }
+  }
+
+  public static @Nullable String getCurrentTenantUuid(HttpSession session) {
+    return session == null ? null
+        : (String) session.getAttribute(CURRENT_TENANT_UUID_SESSION_ATTRIBUTE);
+  }
+
+  public static void setCurrentTenantUuid(HttpSession session, String uuid) {
+    if (session != null) {
+      session.setAttribute(CURRENT_TENANT_UUID_SESSION_ATTRIBUTE, uuid);
+    }
+  }
+
+  public static HttpSession getSession(HttpServletRequest request) {
+    if (request != null) {
+      return request.getSession(true);
+    }
+    final ServletRequestAttributes requestAttributes =
+        (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+    return requestAttributes == null ? null : requestAttributes.getRequest().getSession(true);
   }
 }

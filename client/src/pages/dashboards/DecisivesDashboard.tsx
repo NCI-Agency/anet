@@ -8,6 +8,7 @@ import {
   setSearchQuery
 } from "actions"
 import API from "api"
+import AppContext from "components/AppContext"
 import LinkTo from "components/LinkTo"
 import Model from "components/Model"
 import {
@@ -24,7 +25,7 @@ import {
 import _isEmpty from "lodash/isEmpty"
 import { Report } from "models"
 import moment from "moment"
-import { useEffect, useMemo, useState } from "react"
+import { useContext, useEffect, useMemo, useState } from "react"
 import { Card, Table } from "react-bootstrap"
 import { legacy_connect as connect } from "react-redux"
 import { useParams } from "react-router"
@@ -199,13 +200,14 @@ const BaseDecisivesDashboardImpl = ({
   setSearchQuery,
   pageDispatchers
 }: BaseDecisivesDashboardImplProps) => {
+  const { currentUser } = useContext(AppContext)
   let queryParams
   if (searchQuery === DEFAULT_SEARCH_QUERY) {
     // when going from a different page to the decisives page, use the default
     // decisives search query
     queryParams = setDecisivesDefaultSearchQuery()
   } else {
-    queryParams = getSearchQuery(searchQuery)
+    queryParams = getSearchQuery(searchQuery, currentUser?.currentTenant?.uuid)
   }
   const prevQueryParams = {
     ...queryParams,

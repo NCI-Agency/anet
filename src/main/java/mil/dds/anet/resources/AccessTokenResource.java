@@ -31,26 +31,31 @@ public class AccessTokenResource {
   public AccessToken getByUuid(@GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "uuid") String uuid) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertAdministrator(user);
+    AuthUtils.assertTenantAdministrator(user);
     final AccessToken accessToken = accessTokenDao.getByUuid(uuid);
     if (accessToken == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Access token not found");
+    }
+    if (!AuthUtils.isFromSameTenant(user, accessToken)) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, AuthUtils.UNAUTH_MESSAGE);
     }
     return accessToken;
   }
 
   @GraphQLQuery(name = "accessTokenList")
-  public List<AccessToken> getAccessTokenList(@GraphQLRootContext GraphQLContext context) {
+  public List<AccessToken> getAccessTokenList(@GraphQLRootContext GraphQLContext context,
+      @GraphQLArgument(name = "tenantUuid") String tenantUuid) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertAdministrator(user);
-    return accessTokenDao.getAll();
+    AuthUtils.assertTenantAdministrator(user);
+    return accessTokenDao.getByTenant(user.getCurrentTenantUuid());
   }
 
   @GraphQLMutation(name = "createAccessToken")
   public AccessToken createAccessToken(@GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "accessToken") AccessToken at) {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertAdministrator(user);
+    AuthUtils.assertTenantAdministrator(user);
+    at.setTenantUuid(user.getCurrentTenantUuid());
     final AccessToken created = accessTokenDao.insert(at);
 
     // Log the change
@@ -68,7 +73,10 @@ public class AccessTokenResource {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Access token not found");
     }
 
-    AuthUtils.assertAdministrator(user);
+    AuthUtils.assertTenantAdministrator(user);
+    if (!AuthUtils.isFromSameTenant(user, existing)) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, AuthUtils.UNAUTH_MESSAGE);
+    }
     DaoUtils.assertObjectIsFresh(at, existing, force);
 
     final int numRows = accessTokenDao.update(at);
@@ -91,7 +99,10 @@ public class AccessTokenResource {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Access token not found");
     }
 
-    AuthUtils.assertAdministrator(user);
+    AuthUtils.assertTenantAdministrator(user);
+    if (!AuthUtils.isFromSameTenant(user, existing)) {
+      throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, AuthUtils.UNAUTH_MESSAGE);
+    }
 
     final int numRows = accessTokenDao.delete(uuid);
     if (numRows == 0) {

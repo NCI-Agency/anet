@@ -15,7 +15,7 @@ import {
 import PollingContext from "components/PollingContext"
 import RichTextEditor from "components/RichTextEditor"
 import { Position } from "models"
-import { useContext } from "react"
+import { useContext, useEffect } from "react"
 import { legacy_connect as connect } from "react-redux"
 import TOUR_SCREENSHOT from "resources/tour-screenshot.png"
 
@@ -24,6 +24,18 @@ const GQL_GET_SUPERUSERS_AND_ADMINS = gql`
     organization(uuid: $uuid) {
       ascendantOrgs(query: { status: ACTIVE }) {
         administratingPositions {
+          ${gqlEntityFieldsMap.Position}
+          person {
+            ${gqlEntityFieldsMap.Person}
+          }
+        }
+      }
+    }
+
+    me {
+      currentTenant {
+        ${gqlEntityFieldsMap.Tenant}
+        administrativePositions {
           ${gqlEntityFieldsMap.Position}
           person {
             ${gqlEntityFieldsMap.Person}
@@ -62,11 +74,7 @@ const Help = ({ pageDispatchers }: HelpProps) => {
   const { currentUser } = useContext(AppContext)
   const { appSettings } = useContext(PollingContext)
   usePageTitle("Help")
-  if (
-    currentUser.uuid &&
-    currentUser.position &&
-    currentUser.position.organization
-  ) {
+  if (currentUser?.uuid && currentUser?.position?.organization?.uuid) {
     return (
       <HelpFetchSuperusers
         orgUuid={currentUser.position.organization.uuid}
@@ -99,24 +107,31 @@ const HelpFetchSuperusers = ({
   pageDispatchers
 }: HelpFetchSuperusersProps) => {
   // Retrieve superusers and admins
-  const orgQuery = API.useApiQuery(GQL_GET_SUPERUSERS_AND_ADMINS, {
-    uuid: orgUuid,
-    personQuery: {
-      pageSize: 0,
-      pendingVerification: false,
-      positionType: Position.TYPE.ADMINISTRATOR,
-      sortBy: "NAME",
-      sortOrder: "ASC",
-      status: Model.STATUS.ACTIVE
+  const { loading, error, data, refetch } = API.useApiQuery(
+    GQL_GET_SUPERUSERS_AND_ADMINS,
+    {
+      uuid: orgUuid,
+      personQuery: {
+        pageSize: 0,
+        pendingVerification: false,
+        positionType: Position.TYPE.ADMINISTRATOR,
+        sortBy: "NAME",
+        sortOrder: "ASC",
+        status: Model.STATUS.ACTIVE
+      }
     }
-  })
+  )
+  useEffect(() => {
+    refetch()
+  }, [refetch, currentUser?.currentTenant])
 
   return (
     <HelpConditional
       appSettings={appSettings}
-      currentUser={currentUser}
       pageDispatchers={pageDispatchers}
-      {...orgQuery}
+      loading={loading}
+      error={error}
+      data={data}
       orgUuid={orgUuid}
     />
   )
@@ -128,7 +143,6 @@ interface HelpConditionalProps {
   data?: any
   orgUuid?: string
   appSettings?: any
-  currentUser?: any
   pageDispatchers?: PageDispatchersPropType
 }
 
@@ -138,7 +152,6 @@ const HelpConditional = ({
   data,
   orgUuid,
   appSettings,
-  currentUser, // eslint-disable-line @typescript-eslint/no-unused-vars
   pageDispatchers
 }: HelpConditionalProps) => {
   const helpText = appSettings.HELP_TEXT
@@ -156,11 +169,16 @@ const HelpConditional = ({
   }
 
   let superusers = []
+  let tenantAdmins = []
   let admins = []
   if (data) {
     superusers = getAllSuperusers(data.organization)
       .filter(p => p.person)
       .map(p => p.person)
+    tenantAdmins =
+      data.me.currentTenant?.administrativePositions
+        ?.map(ap => ap.person)
+        .filter(p => p?.status === Model.STATUS.ACTIVE) ?? []
     admins = data.personList?.list
   }
 
@@ -187,11 +205,13 @@ const HelpConditional = ({
           style={screenshotCss}
         />
 
-        <h2>Contact your superuser or administrator</h2>
+        <h2>
+          Contact your superuser, tenant administrator or ANET administrator
+        </h2>
         <p>
-          Your organization's superusers and administrators are able to modify a
-          lot of data in the system regarding how your organization, position
-          and profile are set up.
+          Your organization's superusers, tenant administrators and ANET
+          administrators are able to modify a lot of data in the system
+          regarding how your organization, position and profile are set up.
         </p>
         <div className="d-flex flex-column mt-3 gap-4">
           <div>
@@ -208,9 +228,22 @@ const HelpConditional = ({
             {superusers.length === 0 && <em>No superusers found</em>}
           </div>
           <div>
+            {tenantAdmins.length > 0 && (
+              <>
+                <b>Your tenant admins:</b>
+                <div className="tenant-admins-list d-flex flex-column gap-2 p-2">
+                  {tenantAdmins.map(user => (
+                    <LinkTo modelType="Person" model={user} key={user.uuid} />
+                  ))}
+                </div>
+              </>
+            )}
+            {tenantAdmins.length === 0 && <em>No tenant admins found</em>}
+          </div>
+          <div>
             {admins.length > 0 && (
               <>
-                <b>Your admins:</b>
+                <b>Your ANET admins:</b>
                 <div className="admins-list d-flex flex-column gap-2 p-2">
                   {admins.map(user => (
                     <LinkTo modelType="Person" model={user} key={user.uuid} />

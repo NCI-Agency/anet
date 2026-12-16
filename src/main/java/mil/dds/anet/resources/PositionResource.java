@@ -55,6 +55,19 @@ public class PositionResource {
     if (position.getType() == PositionType.ADMINISTRATOR) {
       return AuthUtils.isAdmin(user);
     }
+    if (position.getType() == PositionType.TENANT_ADMINISTRATOR) {
+      if (AuthUtils.isAdmin(user)) {
+        return true;
+      } else if (AuthUtils.isTenantAdmin(user)) {
+        if (position.getPersonUuid() == null) {
+          return true;
+        }
+        final Person person = ApplicationContextProvider.getEngine().getPersonDao()
+            .getByUuid(position.getPersonUuid());
+        return AuthUtils.isFromNoOrSameTenant(user, person);
+      }
+      return false;
+    }
     return AuthUtils.canAdministrateOrg(user, position.getOrganizationUuid());
   }
 
@@ -85,7 +98,7 @@ public class PositionResource {
           "Position must belong to an organization");
     }
     // only admins can make superuser positions
-    if (!AuthUtils.isAdmin(user) && (pos.getType() == PositionType.SUPERUSER)) {
+    if (!AuthUtils.isTenantAdmin(user) && (pos.getType() == PositionType.SUPERUSER)) {
       final Position existingPos = dao.getByUuid(pos.getUuid());
       if (existingPos.getType() != PositionType.SUPERUSER) {
         throw new ResponseStatusException(HttpStatus.FORBIDDEN,
@@ -216,6 +229,7 @@ public class PositionResource {
       @GraphQLArgument(name = "position") Position pos) {
     final Person user = DaoUtils.getUserFromContext(context);
     final Position existing = dao.getByUuid(pos.getUuid());
+    // TODO: tenant admins should also be allowed?
     AuthUtils.assertAdministrator(user);
 
     ResourceUtils.validateHistoryInput(pos.getUuid(), pos.getPreviousPeople(), false,
@@ -300,7 +314,7 @@ public class PositionResource {
   public CompletableFuture<AnetBeanList<Position>> search(
       @GraphQLRootContext GraphQLContext context,
       @GraphQLArgument(name = "query") PositionSearchQuery query) {
-    query.setUser(DaoUtils.getUserFromContext(context));
+    query.setPrincipal(DaoUtils.getPrincipalFromContext(context));
     return dao.search(context, query);
   }
 
@@ -330,6 +344,7 @@ public class PositionResource {
     // if this position is in an approval chain, we just delete it
     // if this position is in an organization, just remove it
     // if this position has any associated positions, just remove them
+    // if this position is administrating any tenants, just remove them
     final int numRows = dao.delete(positionUuid);
     if (numRows == 0) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Couldn't process position delete");
@@ -351,7 +366,7 @@ public class PositionResource {
           defaultValue = "true") boolean useWinnerPersonHistory)
       throws ResponseStatusException {
     final Person user = DaoUtils.getUserFromContext(context);
-    AuthUtils.assertAdministrator(user);
+    AuthUtils.assertTenantAdministrator(user);
 
     final String winnerPositionUuid = DaoUtils.getUuid(winnerPosition);
     if (loserUuid.equals(winnerPositionUuid)) {
@@ -367,6 +382,22 @@ public class PositionResource {
     final Position loserPosition = dao.getByUuid(loserUuid);
     if (loserPosition == null) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Loser not found");
+    }
+
+    if (!AuthUtils.isAdmin(user)) {
+      if (isAdminPosition(winnerPosition) || isAdminPosition(existingWinnerPosition)
+          || isAdminPosition(loserPosition)) {
+        // Tenant admins can't merge administrator positions
+        throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, AuthUtils.UNAUTH_MESSAGE);
+      }
+
+      if (winnerPosition.getPersonUuid() != null) {
+        final Person winnerPerson = personDao.getByUuid(winnerPosition.getPersonUuid());
+        if (!AuthUtils.isFromSameTenant(user, winnerPerson)) {
+          // Tenant admins can only merge occupied position if the person is in their own tenant
+          throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, AuthUtils.UNAUTH_MESSAGE);
+        }
+      }
     }
 
     // Check that given two position can be merged
@@ -399,6 +430,10 @@ public class PositionResource {
     dao.updateSubscriptions(winnerPosition, auditTrailUuid, false);
 
     return numRows;
+  }
+
+  private boolean isAdminPosition(Position position) {
+    return PositionType.ADMINISTRATOR.equals(position.getType());
   }
 
   private void arePositionsMergeable(Position existingWinnerPos, Position loserPos,
