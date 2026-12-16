@@ -1,5 +1,5 @@
 import { defineConfig } from "@playwright/test"
-import { getCommonConfig } from "./playwright-common.config.js"
+import { getCommonConfig } from "./playwright-common.config"
 
 const testName = "e2e"
 const commonConfig = getCommonConfig(testName)
