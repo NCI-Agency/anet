@@ -133,6 +133,7 @@ export interface AdvancedSelectProps {
   autoComplete?: string
 }
 
+// noinspection JSUnusedLocalSymbols
 const AdvancedSelect = ({
   fieldName,
   className,
@@ -154,7 +155,7 @@ const AdvancedSelect = ({
   overlayRenderRow,
   closeOverlayOnAdd = false,
   filterDefs = {},
-  onChange, // eslint-disable-line @typescript-eslint/no-unused-vars
+  onChange,
   objectType,
   queryParams,
   disableCheckboxIfNullPath,

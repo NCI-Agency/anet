@@ -76,10 +76,11 @@ interface PendingAssessmentsByPositionProps {
 /*
  * Component displaying positions that currently have pending assessments.
  */
+// noinspection JSUnusedLocalSymbols
 const PendingAssessmentsByPosition = ({
   pageDispatchers,
   queryParams,
-  style // eslint-disable-line @typescript-eslint/no-unused-vars
+  style
 }: PendingAssessmentsByPositionProps) => {
   const [pageNum, setPageNum] = useState(0)
   const positionQuery = Object.assign({}, queryParams, { pageNum })

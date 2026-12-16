@@ -1062,7 +1062,8 @@ const ReportShow = ({ setSearchQuery, pageDispatchers }: ReportShowProps) => {
       })
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- keep signature consistent
+  // keep signature consistent
+  // noinspection JSUnusedLocalSymbols
   function emailReport(values, form) {
     const toEmails = utils.parseEmailAddresses(values.to)
     const anetUsersEmails = values.toAnetUsers

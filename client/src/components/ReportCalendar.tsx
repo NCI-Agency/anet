@@ -83,7 +83,8 @@ const ReportCalendar = ({
     />
   )
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- keep signature consistent
+  // keep signature consistent
+  // noinspection JSUnusedLocalSymbols
   function getEvents(fetchInfo, successCallback, failureCallback) {
     const reportQuery = Object.assign({}, queryParams, {
       pageSize: 0,

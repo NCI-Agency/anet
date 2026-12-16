@@ -9,12 +9,13 @@ interface PieWidgetProps extends AggregationWidgetPropType {
   showLegend?: boolean
 }
 
+// noinspection JSUnusedLocalSymbols
 const PieWidget = ({
   values,
   entitiesCount,
   legend,
   showLegend = true,
-  ...otherWidgetProps // eslint-disable-line @typescript-eslint/no-unused-vars
+  ...otherWidgetProps
 }: PieWidgetProps) => {
   return (
     <>

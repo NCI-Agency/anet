@@ -81,7 +81,6 @@ const AssessmentFilter = ({
       </Form.Select>
       {!!assessmentDefinition &&
         Object.entries(assessmentDefinition?.questions || {})
-          // eslint-disable-next-line @typescript-eslint/no-unused-vars
           .filter(([_, v]) => ["enum", "enumset"].includes(v.type))
           .map(([k, v]) => (
             <div
@@ -116,15 +115,13 @@ const AssessmentFilter = ({
       ([k, v]) => {
         const matchingFilter = Object.entries(
           assessmentDefinition?.questions || {}
-        )
-          // eslint-disable-next-line @typescript-eslint/no-unused-vars
-          .find(([adk, _]) => k === adk)?.[1]
+        ).find(([adk, _]) => k === adk)?.[1]
         if (!matchingFilter) {
           return null
         }
-        const matchingValues = Object.entries(matchingFilter.choices || {})
-          // eslint-disable-next-line @typescript-eslint/no-unused-vars
-          .filter(([adc, _]) => v.includes(adc))
+        const matchingValues = Object.entries(
+          matchingFilter.choices || {}
+        ).filter(([adc, _]) => v.includes(adc))
         if (_isEmpty(matchingValues)) {
           return null
         }

@@ -28,7 +28,7 @@ const DraggableRow = ({
   const ref = useRef(null)
   const [, drop] = useDrop({
     accept: itemType,
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    // noinspection JSUnusedLocalSymbols
     hover(item, monitor) {
       if (!ref.current) {
         return

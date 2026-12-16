@@ -18,13 +18,14 @@ interface EventsMapWidgetProps extends AggregationWidgetPropType {
   height?: number
 }
 
+// noinspection JSUnusedLocalSymbols
 const EventsMapWidget = ({
   values = [],
   widgetId,
   width,
   height,
   whenUnspecified = null,
-  ...otherWidgetProps // eslint-disable-line @typescript-eslint/no-unused-vars
+  ...otherWidgetProps
 }: EventsMapWidgetProps) => {
   const [markerPopup, setMarkerPopup] = useState<MarkerPopupProps>({})
   const markers = useMemo(() => {

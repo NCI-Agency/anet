@@ -17,9 +17,10 @@ interface IqrBoxPlotProps {
   whenUnspecified?: string | any
 }
 
+// noinspection JSUnusedLocalSymbols
 const IqrBoxPlot = ({
   values,
-  levels = TRAFFIC_LIGHTS_LEVELS, // eslint-disable-line @typescript-eslint/no-unused-vars
+  levels = TRAFFIC_LIGHTS_LEVELS,
   width = "100%",
   height = "65",
   whenUnspecified = null

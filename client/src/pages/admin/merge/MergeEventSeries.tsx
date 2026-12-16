@@ -317,7 +317,7 @@ const MergeEventSeries = ({ pageDispatchers }: MergeEventSeriesProps) => {
 
     API.mutation(GQL_MERGE_EVENT_SERIES, {
       loserUuid: loser.uuid,
-      winnerEventSeries: winnerEventSeries
+      winnerEventSeries
     })
       .then(res => {
         if (res) {

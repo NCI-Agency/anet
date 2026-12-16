@@ -11,13 +11,14 @@ interface LocationsMapWidgetProps extends AggregationWidgetPropType {
   height?: number | string
 }
 
+// noinspection JSUnusedLocalSymbols
 const LocationsMapWidget = ({
   values = [],
   widgetId,
   width,
   height,
   whenUnspecified = null,
-  ...otherWidgetProps // eslint-disable-line @typescript-eslint/no-unused-vars
+  ...otherWidgetProps
 }: LocationsMapWidgetProps) => {
   const [markerPopup, setMarkerPopup] = useState<MarkerPopupProps>({})
   const [markers, shapes] = useMemo(() => {

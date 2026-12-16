@@ -1,9 +1,9 @@
-import { ModelNS } from "components/Model"
+import type { attachmentRelatedObjectsPropType } from "components/Model"
 import { RelatedObjectDisplay } from "components/RelatedObjectDisplay"
 import { Table } from "react-bootstrap"
 
 interface AttachmentRelatedObjectsTableProps {
-  relatedObjects: ModelNS.attachmentRelatedObjectsPropType
+  relatedObjects: attachmentRelatedObjectsPropType
 }
 
 const AttachmentRelatedObjectsTable = ({

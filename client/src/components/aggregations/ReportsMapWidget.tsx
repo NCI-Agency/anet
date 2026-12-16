@@ -22,13 +22,14 @@ interface ReportsMapWidgetProps extends AggregationWidgetPropType {
   height?: number | string
 }
 
+// noinspection JSUnusedLocalSymbols
 const ReportsMapWidget = ({
   values = [],
   widgetId,
   width,
   height,
   whenUnspecified = null,
-  ...otherWidgetProps // eslint-disable-line @typescript-eslint/no-unused-vars
+  ...otherWidgetProps
 }: ReportsMapWidgetProps) => {
   const [markerPopup, setMarkerPopup] = useState<MarkerPopupProps>({})
   const markers = useMemo(() => {
