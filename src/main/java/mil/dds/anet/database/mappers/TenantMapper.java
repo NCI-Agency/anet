@@ -16,6 +16,7 @@ public class TenantMapper implements RowMapper<Tenant> {
     t.setName(rs.getString("tenants_name"));
     t.setStatus(MapperUtils.getEnumIdx(rs, "tenants_status", WithStatus.Status.class));
     t.setEmailAddresses(Utils.splitEmailAddresses(rs.getString("tenants_emailAddresses")));
+    t.setDefaultApprovalOrganizationUuid(rs.getString("tenants_defaultApprovalOrganizationUuid"));
     return t;
   }
 

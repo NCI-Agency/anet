@@ -17,6 +17,7 @@ export default class Tenant extends Model {
       .of(yup.string().email("Address must be a valid email").nullable())
       .nullable()
       .default([]),
+    defaultApprovalOrganization: yup.object().nullable().default(null),
     administrativePositions: yup.array().nullable().default([]),
     members: yup.array().nullable().default([])
   })

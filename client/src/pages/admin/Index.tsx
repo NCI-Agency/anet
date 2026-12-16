@@ -5,10 +5,7 @@ import {
 import { gql } from "@apollo/client"
 import { DEFAULT_PAGE_PROPS, DEFAULT_SEARCH_PROPS } from "actions"
 import API from "api"
-import {
-  AuthorizationGroupOverlayRow,
-  OrganizationOverlayRow
-} from "components/advancedSelectWidget/AdvancedSelectOverlayRow"
+import { AuthorizationGroupOverlayRow } from "components/advancedSelectWidget/AdvancedSelectOverlayRow"
 import AdvancedSingleSelect from "components/advancedSelectWidget/AdvancedSingleSelect"
 import AppContext from "components/AppContext"
 import * as FieldHelper from "components/FieldHelper"
@@ -30,7 +27,7 @@ import {
 } from "components/Page"
 import RichTextEditor from "components/RichTextEditor"
 import { Field, Form, Formik } from "formik"
-import { AuthorizationGroup, Organization } from "models"
+import { AuthorizationGroup } from "models"
 import moment from "moment"
 import RecentActivityTable from "pages/admin/RecentActivityTable"
 import { useContext, useState } from "react"
@@ -38,7 +35,6 @@ import { Button, Col, Container, FormSelect, Row } from "react-bootstrap"
 import { legacy_connect as connect } from "react-redux"
 import { toast } from "react-toastify"
 import COMMUNITIES_ICON from "resources/communities.png"
-import ORGANIZATIONS_ICON from "resources/organizations.png"
 import utils from "utils"
 import { v4 as uuidv4 } from "uuid"
 
@@ -103,37 +99,6 @@ function convertValueToForm(key, value) {
 }
 
 const SPECIAL_FIELDS = {
-  DEFAULT_APPROVAL_ORGANIZATION: {
-    widget: (key, value, isAdmin) => (
-      <AdvancedSingleSelect
-        fieldName={key}
-        overlayColumns={["Name"]}
-        overlayRenderRow={OrganizationOverlayRow}
-        filterDefs={{
-          allOrganizations: {
-            label: "All organizations"
-          }
-        }}
-        objectType={Organization}
-        fields={Organization.autocompleteQuery}
-        valueKey="uuid"
-        addon={ORGANIZATIONS_ICON}
-        keepSearchText
-      />
-    ),
-    convertValueToForm: value => ({
-      uuid: value
-    }),
-    convertFormToValue: value => value?.uuid,
-    onChange: (key, value, setFieldTouched, setFieldValue) => {
-      // Make sure we keep only the uuid
-      const plainValue = convertFormToValue(key, value)
-      const formValue = convertValueToForm(key, plainValue)
-      // validation will be done by setFieldValue
-      setFieldTouched(key, true, false) // onBlur doesn't work when selecting an option
-      setFieldValue(key, formValue)
-    }
-  },
   [GENERAL_BANNER_LEVEL]: {
     widget: () => (
       <FormSelect className="form-control">

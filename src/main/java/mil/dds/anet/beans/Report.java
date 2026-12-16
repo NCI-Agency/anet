@@ -10,13 +10,16 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 import mil.dds.anet.AnetObjectEngine;
+import mil.dds.anet.config.ApplicationContextProvider;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.IdDataLoaderKey;
 import mil.dds.anet.utils.Utils;
@@ -526,44 +529,37 @@ public class Report extends AbstractCustomizableAnetBean
     return comments;
   }
 
+  /**
+   * Compose the approval route of this report within its owning tenant (TP-17, TP-24):
+   * <ol>
+   * <li>the workflow of the primary advisor's organization, or else of its nearest parent with one,
+   * stopping at the first parent owned by another tenant;</li>
+   * <li>otherwise the workflow of the default approval organization of the report's tenant;</li>
+   * <li>then the workflows of the report's objectives owned by that tenant, ordered by UUID;</li>
+   * <li>then the workflow of the report's location if owned by that tenant.</li>
+   * </ol>
+   * A step that occurs more than once is kept only the first time.
+   */
   public CompletableFuture<List<ApprovalStep>> computeApprovalSteps(GraphQLContext context,
       AnetObjectEngine engine) {
-    final String advisorOrgUuid = getAdvisorOrgUuid();
-    // First organization workflow
-    return getOrganizationWorkflow(context, engine, advisorOrgUuid).thenCompose(steps -> {
-      if (Utils.isEmptyOrNull(steps)) {
-        final String defaultOrgUuid = engine().getAdminDao().getDefaultOrgUuid();
-        if (advisorOrgUuid == null || !Objects.equals(advisorOrgUuid, defaultOrgUuid)) {
-          return getDefaultOrganizationWorkflow(context, engine, defaultOrgUuid);
-        }
-      }
-      return CompletableFuture.completedFuture(steps);
-    }).thenCompose(steps -> {
-      // Then tasks workflow
+    final String reportTenantUuid = getOwnerTenantUuid();
+    return computePrimaryApprovalSteps(context, engine).thenCompose(steps -> {
       return loadTasks(context).thenCompose(tasks -> {
-        if (Utils.isEmptyOrNull(tasks)) {
-          return CompletableFuture.completedFuture(steps);
-        } else {
-          return getTaskWorkflow(context, engine, tasks.iterator())
-              .thenCompose(taskApprovalSteps -> {
-                steps.addAll(taskApprovalSteps);
-                return CompletableFuture.completedFuture(steps);
-              });
-        }
-      });
-    }).thenCompose(steps -> {
-      // Then location workflow
-      final String locationUuid = getLocationUuid();
-      if (locationUuid == null) {
-        return CompletableFuture.completedFuture(steps);
-      } else {
-        return getLocationWorkflow(context, engine, locationUuid)
-            .thenCompose(locationApprovalSteps -> {
-              steps.addAll(locationApprovalSteps);
-              return CompletableFuture.completedFuture(steps);
-            });
-      }
-    }).thenCompose(steps -> {
+        // Objectives of other tenants contribute no steps
+        final List<Task> sameTenantTasks = Utils.isEmptyOrNull(tasks) ? List.of()
+            : tasks.stream().filter(t -> isOwnedBy(t.getOwnerTenantUuid(), reportTenantUuid))
+                .sorted(Comparator.comparing(Task::getUuid)).toList();
+        return getTaskWorkflow(context, engine, sameTenantTasks.iterator()).thenApply(taskSteps -> {
+          steps.addAll(taskSteps);
+          return steps;
+        });
+      }).thenCompose(
+          stepsSoFar -> getLocationWorkflow(context, engine, getLocationUuid(), reportTenantUuid)
+              .thenApply(locationSteps -> {
+                stepsSoFar.addAll(locationSteps);
+                return stepsSoFar;
+              }));
+    }).thenApply(Report::withoutRepeatedSteps).thenCompose(steps -> {
       @SuppressWarnings("unchecked")
       final CompletableFuture<ApprovalStep>[] allSteps =
           (CompletableFuture<ApprovalStep>[]) steps.stream()
@@ -678,27 +674,92 @@ public class Report extends AbstractCustomizableAnetBean
     });
   }
 
+  /**
+   * The primary approval route: the workflow of the primary advisor's organization or its nearest
+   * parent within the report's tenant, or else of the tenant's default approval organization. It
+   * deals with the content of the report; objective and location workflows are secondary.
+   */
+  public CompletableFuture<List<ApprovalStep>> computePrimaryApprovalSteps(GraphQLContext context,
+      AnetObjectEngine engine) {
+    final String reportTenantUuid = getOwnerTenantUuid();
+    final String advisorOrgUuid = getAdvisorOrgUuid();
+    return getOrganizationWorkflow(context, engine, advisorOrgUuid, reportTenantUuid)
+        .thenCompose(steps -> steps.isEmpty()
+            ? getTenantDefaultWorkflow(context, engine, reportTenantUuid, advisorOrgUuid)
+            : CompletableFuture.completedFuture(steps));
+  }
+
+  /**
+   * @return whether the dictionary makes this report's kind of approval optional
+   */
+  public boolean isApprovalOptional() {
+    return Boolean.TRUE.equals(ApplicationContextProvider.getDictionary()
+        .getDictionaryEntry(isFutureEngagement() ? "reportWorkflow.optionalPlanningApprovalWorkflow"
+            : "reportWorkflow.optionalApprovalWorkflow"));
+  }
+
+  private static boolean isOwnedBy(String ownerTenantUuid, String reportTenantUuid) {
+    return reportTenantUuid != null && reportTenantUuid.equals(ownerTenantUuid);
+  }
+
+  private static List<ApprovalStep> withoutRepeatedSteps(List<ApprovalStep> steps) {
+    final Map<String, ApprovalStep> uniqueSteps = new LinkedHashMap<>();
+    for (final ApprovalStep step : steps) {
+      uniqueSteps.putIfAbsent(DaoUtils.getUuid(step), step);
+    }
+    return new ArrayList<>(uniqueSteps.values());
+  }
+
+  private CompletableFuture<List<ApprovalStep>> getWorkflow(GraphQLContext context,
+      AnetObjectEngine engine, String relatedObjectUuid) {
+    return isFutureEngagement()
+        ? getPlanningWorkflowForRelatedObject(context, engine, relatedObjectUuid)
+        : getWorkflowForRelatedObject(context, engine, relatedObjectUuid);
+  }
+
   private CompletableFuture<List<ApprovalStep>> getOrganizationWorkflow(GraphQLContext context,
-      AnetObjectEngine engine, String advisorOrgUuid) {
-    if (advisorOrgUuid == null) {
+      AnetObjectEngine engine, String orgUuid, String reportTenantUuid) {
+    if (orgUuid == null) {
       // No more parents, return empty steps
       return CompletableFuture.completedFuture(new ArrayList<>());
     }
+    return new UuidFetcher<Organization>().load(context, IdDataLoaderKey.ORGANIZATIONS, orgUuid)
+        .thenCompose(org -> {
+          if (org == null) {
+            return CompletableFuture.completedFuture(new ArrayList<>());
+          }
+          if (!isOwnedBy(org.getOwnerTenantUuid(), reportTenantUuid)) {
+            // Skip an organization of another tenant: its workflow does not apply, but one of its
+            // parents may belong to the report's tenant again
+            return getOrganizationWorkflow(context, engine, org.getParentOrgUuid(),
+                reportTenantUuid);
+          }
+          return getWorkflow(context, engine, orgUuid).thenCompose(orgSteps -> orgSteps.isEmpty()
+              // Keep looking in the parent organization
+              ? getOrganizationWorkflow(context, engine, org.getParentOrgUuid(), reportTenantUuid)
+              : CompletableFuture.completedFuture(orgSteps));
+        });
+  }
 
-    final CompletableFuture<List<ApprovalStep>> orgStepsFuture =
-        isFutureEngagement() ? getPlanningWorkflowForRelatedObject(context, engine, advisorOrgUuid)
-            : getWorkflowForRelatedObject(context, engine, advisorOrgUuid);
-
-    return orgStepsFuture.thenCompose(orgSteps -> {
-      if (!orgSteps.isEmpty()) {
-        // Return approval steps of parent
-        return CompletableFuture.completedFuture(orgSteps);
-      }
-      // Keep looking in the parent organization
-      return new UuidFetcher<Organization>()
-          .load(context, IdDataLoaderKey.ORGANIZATIONS, advisorOrgUuid)
-          .thenCompose(o -> getOrganizationWorkflow(context, engine, o.getParentOrgUuid()));
-    });
+  private CompletableFuture<List<ApprovalStep>> getTenantDefaultWorkflow(GraphQLContext context,
+      AnetObjectEngine engine, String reportTenantUuid, String advisorOrgUuid) {
+    if (reportTenantUuid == null) {
+      return CompletableFuture.completedFuture(new ArrayList<>());
+    }
+    return new UuidFetcher<Tenant>().load(context, IdDataLoaderKey.TENANTS, reportTenantUuid)
+        .thenCompose(tenant -> {
+          final String defaultOrgUuid =
+              tenant == null ? null : tenant.getDefaultApprovalOrganizationUuid();
+          if (defaultOrgUuid == null || defaultOrgUuid.equals(advisorOrgUuid)) {
+            // No default, or already looked at
+            return CompletableFuture.completedFuture(new ArrayList<>());
+          }
+          return new UuidFetcher<Organization>()
+              .load(context, IdDataLoaderKey.ORGANIZATIONS, defaultOrgUuid).thenCompose(
+                  org -> org == null || !isOwnedBy(org.getOwnerTenantUuid(), reportTenantUuid)
+                      ? CompletableFuture.completedFuture(new ArrayList<ApprovalStep>())
+                      : getWorkflow(context, engine, defaultOrgUuid));
+        });
   }
 
   private CompletableFuture<List<ApprovalStep>> getPlanningWorkflowForRelatedObject(
@@ -720,13 +781,6 @@ public class Report extends AbstractCustomizableAnetBean
         relatedObjectUuid);
   }
 
-  private CompletableFuture<List<ApprovalStep>> getDefaultOrganizationWorkflow(
-      GraphQLContext context, AnetObjectEngine engine, String defaultOrgUuid) {
-    return isFutureEngagement()
-        ? getPlanningWorkflowForRelatedObject(context, engine, defaultOrgUuid)
-        : getWorkflowForRelatedObject(context, engine, defaultOrgUuid);
-  }
-
   private CompletableFuture<List<ApprovalStep>> getTaskWorkflow(GraphQLContext context,
       AnetObjectEngine engine, Iterator<Task> taskIterator) {
     if (!taskIterator.hasNext()) {
@@ -745,9 +799,16 @@ public class Report extends AbstractCustomizableAnetBean
   }
 
   private CompletableFuture<List<ApprovalStep>> getLocationWorkflow(GraphQLContext context,
-      AnetObjectEngine engine, String locationUuid) {
-    return isFutureEngagement() ? getPlanningWorkflowForRelatedObject(context, engine, locationUuid)
-        : getWorkflowForRelatedObject(context, engine, locationUuid);
+      AnetObjectEngine engine, String locationUuid, String reportTenantUuid) {
+    if (locationUuid == null) {
+      return CompletableFuture.completedFuture(new ArrayList<>());
+    }
+    return new UuidFetcher<Location>().load(context, IdDataLoaderKey.LOCATIONS, locationUuid)
+        .thenCompose(location -> location == null
+            // A location of another tenant contributes no steps
+            || !isOwnedBy(location.getOwnerTenantUuid(), reportTenantUuid)
+                ? CompletableFuture.completedFuture(new ArrayList<ApprovalStep>())
+                : getWorkflow(context, engine, locationUuid));
   }
 
   @GraphQLQuery(name = "reportSensitiveInformation")

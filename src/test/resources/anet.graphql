@@ -2471,6 +2471,7 @@ type Tenant {
   accessRequests: [Person]
   administrativePositions: [Position]
   createdAt: Instant
+  defaultApprovalOrganization: Organization
   emailAddresses: [String]
   members: [Person]
   name: String
@@ -2484,6 +2485,7 @@ input TenantInput {
   accessRequests: [PersonInput]
   administrativePositions: [PositionInput]
   createdAt: Instant
+  defaultApprovalOrganization: OrganizationInput
   emailAddresses: [String]
   members: [PersonInput]
   name: String

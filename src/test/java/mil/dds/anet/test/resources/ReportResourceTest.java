@@ -19,12 +19,10 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
-import mil.dds.anet.database.AdminDao;
 import mil.dds.anet.database.ReportDao;
 import mil.dds.anet.resources.AttachmentResource;
 import mil.dds.anet.test.AnetApplicationTest;
 import mil.dds.anet.test.TestData;
-import mil.dds.anet.test.client.AdminSettingInput;
 import mil.dds.anet.test.client.AnetBeanList_AuthorizationGroup;
 import mil.dds.anet.test.client.AnetBeanList_Location;
 import mil.dds.anet.test.client.AnetBeanList_Organization;
@@ -86,12 +84,22 @@ import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.junit.jupiter.api.Test;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 public class ReportResourceTest extends AnetApplicationTest {
 
   private static final Logger logger =
       LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+  @Autowired
+  private mil.dds.anet.database.OrganizationDao organizationDao;
+
+  @Autowired
+  private mil.dds.anet.database.PositionDao positionDao;
+
+  @Autowired
+  private mil.dds.anet.database.ApprovalStepDao approvalStepDao;
 
   private static final String COMMENT_FIELDS = "{ uuid text author { uuid } }";
   private static final String LOCATION_FIELDS = "{ uuid name status lat lng }";
@@ -1006,24 +1014,22 @@ public class ReportResourceTest extends AnetApplicationTest {
     assertThat(r).isNotNull();
     assertThat(r.getUuid()).isNotNull();
 
-    // Test the situation where no default workflow has been defined
-    final String defaultOrgUuid = adminDao.getDefaultOrgUuid();
-    final String defaultOrgSetting = AdminDao.AdminSettingKeys.DEFAULT_APPROVAL_ORGANIZATION.name();
+    // Test the situation where the report's tenant has no default approval organization
+    final String defaultOrgUuid =
+        tenantDao.getByName("Tenant #1").getFirst().getDefaultApprovalOrganizationUuid();
 
-    // Clear the defaultOrgUuid
-    failSubmit(r, defaultOrgSetting, null);
+    try {
+      // Clear the default approval organization
+      failSubmit(r, null, WebClientResponseException.InternalServerError.class);
 
-    // Set the defaultOrgUuid to an empty string
-    failSubmit(r, defaultOrgSetting, "");
-
-    // Set the defaultOrgUuid to a non-existing org
-    failSubmit(r, defaultOrgSetting, mil.dds.anet.beans.Organization.DUMMY_ORG_UUID);
-
-    // Set the defaultOrgUuid back to the correct value
-    final int numSettings = withCredentials(adminUser,
-        t -> mutationExecutor.saveAdminSettings("", List.of(AdminSettingInput.builder()
-            .withKey(defaultOrgSetting).withValue(defaultOrgUuid).build())));
-    assertThat(numSettings).isOne();
+      // A default approval organization whose only approver position is vacant: nobody can
+      // approve
+      failSubmit(r, createVacantApprovalOrganization(),
+          WebClientResponseException.BadRequest.class);
+    } finally {
+      // Set the default approval organization back to the correct value
+      setDefaultApprovalOrganization(defaultOrgUuid);
+    }
     // Submit the report (by admin who can do that, as author doesn't have a position)
     int numRows = withCredentials(adminUser, t -> mutationExecutor.submitReport("", r.getUuid()));
     assertThat(numRows).isOne();
@@ -1113,19 +1119,43 @@ public class ReportResourceTest extends AnetApplicationTest {
     assertThat(report.getApprovalStep().getRelatedObjectUuid()).isEqualTo(organizationUuid);
   }
 
-  private void failSubmit(final Report r, final String defaultOrgSetting,
-      final String defaultOrgValue) {
-    final int numSettings = withCredentials(adminUser,
-        t -> mutationExecutor.saveAdminSettings("", List.of(AdminSettingInput.builder()
-            .withKey(defaultOrgSetting).withValue(defaultOrgValue).build())));
-    assertThat(numSettings).isOne();
+  private void failSubmit(final Report r, final String defaultOrgUuid,
+      final Class<? extends Exception> expected) {
+    setDefaultApprovalOrganization(defaultOrgUuid);
     // Submit the report: should fail
     try {
       withCredentials(adminUser, t -> mutationExecutor.submitReport("", r.getUuid()));
       fail("Expected an Exception");
     } catch (Exception expectedException) {
-      // OK
+      assertThat(ExceptionUtils.getRootCause(expectedException)).isInstanceOf(expected);
     }
+  }
+
+  private String createVacantApprovalOrganization() {
+    final mil.dds.anet.beans.Organization organization = new mil.dds.anet.beans.Organization();
+    organization.setShortName("Vacant approvers");
+    organization.setStatus(mil.dds.anet.beans.WithStatus.Status.ACTIVE);
+    organization.setOwnerTenantUuid(tenantDao.getByName("Tenant #1").getFirst().getUuid());
+    final String organizationUuid = organizationDao.insert(organization).getUuid();
+    final mil.dds.anet.beans.Position position = new mil.dds.anet.beans.Position();
+    position.setName("Vacant approver");
+    position.setType(mil.dds.anet.beans.Position.PositionType.REGULAR);
+    position.setRole(mil.dds.anet.beans.Position.PositionRole.MEMBER);
+    position.setStatus(mil.dds.anet.beans.WithStatus.Status.ACTIVE);
+    position.setOrganizationUuid(organizationUuid);
+    final mil.dds.anet.beans.ApprovalStep step = new mil.dds.anet.beans.ApprovalStep();
+    step.setName("Vacant step");
+    step.setType(mil.dds.anet.beans.ApprovalStep.ApprovalStepType.REPORT_APPROVAL);
+    step.setRelatedObjectUuid(organizationUuid);
+    step.setApprovers(List.of(positionDao.insert(position)));
+    approvalStepDao.insertAtEnd(step);
+    return organizationUuid;
+  }
+
+  private void setDefaultApprovalOrganization(final String defaultOrgUuid) {
+    final mil.dds.anet.beans.Tenant initialTenant = tenantDao.getByName("Tenant #1").getFirst();
+    initialTenant.setDefaultApprovalOrganizationUuid(defaultOrgUuid);
+    assertThat(tenantDao.update(initialTenant)).isOne();
   }
 
   @Test

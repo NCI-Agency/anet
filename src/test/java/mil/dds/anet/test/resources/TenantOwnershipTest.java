@@ -55,7 +55,8 @@ class TenantOwnershipTest extends AnetApplicationTest {
   private static final String OTHER_ADMIN = "michael";
 
   private static final String TENANT_FIELDS =
-      "{ uuid name status emailAddresses updatedAt" + " members { uuid familyName givenName } }";
+      "{ uuid name status emailAddresses updatedAt defaultApprovalOrganization { uuid }"
+          + " members { uuid familyName givenName } }";
   private static final String OWNED_FIELDS = "{ uuid ownerTenant { uuid name } }";
   private static final String LOCATION_FIELDS =
       "{ uuid name status type lat lng updatedAt ownerTenant { uuid name } }";
@@ -352,6 +353,21 @@ class TenantOwnershipTest extends AnetApplicationTest {
     } finally {
       moveAdministratorBack(otherAdmin, otherAdminPositionUuid);
     }
+  }
+
+  @Test
+  void testDefaultApprovalOrganizationIsOwnedByTheTenant() {
+    final Tenant initialTenant = getTenant(INITIAL_TENANT);
+    final Tenant activeTenant = getTenant(ACTIVE_TENANT);
+    assertThat(initialTenant.getDefaultApprovalOrganization()).isNotNull();
+
+    // TP-24: another tenant's organization cannot be a tenant's default approval organization
+    final TenantInput foreignDefault = getTenantInput(activeTenant);
+    foreignDefault.setDefaultApprovalOrganization(OrganizationInput.builder()
+        .withUuid(initialTenant.getDefaultApprovalOrganization().getUuid()).build());
+    expectError(WebClientResponseException.BadRequest.class, () -> withCredentials(adminUser,
+        t -> mutationExecutor.updateTenant("", true, foreignDefault)));
+    assertThat(getTenant(ACTIVE_TENANT).getDefaultApprovalOrganization()).isNull();
   }
 
   private Tenant getTenant(String name) {

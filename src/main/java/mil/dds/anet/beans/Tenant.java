@@ -1,5 +1,6 @@
 package mil.dds.anet.beans;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import graphql.GraphQLContext;
 import io.leangen.graphql.annotations.GraphQLInputField;
 import io.leangen.graphql.annotations.GraphQLQuery;
@@ -7,7 +8,9 @@ import io.leangen.graphql.annotations.GraphQLRootContext;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import mil.dds.anet.graphql.AllowUnverifiedUsers;
+import mil.dds.anet.utils.IdDataLoaderKey;
 import mil.dds.anet.views.AbstractAnetBean;
+import mil.dds.anet.views.UuidFetcher;
 
 public class Tenant extends AbstractAnetBean implements RelatableObject, WithStatus {
   @GraphQLQuery
@@ -19,6 +22,9 @@ public class Tenant extends AbstractAnetBean implements RelatableObject, WithSta
   @GraphQLQuery
   @GraphQLInputField
   private List<String> emailAddresses;
+  // annotated below
+  private ForeignObjectHolder<Organization> defaultApprovalOrganization =
+      new ForeignObjectHolder<>();
   // annotated below
   private List<Position> administrativePositions;
   // annotated below
@@ -58,6 +64,43 @@ public class Tenant extends AbstractAnetBean implements RelatableObject, WithSta
 
   public void setEmailAddresses(List<String> emailAddresses) {
     this.emailAddresses = emailAddresses;
+  }
+
+  /**
+   * The organization whose approval workflow applies to this tenant's reports when the advisor's
+   * organization hierarchy within the tenant has none (TP-24).
+   */
+  @GraphQLQuery(name = "defaultApprovalOrganization")
+  public CompletableFuture<Organization> loadDefaultApprovalOrganization(
+      @GraphQLRootContext GraphQLContext context) {
+    if (defaultApprovalOrganization.hasForeignObject()) {
+      return CompletableFuture.completedFuture(defaultApprovalOrganization.getForeignObject());
+    }
+    return new UuidFetcher<Organization>()
+        .load(context, IdDataLoaderKey.ORGANIZATIONS, defaultApprovalOrganization.getForeignUuid())
+        .thenApply(o -> {
+          defaultApprovalOrganization.setForeignObject(o);
+          return o;
+        });
+  }
+
+  @JsonIgnore
+  public void setDefaultApprovalOrganizationUuid(String defaultApprovalOrganizationUuid) {
+    this.defaultApprovalOrganization = new ForeignObjectHolder<>(defaultApprovalOrganizationUuid);
+  }
+
+  @JsonIgnore
+  public String getDefaultApprovalOrganizationUuid() {
+    return defaultApprovalOrganization.getForeignUuid();
+  }
+
+  @GraphQLInputField(name = "defaultApprovalOrganization")
+  public void setDefaultApprovalOrganization(Organization organization) {
+    this.defaultApprovalOrganization = new ForeignObjectHolder<>(organization);
+  }
+
+  public Organization getDefaultApprovalOrganization() {
+    return defaultApprovalOrganization.getForeignObject();
   }
 
   @GraphQLQuery(name = "administrativePositions")

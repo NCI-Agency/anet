@@ -1205,7 +1205,6 @@ WHERE "approvalStepUuid" IS NULL AND reports.state = 1);
 
 --Set the Admin Settings
 INSERT INTO "adminSettings" (key, value) VALUES
-  ('DEFAULT_APPROVAL_ORGANIZATION', (select uuid from organizations where "shortName"='ANET Administrators')),
   ('DAILY_ROLLUP_MAX_REPORT_AGE_DAYS', '14'),
   ('EXTERNAL_DOCUMENTATION_LINK_TEXT', ''),
   ('EXTERNAL_DOCUMENTATION_LINK_URL', ''),
@@ -1972,6 +1971,10 @@ UPDATE people SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Te
 UPDATE "organizations" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
   WHERE "ownerTenantUuid" IS NULL;
 ALTER TABLE "organizations" ALTER COLUMN "ownerTenantUuid" SET NOT NULL;
+-- The initial tenant's default approval organization
+INSERT INTO "tenantDefaultApprovalOrganizations" ("tenantUuid", "organizationUuid")
+  SELECT tenants.uuid, organizations.uuid FROM tenants, organizations
+  WHERE tenants.name = 'Tenant #1' AND organizations."shortName" = 'ANET Administrators';
 UPDATE "reports" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
   WHERE "ownerTenantUuid" IS NULL;
 ALTER TABLE "reports" ALTER COLUMN "ownerTenantUuid" SET NOT NULL;

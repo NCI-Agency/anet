@@ -7756,6 +7756,35 @@
 		</createIndex>
 	</changeSet>
 
+	<changeSet id="add-tenant-default-approval-organization" author="midmarch">
+		<comment>Each tenant configures its own default approval organization, replacing the
+			deployment-wide DEFAULT_APPROVAL_ORGANIZATION setting. The setting moves to the initial
+			tenant when that tenant owns the organization. A separate table, so that no foreign key
+			leads from tenants to organizations (truncating organizations must not cascade to
+			tenants).</comment>
+		<createTable tableName="tenantDefaultApprovalOrganizations">
+			<column name="tenantUuid" type="uuid">
+				<constraints primaryKey="true" nullable="false"
+					foreignKeyName="FK_tenantDefaultApprovalOrganizations_tenant"
+					referencedTableName="tenants" referencedColumnNames="uuid" />
+			</column>
+			<column name="organizationUuid" type="uuid">
+				<constraints nullable="false"
+					foreignKeyName="FK_tenantDefaultApprovalOrganizations_organization"
+					referencedTableName="organizations" referencedColumnNames="uuid" />
+			</column>
+		</createTable>
+		<sql>
+			INSERT INTO "tenantDefaultApprovalOrganizations" ("tenantUuid", "organizationUuid")
+			SELECT t.uuid, o.uuid FROM tenants t
+			JOIN organizations o ON o."ownerTenantUuid" = t.uuid
+			JOIN "adminSettings" s ON s."key" = 'DEFAULT_APPROVAL_ORGANIZATION'
+				AND o.uuid::text = s.value
+			WHERE t.name = 'Tenant #1';
+			DELETE FROM "adminSettings" WHERE "key" = 'DEFAULT_APPROVAL_ORGANIZATION';
+		</sql>
+	</changeSet>
+
 	<!-- Keep this change set as the last one in the change log;
 	     it will be re-run whenever it changes. -->
 	<changeSet id="set-up-full-text-search" runOnChange="true" author="gjvoosten">

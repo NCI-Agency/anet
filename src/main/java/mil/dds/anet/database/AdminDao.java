@@ -17,9 +17,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class AdminDao extends AbstractDao implements InitializingBean {
 
   public enum AdminSettingKeys {
-    DEFAULT_APPROVAL_ORGANIZATION, DAILY_ROLLUP_MAX_REPORT_AGE_DAYS,
-    EXTERNAL_DOCUMENTATION_LINK_URL, EXTERNAL_DOCUMENTATION_LINK_TEXT, GENERAL_BANNER_LEVEL,
-    GENERAL_BANNER_TEXT, GENERAL_BANNER_VISIBILITY, UNLIMITED_EXPORTS_COMMUNITY, HELP_TEXT
+    DAILY_ROLLUP_MAX_REPORT_AGE_DAYS, EXTERNAL_DOCUMENTATION_LINK_URL,
+    EXTERNAL_DOCUMENTATION_LINK_TEXT, GENERAL_BANNER_LEVEL, GENERAL_BANNER_TEXT,
+    GENERAL_BANNER_VISIBILITY, UNLIMITED_EXPORTS_COMMUNITY, HELP_TEXT
   }
 
   private Map<String, String> cachedSettings = null;
@@ -149,9 +149,5 @@ public class AdminDao extends AbstractDao implements InitializingBean {
     } finally {
       closeDbHandle(handle);
     }
-  }
-
-  public String getDefaultOrgUuid() {
-    return getSetting(AdminSettingKeys.DEFAULT_APPROVAL_ORGANIZATION);
   }
 }

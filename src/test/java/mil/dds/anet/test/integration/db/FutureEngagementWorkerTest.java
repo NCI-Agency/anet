@@ -17,9 +17,11 @@ import mil.dds.anet.beans.ApprovalStep.ApprovalStepType;
 import mil.dds.anet.beans.EmailAddress;
 import mil.dds.anet.beans.Organization;
 import mil.dds.anet.beans.Person;
+import mil.dds.anet.beans.Position;
 import mil.dds.anet.beans.Report;
 import mil.dds.anet.beans.Report.ReportState;
 import mil.dds.anet.beans.ReportPerson;
+import mil.dds.anet.beans.WithStatus;
 import mil.dds.anet.config.ApplicationContextProvider;
 import mil.dds.anet.database.ApprovalStepDao;
 import mil.dds.anet.database.AttachmentDao;
@@ -28,6 +30,7 @@ import mil.dds.anet.database.EmailDao;
 import mil.dds.anet.database.JobHistoryDao;
 import mil.dds.anet.database.OrganizationDao;
 import mil.dds.anet.database.PersonDao;
+import mil.dds.anet.database.PositionDao;
 import mil.dds.anet.database.ReportDao;
 import mil.dds.anet.test.AnetApplicationTest;
 import mil.dds.anet.test.integration.config.AnetTestConfiguration;
@@ -67,6 +70,9 @@ class FutureEngagementWorkerTest extends AnetApplicationTest {
 
   @Autowired
   private PersonDao personDao;
+
+  @Autowired
+  private PositionDao positionDao;
 
   @Autowired
   private ReportDao reportDao;
@@ -399,9 +405,26 @@ class FutureEngagementWorkerTest extends AnetApplicationTest {
     final Organization organization = TestBeans.getTestOrganization();
     organizationDao.insert(organization);
     final ApprovalStep approvalStep = TestBeans.getTestApprovalStep(organization);
+    // Someone must hold an approver position, or the report cannot be submitted
+    approvalStep.setApprovers(List.of(createHeldPosition(organization)));
     approvalStep.setType(type);
     approvalStepDao.insertAtEnd(approvalStep);
     return approvalStep;
+  }
+
+  private Position createHeldPosition(final Organization organization) {
+    final Position position = new Position();
+    position.setName("test_approver");
+    position.setType(Position.PositionType.REGULAR);
+    position.setRole(Position.PositionRole.MEMBER);
+    position.setStatus(WithStatus.Status.ACTIVE);
+    position.setOrganizationUuid(organization.getUuid());
+    positionDao.insert(position);
+    // The approver has no email address, so no approval emails are sent
+    final Person approver = personDao.insert(TestBeans.getTestPerson());
+    positionDao.setPersonInPosition(approver.getUuid(), position.getUuid(), true, null,
+        Instant.now());
+    return position;
   }
 
   private Report createPublishedTestReport(final String toAddressId) {

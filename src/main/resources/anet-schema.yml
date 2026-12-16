@@ -1235,6 +1235,8 @@ properties:
             "$ref": "#/$defs/inputField"
           emailAddresses:
             "$ref": "#/$defs/labeledField"
+          defaultApprovalOrganization:
+            "$ref": "#/$defs/inputField"
           administrativePositions:
             "$ref": "#/$defs/labeledField"
 

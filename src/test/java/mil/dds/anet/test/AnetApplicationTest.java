@@ -21,6 +21,7 @@ import mil.dds.anet.database.PersonDao;
 import mil.dds.anet.database.PositionDao;
 import mil.dds.anet.database.ReportDao;
 import mil.dds.anet.database.TaskDao;
+import mil.dds.anet.database.TenantDao;
 import mil.dds.anet.database.mappers.MapperUtils;
 import mil.dds.anet.resources.AttachmentResource;
 import mil.dds.anet.test.client.AccessToken;
@@ -118,6 +119,9 @@ public abstract class AnetApplicationTest {
 
   @Autowired
   protected AdminDao adminDao;
+
+  @Autowired
+  protected TenantDao tenantDao;
 
   @Autowired
   private BearerTokenService bearerTokenService;

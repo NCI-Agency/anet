@@ -3,7 +3,11 @@ import { Icon } from "@blueprintjs/core"
 import { IconNames } from "@blueprintjs/icons"
 import API from "api"
 import AdvancedMultiSelect from "components/advancedSelectWidget/AdvancedMultiSelect"
-import { PersonSimpleOverlayRow } from "components/advancedSelectWidget/AdvancedSelectOverlayRow"
+import {
+  OrganizationOverlayRow,
+  PersonSimpleOverlayRow
+} from "components/advancedSelectWidget/AdvancedSelectOverlayRow"
+import AdvancedSingleSelect from "components/advancedSelectWidget/AdvancedSingleSelect"
 import AppContext from "components/AppContext"
 import DictionaryField from "components/DictionaryField"
 import * as FieldHelper from "components/FieldHelper"
@@ -20,12 +24,14 @@ import ObjectHistory from "components/ObjectHistory"
 import { jumpToTop } from "components/Page"
 import RemoveButton from "components/RemoveButton"
 import { FastField, Field, FieldArray, Form, Formik } from "formik"
-import { Person, Tenant } from "models"
+import { Organization, Person, Tenant } from "models"
 import { useContext, useMemo, useState } from "react"
 import { Button } from "react-bootstrap"
 import { useNavigate } from "react-router"
+import ORGANIZATIONS_ICON from "resources/organizations.png"
 import PEOPLE_ICON from "resources/people.png"
 import Settings from "settings"
+import utils from "utils"
 
 const GQL_CREATE_TENANT = gql`
   mutation ($tenant: TenantInput!) {
@@ -235,6 +241,39 @@ const TenantForm = ({
                   }
                 />
 
+                <DictionaryField
+                  wrappedComponent={Field}
+                  dictProps={Settings.fields.tenant.defaultApprovalOrganization}
+                  name="defaultApprovalOrganization"
+                  component={FieldHelper.SpecialField}
+                  onChange={value => {
+                    // validation will be done by setFieldValue
+                    setFieldTouched("defaultApprovalOrganization", true, false) // onBlur doesn't work when selecting an option
+                    setFieldValue("defaultApprovalOrganization", value)
+                  }}
+                  widget={
+                    <AdvancedSingleSelect
+                      fieldName="defaultApprovalOrganization"
+                      placeholder={
+                        Settings.fields.tenant.defaultApprovalOrganization
+                          ?.placeholder
+                      }
+                      value={values.defaultApprovalOrganization}
+                      overlayColumns={["Name"]}
+                      overlayRenderRow={OrganizationOverlayRow}
+                      filterDefs={{
+                        allOrganizations: {
+                          label: "All organizations"
+                        }
+                      }}
+                      objectType={Organization}
+                      fields={Organization.autocompleteQuery}
+                      valueKey="shortName"
+                      addon={ORGANIZATIONS_ICON}
+                    />
+                  }
+                />
+
                 {edit && (
                   <Field
                     name="accessRequests"
@@ -371,6 +410,9 @@ const TenantForm = ({
   function save(values, form, force) {
     const tenant = Tenant.filterClientSideFields(values)
     tenant.members = tenant.members.map(m => Person.filterClientSideFields(m))
+    tenant.defaultApprovalOrganization = utils.getReference(
+      tenant.defaultApprovalOrganization
+    )
     return API.mutation(edit ? GQL_UPDATE_TENANT : GQL_CREATE_TENANT, {
       tenant,
       force

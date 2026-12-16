@@ -59,7 +59,23 @@ public class InitializationCommand {
     checkPreconditions();
     final String defaultApprovalOrgUuid = createInitialAdministrator(adminOrgName, adminPosName,
         adminFamilyName, adminGivenName, adminDomainUsername);
-    saveAdminSettings(defaultApprovalOrgUuid);
+    saveDefaultApprovalOrganization(defaultApprovalOrgUuid);
+    saveAdminSettings();
+  }
+
+  private void saveDefaultApprovalOrganization(final String defaultApprovalOrgUuid) {
+    final Tenant initialTenant = getInitialTenant();
+    initialTenant.setDefaultApprovalOrganizationUuid(defaultApprovalOrgUuid);
+    engine.getTenantDao().update(initialTenant);
+  }
+
+  private Tenant getInitialTenant() {
+    final List<Tenant> allTenants = engine.getTenantDao().getAll();
+    if (allTenants.size() != 1) {
+      // There can be only one
+      exitWithError("ERROR: Multiple tenants found in database", DB_SHOULD_BE_EMPTY);
+    }
+    return allTenants.getFirst();
   }
 
   private void checkPreconditions() {
@@ -106,13 +122,8 @@ public class InitializationCommand {
 
   private String createInitialAdministrator(String adminOrgName, String adminPosName,
       String adminFamilyName, String adminGivenName, String adminDomainUsername) {
-    final List<Tenant> allTenants = engine.getTenantDao().getAll();
-    if (allTenants.size() != 1) {
-      // There can be only one
-      exitWithError("ERROR: Multiple tenants found in database", DB_SHOULD_BE_EMPTY);
-    }
     // The initial administrator and their organization belong to the initial tenant
-    final String initialTenantUuid = allTenants.getFirst().getUuid();
+    final String initialTenantUuid = getInitialTenant().getUuid();
 
     // Create admin organization
     Organization adminOrg = new Organization();
@@ -158,11 +169,7 @@ public class InitializationCommand {
     return adminOrg.getUuid();
   }
 
-  private void saveAdminSettings(final String defaultApprovalOrgUuid) {
-    // Set Default Approval Chain.
-    saveAdminSetting(engine, AdminSettingKeys.DEFAULT_APPROVAL_ORGANIZATION,
-        defaultApprovalOrgUuid);
-
+  private void saveAdminSettings() {
     // Set empty external documentation link text
     saveAdminSetting(engine, AdminSettingKeys.EXTERNAL_DOCUMENTATION_LINK_TEXT, "");
 

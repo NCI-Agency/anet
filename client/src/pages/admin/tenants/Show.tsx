@@ -138,6 +138,19 @@ const TenantShow = ({ pageDispatchers }: TenantShowProps) => {
               </ul>
             }
           />
+          <DictionaryField
+            wrappedComponent={FieldHelper.ReadonlyField}
+            dictProps={Settings.fields.tenant.defaultApprovalOrganization}
+            field={{ name: "defaultApprovalOrganization" }}
+            humanValue={
+              tenant.defaultApprovalOrganization && (
+                <LinkTo
+                  modelType="Organization"
+                  model={tenant.defaultApprovalOrganization}
+                />
+              )
+            }
+          />
         </Fieldset>
         <Fieldset title={Settings.fields.tenant.administrativePositions?.label}>
           <PositionTable

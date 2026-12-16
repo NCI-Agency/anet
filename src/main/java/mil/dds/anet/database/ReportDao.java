@@ -822,7 +822,12 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
   public int submit(final Report r, final Person user) {
     final AnetObjectEngine engine = engine();
     // Get all the approval steps for this report
-    final List<ApprovalStep> steps = r.computeApprovalSteps(engine.getContext(), engine).join();
+    final GraphQLContext context = engine.getContext();
+    final List<ApprovalStep> steps = r.computeApprovalSteps(context, engine).join();
+    // Someone must be able to approve every step of the primary route, or the report would wait
+    // until reportWorkflow.nbOfHoursApprovalTimeout expires
+    assertPrimaryStepsHaveApprovers(context, r.computePrimaryApprovalSteps(context, engine).join(),
+        steps);
 
     // Write the submission action
     final boolean futureEngagement = r.isFutureEngagement();
@@ -834,10 +839,7 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
     engine.getReportActionDao().insert(action);
 
     if (Utils.isEmptyOrNull(steps)) {
-      if ((futureEngagement && Boolean.TRUE
-          .equals(dict().getDictionaryEntry("reportWorkflow.optionalPlanningApprovalWorkflow")))
-          || (!futureEngagement && Boolean.TRUE
-              .equals(dict().getDictionaryEntry("reportWorkflow.optionalApprovalWorkflow")))) {
+      if (r.isApprovalOptional()) {
         // Approval is optional, approve directly by writing the approval action
         final ReportAction approval = new ReportAction();
         approval.setReportUuid(r.getUuid());
@@ -848,17 +850,18 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
         r.setState(ReportState.APPROVED);
       } else {
         // No approval workflow has been defined, and approval is not optional!
+        final Tenant tenant = engine.getTenantDao().getByUuid(r.getOwnerTenantUuid());
+        final String defaultOrgUuid =
+            tenant == null ? null : tenant.getDefaultApprovalOrganizationUuid();
         final String msg;
-        final String defaultOrgUuid = engine().getAdminDao().getDefaultOrgUuid();
-        if (Utils.isEmptyOrNull(defaultOrgUuid)) {
-          msg = "The default approval organization is undefined";
+        if (defaultOrgUuid == null) {
+          msg = "Neither the organization of the primary advisor (or one of its parents within"
+              + " tenant " + (tenant == null ? "?" : tenant.getName())
+              + ") nor a default approval organization of the tenant has an approval workflow";
         } else {
           final Organization defaultOrg = engine.getOrganizationDao().getByUuid(defaultOrgUuid);
-          msg = defaultOrg == null
-              ? "The default approval organization with uuid '" + defaultOrgUuid
-                  + "' does not exist"
-              : "The default approval organization " + defaultOrg
-                  + " is missing an approval workflow";
+          msg = "The default approval organization " + defaultOrg + " of tenant " + tenant.getName()
+              + " is missing an approval workflow";
         }
         throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
             msg + "; please contact your administrator!");
@@ -912,6 +915,35 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
       sendApprovalNeededEmail(user, r, nextStep);
     }
     return numRows;
+  }
+
+  /**
+   * Every step of the primary (organization or tenant default) route must have an approver position
+   * that someone holds; vacant positions do not count. Objective and location steps are secondary
+   * and not checked.
+   */
+  private void assertPrimaryStepsHaveApprovers(GraphQLContext context,
+      List<ApprovalStep> primarySteps, List<ApprovalStep> steps) {
+    for (final ApprovalStep primaryStep : primarySteps) {
+      // The step as it ends up in the route (restricted steps have their approvers filtered)
+      final ApprovalStep routeStep = steps.stream()
+          .filter(s -> Objects.equals(DaoUtils.getUuid(s), DaoUtils.getUuid(primaryStep)))
+          .findFirst().orElse(null);
+      final List<Position> approvers =
+          routeStep == null ? List.of() : routeStep.loadApprovers(context).join();
+      if (approvers.stream().noneMatch(p -> p.getPersonUuid() != null)) {
+        final Organization organization =
+            engine().getOrganizationDao().getByUuid(primaryStep.getRelatedObjectUuid());
+        final String stepName =
+            primaryStep.getName() == null ? "" : "'" + primaryStep.getName() + "' ";
+        final String organizationName =
+            organization == null ? primaryStep.getRelatedObjectUuid() : organization.getShortName();
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+            "Nobody can approve this report: approval step " + stepName + "of organization "
+                + organizationName + " has no approver position that is held by someone;"
+                + " please contact your administrator!");
+      }
+    }
   }
 
   private ApprovalStep getNextStep(Report report, ApprovalStep step) {

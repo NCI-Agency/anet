@@ -1348,6 +1348,9 @@ fields:
       placeholder: Fill in the unique name of this tenant
     emailAddresses:
       label: Archive email addresses
+    defaultApprovalOrganization:
+      label: Default approval organization
+      placeholder: Search for one of the tenant's organizations…
     administrativePositions:
       label: Tenant administrators
 

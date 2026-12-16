@@ -35,7 +35,10 @@ public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
   public static final String[] fields =
       {"uuid", "name", "status", "emailAddresses", "createdAt", "updatedAt"};
   public static final String TABLE_NAME = "tenants";
-  public static final String TENANT_FIELDS = DaoUtils.buildFieldAliases(TABLE_NAME, fields, true);
+  public static final String TENANT_FIELDS = DaoUtils.buildFieldAliases(TABLE_NAME, fields, true)
+      + ", (SELECT \"organizationUuid\" FROM \"tenantDefaultApprovalOrganizations\""
+      + " WHERE \"tenantUuid\" = " + TABLE_NAME + ".uuid)"
+      + " AS \"tenants_defaultApprovalOrganizationUuid\"";
 
   private static final String DUPLICATE_TENANT_NAME = "Duplicate tenant name";
 
@@ -107,6 +110,21 @@ public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
         @Bind("tenantUuid") String tenantUuid);
   }
 
+  private static void updateDefaultApprovalOrganization(Handle handle, Tenant t) {
+    handle
+        .createUpdate("/* deleteTenantDefaultApprovalOrganization */ DELETE FROM"
+            + " \"tenantDefaultApprovalOrganizations\" WHERE \"tenantUuid\" = :tenantUuid")
+        .bind("tenantUuid", t.getUuid()).execute();
+    if (t.getDefaultApprovalOrganizationUuid() != null) {
+      handle
+          .createUpdate("/* insertTenantDefaultApprovalOrganization */ INSERT INTO"
+              + " \"tenantDefaultApprovalOrganizations\" (\"tenantUuid\", \"organizationUuid\")"
+              + " VALUES (:tenantUuid, :organizationUuid)")
+          .bind("tenantUuid", t.getUuid())
+          .bind("organizationUuid", t.getDefaultApprovalOrganizationUuid()).execute();
+    }
+  }
+
   @Override
   public Tenant insertInternal(Tenant t) {
     final Handle handle = getDbHandle();
@@ -119,6 +137,7 @@ public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
           .bind("emailAddresses", Utils.joinEmailAddresses(t.getEmailAddresses()))
           .bind("createdAt", DaoUtils.asLocalDateTime(t.getCreatedAt()))
           .bind("updatedAt", DaoUtils.asLocalDateTime(t.getUpdatedAt())).execute();
+      updateDefaultApprovalOrganization(handle, t);
       final TenantBatch tb = handle.attach(TenantBatch.class);
       if (t.getMembers() != null) {
         tb.insertTenantPeople(t.getUuid(), t.getMembers().stream().map(Person::getUuid).toList());
@@ -135,13 +154,17 @@ public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
   public int updateInternal(Tenant t) {
     final Handle handle = getDbHandle();
     try {
-      return handle
+      final int numRows = handle
           .createUpdate("/* updateTenant */ UPDATE " + TABLE_NAME + " SET name = :name,"
               + " status = :status, \"emailAddresses\" = :emailAddresses,"
               + " \"updatedAt\" = :updatedAt WHERE uuid = :uuid")
           .bindBean(t).bind("status", DaoUtils.getEnumId(t.getStatus()))
           .bind("emailAddresses", Utils.joinEmailAddresses(t.getEmailAddresses()))
           .bind("updatedAt", DaoUtils.asLocalDateTime(t.getUpdatedAt())).execute();
+      if (numRows > 0) {
+        updateDefaultApprovalOrganization(handle, t);
+      }
+      return numRows;
     } catch (UnableToExecuteStatementException e) {
       throw ResponseUtils.handleSqlException(e, DUPLICATE_TENANT_NAME);
     } finally {
