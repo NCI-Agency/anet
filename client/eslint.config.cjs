@@ -67,6 +67,19 @@ module.exports = defineConfig([
         }
       ],
       "multiline-ternary": "off",
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: String.raw`\.(?:[jt]sx?|[cm]js)$`,
+              caseSensitive: true,
+              message:
+                "Leave off .js, .jsx, .ts, .tsx, .cjs, and .mjs extensions on imports."
+            }
+          ]
+        }
+      ],
       quotes: [
         "warn",
         "double",
