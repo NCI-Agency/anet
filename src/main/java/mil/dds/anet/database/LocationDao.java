@@ -5,7 +5,6 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import mil.dds.anet.beans.ApprovalStep;
 import mil.dds.anet.beans.EntityAvatar;
 import mil.dds.anet.beans.Location;
 import mil.dds.anet.beans.MergedEntity;
@@ -141,21 +140,12 @@ public class LocationDao extends AnetSubscribableObjectDao<Location, LocationSea
 
     // Update approvalSteps (note that this may fail if reports are currently pending at one of the
     // approvalSteps that are going to be deleted):
-    // - delete approvalSteps of loser
-    final List<ApprovalStep> existingLoserPlanningApprovalSteps =
-        existingLoserLoc.loadPlanningApprovalSteps(context).join();
-    final List<ApprovalStep> existingLoserApprovalSteps =
-        existingLoserLoc.loadApprovalSteps(context).join();
-    Utils.updateApprovalSteps(loserLocation, List.of(), existingLoserPlanningApprovalSteps,
-        List.of(), existingLoserApprovalSteps);
+    // - delete approvalSteps of loser (the caller has moved those of other tenants to the winner)
+    Utils.updateApprovalSteps(loserLocation.getUuid(), existingLoserLoc.getOwnerTenantUuid(),
+        List.of(), List.of());
     // - update approvalSteps of winner
-    final List<ApprovalStep> existingWinnerPlanningApprovalSteps =
-        existingWinnerLoc.loadPlanningApprovalSteps(context).join();
-    final List<ApprovalStep> existingWinnerApprovalSteps =
-        existingWinnerLoc.loadApprovalSteps(context).join();
-    Utils.updateApprovalSteps(winnerLocation, winnerLocation.getPlanningApprovalSteps(),
-        existingWinnerPlanningApprovalSteps, winnerLocation.getApprovalSteps(),
-        existingWinnerApprovalSteps);
+    Utils.updateApprovalSteps(winnerLocation.getUuid(), existingWinnerLoc.getOwnerTenantUuid(),
+        winnerLocation.getPlanningApprovalSteps(), winnerLocation.getApprovalSteps());
 
     // Update reports
     updateForMerge("reports", "locationUuid", winnerLocationUuid, loserLocationUuid);

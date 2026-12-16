@@ -280,8 +280,8 @@ public class TenantUtils {
   }
 
   /**
-   * Every approver position of an approval workflow must belong to the workflow's tenant, which is
-   * the tenant of the organization, objective or location the workflow is bound to (TP-16, TP-21).
+   * Every approver position of an approval workflow must belong to the workflow's tenant, whichever
+   * tenant owns the organization, objective or location the workflow is bound to (TP-16, TP-21).
    */
   public static void assertApproversInTenant(String ownerTenantUuid, List<ApprovalStep> steps) {
     if (steps == null) {
@@ -294,29 +294,6 @@ public class TenantUtils {
   }
 
   /**
-   * @return the tenant of the organization, objective or location an approval step belongs to, or
-   *         null when it cannot be determined; read directly, not through the data loaders, so it
-   *         can be used within an asynchronous approval check
-   */
-  public static String getApprovalStepOwnerTenantUuid(ApprovalStep step) {
-    final String relatedObjectUuid = step == null ? null : step.getRelatedObjectUuid();
-    if (relatedObjectUuid == null) {
-      return null;
-    }
-    final AnetObjectEngine engine = ApplicationContextProvider.getEngine();
-    final Organization organization = engine.getOrganizationDao().getByUuid(relatedObjectUuid);
-    if (organization != null) {
-      return organization.getOwnerTenantUuid();
-    }
-    final Task task = engine.getTaskDao().getByUuid(relatedObjectUuid);
-    if (task != null) {
-      return task.getOwnerTenantUuid();
-    }
-    final Location location = engine.getLocationDao().getByUuid(relatedObjectUuid);
-    return location == null ? null : location.getOwnerTenantUuid();
-  }
-
-  /**
    * TP-21: an approver position is eligible for a step when someone holds it, it belongs to the
    * step's tenant (through its organization), and its holder is a member of that tenant. Positions
    * and people may have changed since the workflow was configured or the report was submitted. The
@@ -325,7 +302,7 @@ public class TenantUtils {
    */
   public static CompletableFuture<Boolean> isEligibleApprover(GraphQLContext context,
       ApprovalStep step, Position approverPosition) {
-    final String stepTenantUuid = getApprovalStepOwnerTenantUuid(step);
+    final String stepTenantUuid = step == null ? null : step.getOwnerTenantUuid();
     if (stepTenantUuid == null || approverPosition == null
         || approverPosition.getPersonUuid() == null
         || approverPosition.getOrganizationUuid() == null) {

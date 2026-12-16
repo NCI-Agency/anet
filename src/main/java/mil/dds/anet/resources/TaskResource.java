@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import mil.dds.anet.AnetObjectEngine;
-import mil.dds.anet.beans.ApprovalStep;
 import mil.dds.anet.beans.Organization;
 import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.Position;
@@ -20,7 +19,6 @@ import mil.dds.anet.beans.lists.AnetBeanList;
 import mil.dds.anet.beans.search.TaskSearchQuery;
 import mil.dds.anet.config.AnetDictionary;
 import mil.dds.anet.config.ApplicationContextProvider;
-import mil.dds.anet.database.ApprovalStepDao;
 import mil.dds.anet.database.AuditTrailDao;
 import mil.dds.anet.database.PositionDao;
 import mil.dds.anet.database.TaskDao;
@@ -46,15 +44,13 @@ public class TaskResource {
   private final AnetObjectEngine engine;
   private final AuditTrailDao auditTrailDao;
   private final TaskDao dao;
-  private final ApprovalStepDao approvalStepDao;
 
   public TaskResource(AnetDictionary dict, AnetObjectEngine anetObjectEngine,
-      AuditTrailDao auditTrailDao, TaskDao dao, ApprovalStepDao approvalStepDao) {
+      AuditTrailDao auditTrailDao, TaskDao dao) {
     this.dict = dict;
     this.engine = anetObjectEngine;
     this.auditTrailDao = auditTrailDao;
     this.dao = dao;
-    this.approvalStepDao = approvalStepDao;
   }
 
   public static boolean hasPermission(final Person user, final String taskUuid) {
@@ -119,22 +115,8 @@ public class TaskResource {
     } catch (UnableToExecuteStatementException e) {
       throw createDuplicateException(e, t.getShortName(), t.getParentTaskUuid());
     }
-    if (t.getPlanningApprovalSteps() != null) {
-      // Create the planning approval steps
-      for (ApprovalStep step : t.getPlanningApprovalSteps()) {
-        Utils.validateApprovalStep(step);
-        step.setRelatedObjectUuid(created.getUuid());
-        approvalStepDao.insertAtEnd(step);
-      }
-    }
-    if (t.getApprovalSteps() != null) {
-      // Create the approval steps
-      for (ApprovalStep step : t.getApprovalSteps()) {
-        Utils.validateApprovalStep(step);
-        step.setRelatedObjectUuid(created.getUuid());
-        approvalStepDao.insertAtEnd(step);
-      }
-    }
+    Utils.updateApprovalSteps(created.getUuid(), t.getOwnerTenantUuid(),
+        t.getPlanningApprovalSteps(), t.getApprovalSteps());
 
     DaoUtils.saveCustomSensitiveInformation(user, TaskDao.TABLE_NAME, created.getUuid(),
         t.customSensitiveInformationKey(), t.getCustomSensitiveInformation());
@@ -231,12 +213,8 @@ public class TaskResource {
             oldOrg -> dao.removeTaskedOrganizationsFromTask(DaoUtils.getUuid(oldOrg), t.getUuid()));
       }
 
-      final List<ApprovalStep> existingPlanningApprovalSteps =
-          existing.loadPlanningApprovalSteps(engine.getContext()).join();
-      final List<ApprovalStep> existingApprovalSteps =
-          existing.loadApprovalSteps(engine.getContext()).join();
-      Utils.updateApprovalSteps(t, t.getPlanningApprovalSteps(), existingPlanningApprovalSteps,
-          t.getApprovalSteps(), existingApprovalSteps);
+      Utils.updateApprovalSteps(t.getUuid(), existing.getOwnerTenantUuid(),
+          t.getPlanningApprovalSteps(), t.getApprovalSteps());
 
       DaoUtils.saveCustomSensitiveInformation(user, TaskDao.TABLE_NAME, t.getUuid(),
           t.customSensitiveInformationKey(), t.getCustomSensitiveInformation());
@@ -298,6 +276,8 @@ public class TaskResource {
     // Check for loops in the hierarchy
     checkForLoops(winnerTask.getUuid(), winnerTask.getParentTaskUuid());
     checkForLoops(loserUuid, winnerTask.getParentTaskUuid());
+    Utils.moveWorkflowsOfOtherTenants(user, TaskDao.TABLE_NAME, loserUuid, existingWinnerTask,
+        existingWinnerTask.getOwnerTenantUuid());
     final var numberOfAffectedRows = dao.mergeTasks(loserTask, winnerTask);
     if (numberOfAffectedRows == 0) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND,

@@ -59,6 +59,7 @@ public class TestBeans {
   public static ApprovalStep getTestApprovalStep(Organization organization) {
     ApprovalStep as = new ApprovalStep();
     as.setRelatedObjectUuid(organization.getUuid());
+    as.setOwnerTenantUuid(organization.getOwnerTenantUuid());
     as.setApprovers(List.of());
     as.setType(ApprovalStepType.REPORT_APPROVAL);
     return as;

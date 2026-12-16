@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import mil.dds.anet.AnetObjectEngine;
-import mil.dds.anet.beans.ApprovalStep;
 import mil.dds.anet.beans.AttachmentDetachment;
 import mil.dds.anet.beans.Organization;
 import mil.dds.anet.beans.OrganizationTransferPreview;
@@ -21,7 +20,6 @@ import mil.dds.anet.beans.Tenant;
 import mil.dds.anet.beans.WithStatus;
 import mil.dds.anet.beans.lists.AnetBeanList;
 import mil.dds.anet.beans.search.OrganizationSearchQuery;
-import mil.dds.anet.database.ApprovalStepDao;
 import mil.dds.anet.database.AuditTrailDao;
 import mil.dds.anet.database.EmailAddressDao;
 import mil.dds.anet.database.OrganizationDao;
@@ -48,17 +46,14 @@ public class OrganizationResource {
   private final AnetObjectEngine engine;
   private final AuditTrailDao auditTrailDao;
   private final OrganizationDao dao;
-  private final ApprovalStepDao approvalStepDao;
   private final EmailAddressDao emailAddressDao;
   private final TaskDao taskDao;
 
   public OrganizationResource(AnetObjectEngine anetObjectEngine, AuditTrailDao auditTrailDao,
-      OrganizationDao dao, ApprovalStepDao approvalStepDao, EmailAddressDao emailAddressDao,
-      TaskDao taskDao) {
+      OrganizationDao dao, EmailAddressDao emailAddressDao, TaskDao taskDao) {
     this.engine = anetObjectEngine;
     this.auditTrailDao = auditTrailDao;
     this.dao = dao;
-    this.approvalStepDao = approvalStepDao;
     this.emailAddressDao = emailAddressDao;
     this.taskDao = taskDao;
   }
@@ -134,22 +129,8 @@ public class OrganizationResource {
         taskDao.addTaskedOrganizationsToTask(org, task);
       }
     }
-    if (org.getPlanningApprovalSteps() != null) {
-      // Create the planning approval steps
-      for (ApprovalStep step : org.getPlanningApprovalSteps()) {
-        Utils.validateApprovalStep(step);
-        step.setRelatedObjectUuid(created.getUuid());
-        approvalStepDao.insertAtEnd(step);
-      }
-    }
-    if (org.getApprovalSteps() != null) {
-      // Create the approval steps
-      for (ApprovalStep step : org.getApprovalSteps()) {
-        Utils.validateApprovalStep(step);
-        step.setRelatedObjectUuid(created.getUuid());
-        approvalStepDao.insertAtEnd(step);
-      }
-    }
+    Utils.updateApprovalSteps(created.getUuid(), org.getOwnerTenantUuid(),
+        org.getPlanningApprovalSteps(), org.getApprovalSteps());
 
     emailAddressDao.updateEmailAddresses(OrganizationDao.TABLE_NAME, created.getUuid(),
         org.getEmailAddresses());
@@ -247,12 +228,8 @@ public class OrganizationResource {
           oldPosition -> dao.removePositionFromOrganization(DaoUtils.getUuid(oldPosition), org));
     }
 
-    final List<ApprovalStep> existingPlanningApprovalSteps =
-        existing.loadPlanningApprovalSteps(engine.getContext()).join();
-    final List<ApprovalStep> existingApprovalSteps =
-        existing.loadApprovalSteps(engine.getContext()).join();
-    Utils.updateApprovalSteps(org, org.getPlanningApprovalSteps(), existingPlanningApprovalSteps,
-        org.getApprovalSteps(), existingApprovalSteps);
+    Utils.updateApprovalSteps(org.getUuid(), existing.getOwnerTenantUuid(),
+        org.getPlanningApprovalSteps(), org.getApprovalSteps());
 
     emailAddressDao.updateEmailAddresses(OrganizationDao.TABLE_NAME, org.getUuid(),
         org.getEmailAddresses());
@@ -295,6 +272,8 @@ public class OrganizationResource {
     // Check for loops in the hierarchy
     checkForLoops(winnerOrganization.getUuid(), winnerOrganization.getParentOrgUuid());
     checkForLoops(loserUuid, winnerOrganization.getParentOrgUuid());
+    Utils.moveWorkflowsOfOtherTenants(user, OrganizationDao.TABLE_NAME, loserUuid,
+        existingWinnerOrganization, existingWinnerOrganization.getOwnerTenantUuid());
     final var numberOfAffectedRows = dao.mergeOrganizations(loserOrganization, winnerOrganization);
     if (numberOfAffectedRows == 0) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND,

@@ -37,6 +37,7 @@ import mil.dds.anet.beans.ConfidentialityRecord;
 import mil.dds.anet.beans.GenericRelatedObject;
 import mil.dds.anet.beans.Location;
 import mil.dds.anet.beans.Organization;
+import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.PersonPositionHistory;
 import mil.dds.anet.beans.Report;
 import mil.dds.anet.beans.SubscribableObject;
@@ -584,40 +585,53 @@ public class Utils {
     return Pattern.compile("^" + regex + "$");
   }
 
-  public static void updateApprovalSteps(AbstractAnetBean entity,
-      List<ApprovalStep> planningApprovalSteps, List<ApprovalStep> existingPlanningApprovalSteps,
-      List<ApprovalStep> approvalSteps, List<ApprovalStep> existingApprovalSteps) {
+  /**
+   * Replaces a tenant's approval workflows on an organization, objective or location; a workflow
+   * given as null is left as it is. Workflows of other tenants on the same record are not touched
+   * (TP-16).
+   */
+  public static void updateApprovalSteps(String relatedObjectUuid, String tenantUuid,
+      List<ApprovalStep> planningApprovalSteps, List<ApprovalStep> approvalSteps) {
+    updateWorkflow(relatedObjectUuid, tenantUuid, ApprovalStepType.PLANNING_APPROVAL,
+        planningApprovalSteps);
+    updateWorkflow(relatedObjectUuid, tenantUuid, ApprovalStepType.REPORT_APPROVAL, approvalSteps);
+  }
+
+  private static void updateWorkflow(String relatedObjectUuid, String tenantUuid,
+      ApprovalStepType type, List<ApprovalStep> steps) {
+    if (steps == null) {
+      return;
+    }
+    logger.debug("Editing {} steps of tenant {} for {}", type, tenantUuid, relatedObjectUuid);
     final AnetObjectEngine engine = ApplicationContextProvider.getEngine();
-
-    if (planningApprovalSteps != null) {
-      logger.debug("Editing planning approval steps for {}", entity);
-      for (ApprovalStep step : planningApprovalSteps) {
-        Utils.validateApprovalStep(step);
-        step.setType(ApprovalStepType.PLANNING_APPROVAL);
-        step.setRelatedObjectUuid(entity.getUuid());
-      }
-
-      Utils.addRemoveElementsByUuid(existingPlanningApprovalSteps, planningApprovalSteps,
-          newStep -> engine.getApprovalStepDao().insert(newStep),
-          oldStep -> engine.getApprovalStepDao().delete(DaoUtils.getUuid(oldStep)));
-
-      Utils.updateSteps(planningApprovalSteps, existingPlanningApprovalSteps);
+    final ApprovalStepDao approvalStepDao = engine.getApprovalStepDao();
+    final List<ApprovalStep> existingSteps = approvalStepDao
+        .getWorkflow(engine.getContext(), type, relatedObjectUuid, tenantUuid).join();
+    for (final ApprovalStep step : steps) {
+      Utils.validateApprovalStep(step);
+      step.setType(type);
+      step.setRelatedObjectUuid(relatedObjectUuid);
+      step.setOwnerTenantUuid(tenantUuid);
     }
 
-    if (approvalSteps != null) {
-      logger.debug("Editing approval steps for {}", entity);
-      for (ApprovalStep step : approvalSteps) {
-        Utils.validateApprovalStep(step);
-        step.setType(ApprovalStepType.REPORT_APPROVAL);
-        step.setRelatedObjectUuid(entity.getUuid());
-      }
+    Utils.addRemoveElementsByUuid(existingSteps, steps, approvalStepDao::insert,
+        oldStep -> approvalStepDao.delete(DaoUtils.getUuid(oldStep)));
 
-      Utils.addRemoveElementsByUuid(existingApprovalSteps, approvalSteps,
-          newStep -> engine.getApprovalStepDao().insert(newStep),
-          oldStep -> engine.getApprovalStepDao().delete(DaoUtils.getUuid(oldStep)));
+    Utils.updateSteps(steps, existingSteps);
+  }
 
-      Utils.updateSteps(approvalSteps, existingApprovalSteps);
-    }
+  /**
+   * TP-40: moves the approval workflows of other tenants on a record that disappears in a merge to
+   * the surviving record, and records that in the history of each of those tenants.
+   */
+  public static void moveWorkflowsOfOtherTenants(Person user, String tableName, String loserUuid,
+      AbstractAnetBean winner, String recordTenantUuid) {
+    final AnetObjectEngine engine = ApplicationContextProvider.getEngine();
+    engine.getApprovalStepDao()
+        .moveWorkflowsOfOtherTenants(loserUuid, winner.getUuid(), recordTenantUuid)
+        .forEach(tenantUuid -> engine.getAuditTrailDao().logUpdateForTenant(user, tenantUuid,
+            tableName, winner, "approval rules have moved here because of a merge",
+            Utils.getElementDetails("merged record: ", tableName, loserUuid)));
   }
 
   // Helper method that diffs the name/members of an approvalStep

@@ -72,6 +72,7 @@ ALTER TABLE "eventSeries" ALTER COLUMN "ownerTenantUuid" DROP NOT NULL;
 ALTER TABLE "attachments" ALTER COLUMN "ownerTenantUuid" DROP NOT NULL;
 ALTER TABLE "notes" ALTER COLUMN "ownerTenantUuid" DROP NOT NULL;
 ALTER TABLE "assessments" ALTER COLUMN "ownerTenantUuid" DROP NOT NULL;
+ALTER TABLE "approvalSteps" ALTER COLUMN "ownerTenantUuid" DROP NOT NULL;
 
 -- Make sure everything is in UTC
 SET time zone 'UTC';
@@ -2018,6 +2019,14 @@ ALTER TABLE "locations" ALTER COLUMN "ownerTenantUuid" SET NOT NULL;
 UPDATE "tasks" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
   WHERE "ownerTenantUuid" IS NULL;
 ALTER TABLE "tasks" ALTER COLUMN "ownerTenantUuid" SET NOT NULL;
+-- Approval rules belong to the tenant that owns the organization, objective or location
+UPDATE "approvalSteps" s SET "ownerTenantUuid" = o."ownerTenantUuid"
+  FROM organizations o WHERE o.uuid = s."relatedObjectUuid";
+UPDATE "approvalSteps" s SET "ownerTenantUuid" = o."ownerTenantUuid"
+  FROM tasks o WHERE o.uuid = s."relatedObjectUuid";
+UPDATE "approvalSteps" s SET "ownerTenantUuid" = o."ownerTenantUuid"
+  FROM locations o WHERE o.uuid = s."relatedObjectUuid";
+ALTER TABLE "approvalSteps" ALTER COLUMN "ownerTenantUuid" SET NOT NULL;
 UPDATE "authorizationGroups" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
   WHERE "ownerTenantUuid" IS NULL;
 ALTER TABLE "authorizationGroups" ALTER COLUMN "ownerTenantUuid" SET NOT NULL;

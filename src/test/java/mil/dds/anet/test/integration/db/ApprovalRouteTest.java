@@ -64,13 +64,14 @@ class ApprovalRouteTest extends AnetApplicationTest {
   }
 
   /**
-   * AC-08: an organization of another tenant in the advisor organization's ancestry is skipped; the
-   * walk continues with its parents, which may belong to the report's tenant again. Without any
-   * same-tenant workflow the tenant's default applies; objective workflows apply in any case.
+   * AC-08: the workflow of another tenant in the advisor organization's ancestry is ignored; the
+   * walk continues with the parents, whichever tenant owns them. The report's tenant can have its
+   * own workflow on an organization of another tenant. Without any workflow of its own on the way
+   * up the tenant's default applies; objective workflows apply in any case.
    */
   @ParameterizedTest
   @EnumSource(ApprovalStepType.class)
-  void testForeignParentIsSkipped(ApprovalStepType kind) {
+  void testForeignWorkflowIsIgnored(ApprovalStepType kind) {
     final Organization grandparent = createOrganization("Route grandparent A", tenantA, null);
     final Organization parent = createOrganization("Route parent B", tenantB, grandparent);
     final ApprovalStep parentStep = createStep(kind, parent.getUuid(), approverB);
@@ -106,15 +107,27 @@ class ApprovalRouteTest extends AnetApplicationTest {
       assertThat(computeRoute(report2)).extracting(DaoUtils::getUuid)
           .containsExactly(grandparentStep.getUuid(), objectiveStep.getUuid())
           .doesNotContain(parent2Step.getUuid());
+
+      // The report tenant's own workflow on the foreign parent comes before the grandparent's
+      final ApprovalStep ownParentStep = createStep(kind, parent2.getUuid(), approverA);
+      assertThat(computeRoute(report2)).extracting(DaoUtils::getUuid)
+          .containsExactly(ownParentStep.getUuid(), objectiveStep.getUuid());
+      // while the parent's owner keeps its own workflow there, for its own reports
+      final Organization advisorOrgB = createOrganization("Route advisor org B", tenantB, parent2);
+      final Report reportB = createReport(kind, advisorOrgB, List.of(objective), null);
+      reportB.setOwnerTenantUuid(tenantB.getUuid());
+      assertThat(computeRoute(reportB)).extracting(DaoUtils::getUuid)
+          .containsExactly(parent2Step.getUuid());
     } finally {
       setDefaultApprovalOrganization(tenantA, originalDefaultUuid);
     }
   }
 
   /**
-   * AC-09: the organization route, then the report tenant's objectives by UUID, then its location;
-   * another tenant's objective contributes nothing, a repeated step appears once, and distinct
-   * steps with the same approver remain distinct.
+   * AC-09: the organization route, then the objectives by UUID, then the location; another tenant's
+   * workflow contributes nothing, but the report tenant's own workflow on another tenant's
+   * objective or location does; a repeated step appears once, and distinct steps with the same
+   * approver remain distinct.
    */
   @ParameterizedTest
   @EnumSource(ApprovalStepType.class)
@@ -130,23 +143,35 @@ class ApprovalRouteTest extends AnetApplicationTest {
     final Location location = createLocation("Route location A", tenantA);
     final ApprovalStep locationStep = createStep(kind, location.getUuid(), approverA);
 
+    // An objective of the other tenant on which both tenants have a workflow
+    final Task sharedObjective = createTask("Route objective B shared " + kind, tenantB);
+    createStep(kind, sharedObjective.getUuid(), approverB);
+    final ApprovalStep sharedObjectiveStep = createStep(kind, sharedObjective.getUuid(), approverA);
+
     // The first objective is linked twice, and the objectives in descending UUID order
-    final List<Task> objectives = Stream.of(objective1, objective2, foreignObjective, objective1)
-        .sorted(Comparator.comparing(Task::getUuid).reversed()).toList();
+    final List<Task> objectives =
+        Stream.of(objective1, objective2, foreignObjective, sharedObjective, objective1)
+            .sorted(Comparator.comparing(Task::getUuid).reversed()).toList();
     final Report report = createReport(kind, advisorOrg, objectives, location);
 
-    final List<String> objectiveSteps = Stream.of(objective1Step, objective2Step)
-        .sorted(Comparator.comparing(ApprovalStep::getRelatedObjectUuid)).map(DaoUtils::getUuid)
-        .toList();
+    final List<String> objectiveSteps =
+        Stream.of(objective1Step, objective2Step, sharedObjectiveStep)
+            .sorted(Comparator.comparing(ApprovalStep::getRelatedObjectUuid)).map(DaoUtils::getUuid)
+            .toList();
     assertThat(computeRoute(report)).extracting(DaoUtils::getUuid).containsExactly(
-        orgStep.getUuid(), objectiveSteps.get(0), objectiveSteps.get(1), locationStep.getUuid());
+        orgStep.getUuid(), objectiveSteps.get(0), objectiveSteps.get(1), objectiveSteps.get(2),
+        locationStep.getUuid());
 
-    // A location of another tenant contributes nothing
+    // The other tenant's workflow on its location contributes nothing
     final Location foreignLocation = createLocation("Route location B", tenantB);
     createStep(kind, foreignLocation.getUuid(), approverB);
     final Report foreignLocationReport = createReport(kind, advisorOrg, List.of(), foreignLocation);
     assertThat(computeRoute(foreignLocationReport)).extracting(DaoUtils::getUuid)
         .containsExactly(orgStep.getUuid());
+    // but the report tenant's own workflow on that location does
+    final ApprovalStep ownLocationStep = createStep(kind, foreignLocation.getUuid(), approverA);
+    assertThat(computeRoute(foreignLocationReport)).extracting(DaoUtils::getUuid)
+        .containsExactly(orgStep.getUuid(), ownLocationStep.getUuid());
   }
 
   private List<ApprovalStep> computeRoute(Report report) {
@@ -209,12 +234,15 @@ class ApprovalRouteTest extends AnetApplicationTest {
     return locationDao.insert(location);
   }
 
+  /** A step in a workflow of the approver's tenant. */
   private ApprovalStep createStep(ApprovalStepType kind, String relatedObjectUuid,
       Position approver) {
     final ApprovalStep step = new ApprovalStep();
     step.setName("Route step");
     step.setType(kind);
     step.setRelatedObjectUuid(relatedObjectUuid);
+    step.setOwnerTenantUuid(
+        organizationDao.getByUuid(approver.getOrganizationUuid()).getOwnerTenantUuid());
     step.setApprovers(List.of(approver));
     return approvalStepDao.insertAtEnd(step);
   }

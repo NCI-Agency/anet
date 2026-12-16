@@ -216,7 +216,8 @@ export default class Location extends Model {
   static FILTERED_CLIENT_SIDE_FIELDS = [
     "childrenLocations",
     "displayedCoordinate",
-    "geoJson"
+    "geoJson",
+    "ownerTenant"
   ]
 
   static filterClientSideFields(obj, ...additionalFields) {

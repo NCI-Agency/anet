@@ -89,6 +89,19 @@ public class AuditTrailDao extends AnetBaseDao<AuditTrail, AuditTrailSearchQuery
         updateDescription, updateDetails));
   }
 
+  /**
+   * Log a change to something a tenant has on a record that may belong to another tenant, such as
+   * its approval rules; the change belongs to the history of the former (TP-16).
+   */
+  @Transactional
+  public String logUpdateForTenant(Person p, String ownerTenantUuid, String relatedObjectType,
+      AbstractAnetBean o, String updateDescription, Node updateDetails) {
+    final AuditTrail auditTrail =
+        AuditTrail.getUpdateInstance(p, relatedObjectType, o, updateDescription, updateDetails);
+    auditTrail.setOwnerTenantUuid(ownerTenantUuid);
+    return getInsertedUuid(auditTrail);
+  }
+
   @Transactional
   public String logDelete(Person p, String relatedObjectType, AbstractAnetBean o) {
     return getInsertedUuid(AuditTrail.getDeleteInstance(p, relatedObjectType, o));

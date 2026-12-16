@@ -1213,6 +1213,19 @@ type Mutation {
     """"""
     force: Boolean = false
   ): Int
+  updateApprovalSteps(
+    """"""
+    approvalSteps: [ApprovalStepInput]
+
+    """"""
+    planningApprovalSteps: [ApprovalStepInput]
+
+    """"""
+    relatedObjectType: String
+
+    """"""
+    relatedObjectUuid: String
+  ): Int
   updateAssessment(
     """"""
     assessment: AssessmentInput

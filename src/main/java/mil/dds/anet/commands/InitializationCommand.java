@@ -163,6 +163,7 @@ public class InitializationCommand {
     defaultStep.setName("Default Approver");
     defaultStep.setType(ApprovalStep.ApprovalStepType.REPORT_APPROVAL);
     defaultStep.setRelatedObjectUuid(adminOrg.getUuid());
+    defaultStep.setOwnerTenantUuid(adminOrg.getOwnerTenantUuid());
     defaultStep.setApprovers(List.of(adminPos));
     engine.getApprovalStepDao().insert(defaultStep);
 

@@ -5,7 +5,6 @@ import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import mil.dds.anet.beans.ApprovalStep;
 import mil.dds.anet.beans.MergedEntity;
 import mil.dds.anet.beans.Organization;
 import mil.dds.anet.beans.Person;
@@ -307,21 +306,12 @@ public class TaskDao extends AnetSubscribableObjectDao<Task, TaskSearchQuery> {
 
       // Update approvalSteps (note that this may fail if reports are currently pending at one of
       // the approvalSteps that are going to be deleted):
-      // - delete approvalSteps of loser
-      final List<ApprovalStep> existingLoserPlanningApprovalSteps =
-          existingLoserTask.loadPlanningApprovalSteps(context).join();
-      final List<ApprovalStep> existingLoserApprovalSteps =
-          existingLoserTask.loadApprovalSteps(context).join();
-      Utils.updateApprovalSteps(loserTask, List.of(), existingLoserPlanningApprovalSteps, List.of(),
-          existingLoserApprovalSteps);
+      // - delete approvalSteps of loser (the caller has moved those of other tenants to the winner)
+      Utils.updateApprovalSteps(loserTask.getUuid(), existingLoserTask.getOwnerTenantUuid(),
+          List.of(), List.of());
       // - update approvalSteps of winner
-      final List<ApprovalStep> existingWinnerPlanningApprovalSteps =
-          existingWinnerTask.loadPlanningApprovalSteps(context).join();
-      final List<ApprovalStep> existingWinnerApprovalSteps =
-          existingWinnerTask.loadApprovalSteps(context).join();
-      Utils.updateApprovalSteps(winnerTask, winnerTask.getPlanningApprovalSteps(),
-          existingWinnerPlanningApprovalSteps, winnerTask.getApprovalSteps(),
-          existingWinnerApprovalSteps);
+      Utils.updateApprovalSteps(winnerTask.getUuid(), existingWinnerTask.getOwnerTenantUuid(),
+          winnerTask.getPlanningApprovalSteps(), winnerTask.getApprovalSteps());
 
       // Assign organizations to the winner
       updateM2mForMerge("taskTaskedOrganizations", "organizationUuid", "taskUuid", winnerTaskUuid,

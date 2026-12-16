@@ -11,13 +11,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import mil.dds.anet.AnetObjectEngine;
-import mil.dds.anet.beans.ApprovalStep;
 import mil.dds.anet.beans.Location;
 import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.lists.AnetBeanList;
 import mil.dds.anet.beans.search.LocationSearchQuery;
 import mil.dds.anet.config.AnetDictionary;
-import mil.dds.anet.database.ApprovalStepDao;
 import mil.dds.anet.database.AuditTrailDao;
 import mil.dds.anet.database.LocationDao;
 import mil.dds.anet.graphql.AllowUnverifiedUsers;
@@ -36,15 +34,13 @@ public class LocationResource {
   private final AnetObjectEngine engine;
   private final AuditTrailDao auditTrailDao;
   private final LocationDao dao;
-  private final ApprovalStepDao approvalStepDao;
 
   public LocationResource(AnetDictionary dict, AnetObjectEngine anetObjectEngine,
-      AuditTrailDao auditTrailDao, LocationDao dao, ApprovalStepDao approvalStepDao) {
+      AuditTrailDao auditTrailDao, LocationDao dao) {
     this.dict = dict;
     this.engine = anetObjectEngine;
     this.auditTrailDao = auditTrailDao;
     this.dao = dao;
-    this.approvalStepDao = approvalStepDao;
   }
 
   public static boolean hasPermission(final Person user, final String locationUuid) {
@@ -102,22 +98,8 @@ public class LocationResource {
     l.setOwnerTenantUuid(TenantUtils.getActingTenantUuid(context));
     assertApproversInTenant(l.getOwnerTenantUuid(), l);
     final Location created = dao.insert(l);
-    if (l.getPlanningApprovalSteps() != null) {
-      // Create the planning approval steps
-      for (ApprovalStep step : l.getPlanningApprovalSteps()) {
-        Utils.validateApprovalStep(step);
-        step.setRelatedObjectUuid(created.getUuid());
-        approvalStepDao.insertAtEnd(step);
-      }
-    }
-    if (l.getApprovalSteps() != null) {
-      // Create the approval steps
-      for (ApprovalStep step : l.getApprovalSteps()) {
-        Utils.validateApprovalStep(step);
-        step.setRelatedObjectUuid(created.getUuid());
-        approvalStepDao.insertAtEnd(step);
-      }
-    }
+    Utils.updateApprovalSteps(created.getUuid(), l.getOwnerTenantUuid(),
+        l.getPlanningApprovalSteps(), l.getApprovalSteps());
 
     // Update parent locations:
     if (l.getParentLocations() != null) {
@@ -160,13 +142,8 @@ public class LocationResource {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Couldn't process location update");
     }
 
-    // Update approval steps:
-    final List<ApprovalStep> existingPlanningApprovalSteps =
-        existing.loadPlanningApprovalSteps(engine.getContext()).join();
-    final List<ApprovalStep> existingApprovalSteps =
-        existing.loadApprovalSteps(engine.getContext()).join();
-    Utils.updateApprovalSteps(l, l.getPlanningApprovalSteps(), existingPlanningApprovalSteps,
-        l.getApprovalSteps(), existingApprovalSteps);
+    Utils.updateApprovalSteps(l.getUuid(), existing.getOwnerTenantUuid(),
+        l.getPlanningApprovalSteps(), l.getApprovalSteps());
 
     // Update parent locations:
     if (l.getParentLocations() != null) {
@@ -231,6 +208,8 @@ public class LocationResource {
     checkForLoops(winnerLocation.getUuid(), winnerLocation.getParentLocations());
     checkForLoops(loserUuid, winnerLocation.getParentLocations());
 
+    Utils.moveWorkflowsOfOtherTenants(user, LocationDao.TABLE_NAME, loserUuid,
+        existingWinnerLocation, existingWinnerLocation.getOwnerTenantUuid());
     int numRows = dao.mergeLocations(loserLocation, winnerLocation);
     if (numRows == 0) {
       throw new ResponseStatusException(HttpStatus.NOT_FOUND,

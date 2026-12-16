@@ -3,6 +3,7 @@ import ApprovalSteps from "components/approvals/ApprovalSteps"
 import Fieldset from "components/Fieldset"
 import { useContext, useState } from "react"
 import { Button } from "react-bootstrap"
+import Settings from "settings"
 import EditApprovalsModal from "./EditApprovalsModal"
 
 interface ApprovalStepsEditProps {
@@ -15,6 +16,7 @@ interface ApprovalStepsEditProps {
   showModal?: boolean
   relatedObject: any
   objectType: "Location" | "Organization" | "Task"
+  isOwnRecord: boolean
   onClick: (...args: unknown[]) => unknown
   onCancel: (...args: unknown[]) => unknown
   onSuccess: (...args: unknown[]) => unknown
@@ -33,6 +35,7 @@ const ApprovalStepsEdit = ({
   showModal,
   relatedObject,
   objectType,
+  isOwnRecord,
   onClick,
   onCancel,
   onSuccess,
@@ -59,6 +62,7 @@ const ApprovalStepsEdit = ({
       <EditApprovalsModal
         relatedObject={relatedObject}
         objectType={objectType}
+        isOwnRecord={isOwnRecord}
         showModal={showModal}
         onCancel={onCancel}
         onSuccess={onSuccess}
@@ -93,6 +97,15 @@ const Approvals = ({
   const [showReportApprovalsModal, setShowReportApprovalsModal] =
     useState(false)
 
+  // On a record of another tenant, administrators can set the rules of their own tenant
+  const actingTenant = currentUser?.currentTenant
+  const isOwnRecord =
+    !!actingTenant?.uuid &&
+    relatedObject.ownerTenant?.uuid === actingTenant.uuid
+  const canEditRules = isOwnRecord
+    ? canEdit
+    : !!actingTenant?.uuid && currentUser.isAdmin()
+
   const approversFilters = {
     allPositions: {
       label: "All positions",
@@ -113,16 +126,24 @@ const Approvals = ({
 
   return (
     <div>
+      {!isOwnRecord && actingTenant && (
+        <div id="approvals-of-tenant" className="text-muted mb-2">
+          This {getObjectLabel()} belongs to another tenant. The approval rules
+          shown here are those of {actingTenant.name}; they apply to its reports
+          only.
+        </div>
+      )}
       <ApprovalStepsEdit
         id="planningApprovals"
         title="Engagement planning approval process"
         restrictedApprovalLabel={restrictedApprovalLabel}
         approvalSteps={relatedObject.planningApprovalSteps}
-        canEdit={canEdit}
+        canEdit={canEditRules}
         editLabel="Edit Engagement planning approvals"
         showModal={showPlanningApprovalsModal}
         relatedObject={relatedObject}
         objectType={objectType}
+        isOwnRecord={isOwnRecord}
         onClick={() => setShowPlanningApprovalsModal(true)}
         onCancel={() => setShowPlanningApprovalsModal(false)}
         onSuccess={() => {
@@ -138,11 +159,12 @@ const Approvals = ({
         title="Report publication approval process"
         restrictedApprovalLabel={restrictedApprovalLabel}
         approvalSteps={relatedObject.approvalSteps}
-        canEdit={canEdit}
+        canEdit={canEditRules}
         editLabel="Edit Report publication approvals"
         showModal={showReportApprovalsModal}
         relatedObject={relatedObject}
         objectType={objectType}
+        isOwnRecord={isOwnRecord}
         onClick={() => setShowReportApprovalsModal(true)}
         onCancel={() => setShowReportApprovalsModal(false)}
         onSuccess={() => {
@@ -155,6 +177,12 @@ const Approvals = ({
       />
     </div>
   )
+
+  function getObjectLabel() {
+    return objectType === "Task"
+      ? Settings.fields.task.shortLabel.toLowerCase()
+      : objectType.toLowerCase()
+  }
 }
 
 export default Approvals

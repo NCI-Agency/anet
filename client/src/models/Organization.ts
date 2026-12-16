@@ -183,7 +183,8 @@ export default class Organization extends Model {
     "descendantOrgs",
     "positions",
     "tasks",
-    "authorizationGroups"
+    "authorizationGroups",
+    "ownerTenant"
   ]
 
   static filterClientSideFields(obj, ...additionalFields) {

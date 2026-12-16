@@ -1,5 +1,6 @@
 package mil.dds.anet.beans;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import graphql.GraphQLContext;
 import io.leangen.graphql.annotations.GraphQLInputField;
 import io.leangen.graphql.annotations.GraphQLQuery;
@@ -10,7 +11,12 @@ import java.util.concurrent.CompletableFuture;
 import mil.dds.anet.utils.Utils;
 import mil.dds.anet.views.AbstractAnetBean;
 
-public class ApprovalStep extends AbstractAnetBean {
+/**
+ * A step of an approval workflow. A workflow belongs to one tenant, which is not necessarily the
+ * tenant of the organization, objective or location it is bound to: several tenants can each have
+ * their own workflow on the same record (TP-16).
+ */
+public class ApprovalStep extends AbstractAnetBean implements WithOwnerTenant {
 
   public static enum ApprovalStepType {
     PLANNING_APPROVAL, REPORT_APPROVAL
@@ -32,6 +38,8 @@ public class ApprovalStep extends AbstractAnetBean {
   String name;
   // annotated below
   private Boolean restrictedApproval;
+  // assigned by the server, never taken from input
+  private ForeignObjectHolder<Tenant> ownerTenant = new ForeignObjectHolder<>();
 
   @GraphQLQuery(name = "approvers")
   public CompletableFuture<List<Position>> loadApprovers(
@@ -97,6 +105,28 @@ public class ApprovalStep extends AbstractAnetBean {
   }
 
   @Override
+  public CompletableFuture<Tenant> loadOwnerTenant(GraphQLContext context) {
+    return WithOwnerTenant.load(context, ownerTenant);
+  }
+
+  @Override
+  @JsonIgnore
+  public void setOwnerTenantUuid(String ownerTenantUuid) {
+    this.ownerTenant = new ForeignObjectHolder<>(ownerTenantUuid);
+  }
+
+  @Override
+  @JsonIgnore
+  public String getOwnerTenantUuid() {
+    return ownerTenant.getForeignUuid();
+  }
+
+  @JsonIgnore
+  public Tenant getOwnerTenant() {
+    return ownerTenant.getForeignObject();
+  }
+
+  @Override
   public boolean equals(Object o) {
     if (!(o instanceof ApprovalStep)) {
       return false;
@@ -106,13 +136,14 @@ public class ApprovalStep extends AbstractAnetBean {
         && Objects.equals(getNextStepUuid(), as.getNextStepUuid())
         && Objects.equals(getType(), as.getType())
         && Objects.equals(getRelatedObjectUuid(), as.getRelatedObjectUuid())
+        && Objects.equals(getOwnerTenantUuid(), as.getOwnerTenantUuid())
         && Objects.equals(isRestrictedApproval(), as.isRestrictedApproval());
   }
 
   @Override
   public int hashCode() {
     return Objects.hash(uuid, approvers, name, nextStepUuid, relatedObjectUuid, type,
-        restrictedApproval);
+        restrictedApproval, getOwnerTenantUuid());
   }
 
   @Override
@@ -130,6 +161,7 @@ public class ApprovalStep extends AbstractAnetBean {
     clone.setType(type);
     clone.setRelatedObjectUuid(relatedObjectUuid);
     clone.setRestrictedApproval(restrictedApproval);
+    clone.setOwnerTenantUuid(getOwnerTenantUuid());
     clone.setCreatedAt(createdAt);
     clone.setUpdatedAt(updatedAt);
     return clone;

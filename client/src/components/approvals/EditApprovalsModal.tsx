@@ -22,10 +22,27 @@ const GQL_UPDATE_TASK = gql`
     updateTask(task: $task, force: $force)
   }
 `
+// Sets the approval rules of the user's own tenant on a record, without changing the record
+const GQL_UPDATE_APPROVAL_STEPS = gql`
+  mutation (
+    $relatedObjectType: String
+    $relatedObjectUuid: String
+    $planningApprovalSteps: [ApprovalStepInput]
+    $approvalSteps: [ApprovalStepInput]
+  ) {
+    updateApprovalSteps(
+      relatedObjectType: $relatedObjectType
+      relatedObjectUuid: $relatedObjectUuid
+      planningApprovalSteps: $planningApprovalSteps
+      approvalSteps: $approvalSteps
+    )
+  }
+`
 
 interface EditApprovalsModalProps {
   relatedObject: any
   objectType: "Location" | "Organization" | "Task"
+  isOwnRecord: boolean
   showModal?: boolean
   onCancel: (...args: unknown[]) => unknown
   onSuccess: (...args: unknown[]) => unknown
@@ -39,6 +56,7 @@ interface EditApprovalsModalProps {
 const EditApprovalsModal = ({
   relatedObject,
   objectType,
+  isOwnRecord,
   showModal,
   onCancel,
   onSuccess,
@@ -134,6 +152,13 @@ const EditApprovalsModal = ({
   }
 
   function save(values, form, force) {
+    if (!isOwnRecord) {
+      return API.mutation(GQL_UPDATE_APPROVAL_STEPS, {
+        relatedObjectType: relatedObject.constructor.relatedObjectType,
+        relatedObjectUuid: relatedObject.uuid,
+        [fieldName]: values[fieldName]
+      })
+    }
     const updatedObject = {
       ...relatedObject,
       [fieldName]: values[fieldName]

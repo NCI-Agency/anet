@@ -29,20 +29,12 @@ public class ApprovalStepDao extends AnetBaseDao<ApprovalStep, AbstractSearchQue
 
   public static final String TABLE_NAME = "approvalSteps";
 
+  public static final String WORKFLOW_MERGE_CONFLICT =
+      "Another tenant has approval rules of the same kind on both records;"
+          + " it must first remove them from one of the two";
+
   public ApprovalStepDao(DatabaseHandler databaseHandler) {
     super(databaseHandler);
-  }
-
-  public CompletableFuture<List<ApprovalStep>> getPlanningByRelatedObjectUuid(
-      GraphQLContext context, String aoUuid) {
-    return new ForeignKeyFetcher<ApprovalStep>().load(context,
-        FkDataLoaderKey.RELATED_OBJECT_PLANNING_APPROVAL_STEPS, aoUuid);
-  }
-
-  public CompletableFuture<List<ApprovalStep>> getByRelatedObjectUuid(GraphQLContext context,
-      String aoUuid) {
-    return new ForeignKeyFetcher<ApprovalStep>().load(context,
-        FkDataLoaderKey.RELATED_OBJECT_APPROVAL_STEPS, aoUuid);
   }
 
   @Override
@@ -126,9 +118,10 @@ public class ApprovalStepDao extends AnetBaseDao<ApprovalStep, AbstractSearchQue
     final Handle handle = getDbHandle();
     try {
       handle.createUpdate("/* insertApprovalStep */ INSERT into \"approvalSteps\" "
-          + "(uuid, name, \"nextStepUuid\", \"relatedObjectUuid\", type, \"restrictedApproval\") "
-          + "VALUES (:uuid, :name, :nextStepUuid, :relatedObjectUuid, :type, :restrictedApproval)")
-          .bindBean(as).bind("type", DaoUtils.getEnumId(as.getType())).execute();
+          + "(uuid, name, \"nextStepUuid\", \"relatedObjectUuid\", type, \"restrictedApproval\", "
+          + "\"ownerTenantUuid\") VALUES (:uuid, :name, :nextStepUuid, :relatedObjectUuid, :type, "
+          + ":restrictedApproval, :ownerTenantUuid)").bindBean(as)
+          .bind("type", DaoUtils.getEnumId(as.getType())).execute();
 
       if (as.getApprovers() != null) {
         for (Position approver : as.getApprovers()) {
@@ -149,7 +142,7 @@ public class ApprovalStepDao extends AnetBaseDao<ApprovalStep, AbstractSearchQue
   }
 
   /**
-   * Inserts this approval step at the end of the organizations Approval Chain.
+   * Inserts this approval step at the end of its tenant's approval chain on the related object.
    */
   @Transactional
   public ApprovalStep insertAtEnd(ApprovalStep as) {
@@ -162,6 +155,7 @@ public class ApprovalStepDao extends AnetBaseDao<ApprovalStep, AbstractSearchQue
           .createUpdate(
               "/* insertApprovalAtEnd */ UPDATE \"approvalSteps\" SET \"nextStepUuid\" = :uuid "
                   + "WHERE \"relatedObjectUuid\" = :relatedObjectUuid "
+                  + "AND \"ownerTenantUuid\" = :ownerTenantUuid "
                   + "AND type = :type AND \"nextStepUuid\" IS NULL AND uuid != :uuid")
           .bindBean(newAs).bind("type", DaoUtils.getEnumId(as.getType())).execute();
       return as;
@@ -295,14 +289,60 @@ public class ApprovalStepDao extends AnetBaseDao<ApprovalStep, AbstractSearchQue
     }
   }
 
-  public CompletableFuture<List<ApprovalStep>> getPlanningApprovalStepsForRelatedObject(
-      GraphQLContext context, String aoUuid) {
-    return getPlanningByRelatedObjectUuid(context, aoUuid).thenApply(this::orderSteps);
+  /**
+   * TP-16: every tenant has its own workflow of each kind on a record, whichever tenant owns that
+   * record.
+   *
+   * @return the ordered steps of the given tenant's workflow; none without a tenant
+   */
+  public CompletableFuture<List<ApprovalStep>> getWorkflow(GraphQLContext context,
+      ApprovalStepType type, String relatedObjectUuid, String tenantUuid) {
+    if (relatedObjectUuid == null || tenantUuid == null) {
+      return CompletableFuture.completedFuture(new LinkedList<>());
+    }
+    final FkDataLoaderKey dataLoaderKey = type == ApprovalStepType.PLANNING_APPROVAL
+        ? FkDataLoaderKey.RELATED_OBJECT_PLANNING_APPROVAL_STEPS
+        : FkDataLoaderKey.RELATED_OBJECT_APPROVAL_STEPS;
+    return new ForeignKeyFetcher<ApprovalStep>().load(context, dataLoaderKey, relatedObjectUuid)
+        .thenApply(steps -> orderSteps(
+            steps.stream().filter(step -> tenantUuid.equals(step.getOwnerTenantUuid())).toList()));
   }
 
-  public CompletableFuture<List<ApprovalStep>> getApprovalStepsForRelatedObject(
-      GraphQLContext context, String aoUuid) {
-    return getByRelatedObjectUuid(context, aoUuid).thenApply(this::orderSteps);
+  /**
+   * TP-40: when two records are merged, the workflows of other tenants on the record that
+   * disappears move along to the survivor. The merge is refused when a tenant has a workflow of the
+   * same kind on both.
+   *
+   * @return the tenants whose workflows have moved
+   */
+  @Transactional
+  public List<String> moveWorkflowsOfOtherTenants(String loserUuid, String winnerUuid,
+      String recordTenantUuid) {
+    final Handle handle = getDbHandle();
+    try {
+      final boolean conflict = handle
+          .createQuery("/* moveWorkflows.conflict */ SELECT EXISTS ("
+              + " SELECT 1 FROM \"approvalSteps\" l JOIN \"approvalSteps\" w"
+              + " ON w.\"ownerTenantUuid\" = l.\"ownerTenantUuid\" AND w.type = l.type"
+              + " WHERE l.\"relatedObjectUuid\" = :loserUuid"
+              + " AND w.\"relatedObjectUuid\" = :winnerUuid"
+              + " AND l.\"ownerTenantUuid\" <> :recordTenantUuid)")
+          .bind("loserUuid", loserUuid).bind("winnerUuid", winnerUuid)
+          .bind("recordTenantUuid", recordTenantUuid).mapTo(Boolean.class).one();
+      if (conflict) {
+        throw new ResponseStatusException(HttpStatus.BAD_REQUEST, WORKFLOW_MERGE_CONFLICT);
+      }
+      return handle
+          .createQuery("/* moveWorkflows */ WITH moved AS ("
+              + " UPDATE \"approvalSteps\" SET \"relatedObjectUuid\" = :winnerUuid"
+              + " WHERE \"relatedObjectUuid\" = :loserUuid"
+              + " AND \"ownerTenantUuid\" <> :recordTenantUuid RETURNING \"ownerTenantUuid\")"
+              + " SELECT DISTINCT \"ownerTenantUuid\" FROM moved")
+          .bind("loserUuid", loserUuid).bind("winnerUuid", winnerUuid)
+          .bind("recordTenantUuid", recordTenantUuid).mapTo(String.class).list();
+    } finally {
+      closeDbHandle(handle);
+    }
   }
 
   private List<ApprovalStep> orderSteps(List<ApprovalStep> unordered) {

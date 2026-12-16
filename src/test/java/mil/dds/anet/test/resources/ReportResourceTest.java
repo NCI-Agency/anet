@@ -1237,6 +1237,7 @@ public class ReportResourceTest extends AnetApplicationTest {
     step.setName(name);
     step.setType(mil.dds.anet.beans.ApprovalStep.ApprovalStepType.REPORT_APPROVAL);
     step.setRelatedObjectUuid(organizationUuid);
+    step.setOwnerTenantUuid(organizationDao.getByUuid(organizationUuid).getOwnerTenantUuid());
     step.setApprovers(List.of(approver));
     return approvalStepDao.insertAtEnd(step);
   }
@@ -1282,6 +1283,7 @@ public class ReportResourceTest extends AnetApplicationTest {
     step.setName("Vacant step");
     step.setType(mil.dds.anet.beans.ApprovalStep.ApprovalStepType.REPORT_APPROVAL);
     step.setRelatedObjectUuid(organizationUuid);
+    step.setOwnerTenantUuid(organizationDao.getByUuid(organizationUuid).getOwnerTenantUuid());
     step.setApprovers(List.of(positionDao.insert(position)));
     approvalStepDao.insertAtEnd(step);
     return organizationUuid;

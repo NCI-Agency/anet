@@ -97,6 +97,9 @@ const GQL_GET_TASK = gql`
           ${gqlEntityFieldsMap.Person}
         }
       }
+      ownerTenant {
+        uuid
+      }
       planningApprovalSteps {
         ${gqlApprovalStepFields}
       }

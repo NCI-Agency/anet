@@ -7,7 +7,6 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
-import mil.dds.anet.beans.ApprovalStep;
 import mil.dds.anet.beans.AttachmentDetachment;
 import mil.dds.anet.beans.EntityAvatar;
 import mil.dds.anet.beans.MergedEntity;
@@ -267,21 +266,13 @@ public class OrganizationDao
 
       // Update approvalSteps (note that this may fail if reports are currently pending at one of
       // the approvalSteps that are going to be deleted):
-      // - delete approvalSteps of loser
-      final List<ApprovalStep> existingLoserPlanningApprovalSteps =
-          existingLoserOrg.loadPlanningApprovalSteps(context).join();
-      final List<ApprovalStep> existingLoserApprovalSteps =
-          existingLoserOrg.loadApprovalSteps(context).join();
-      Utils.updateApprovalSteps(loserOrganization, List.of(), existingLoserPlanningApprovalSteps,
-          List.of(), existingLoserApprovalSteps);
+      // - delete approvalSteps of loser (the caller has moved those of other tenants to the winner)
+      Utils.updateApprovalSteps(loserOrganization.getUuid(), existingLoserOrg.getOwnerTenantUuid(),
+          List.of(), List.of());
       // - update approvalSteps of winner
-      final List<ApprovalStep> existingWinnerPlanningApprovalSteps =
-          existingWinnerOrg.loadPlanningApprovalSteps(context).join();
-      final List<ApprovalStep> existingWinnerApprovalSteps =
-          existingWinnerOrg.loadApprovalSteps(context).join();
-      Utils.updateApprovalSteps(winnerOrganization, winnerOrganization.getPlanningApprovalSteps(),
-          existingWinnerPlanningApprovalSteps, winnerOrganization.getApprovalSteps(),
-          existingWinnerApprovalSteps);
+      Utils.updateApprovalSteps(winnerOrganization.getUuid(),
+          existingWinnerOrg.getOwnerTenantUuid(), winnerOrganization.getPlanningApprovalSteps(),
+          winnerOrganization.getApprovalSteps());
 
       // Assign tasks to the winner
       updateM2mForMerge("taskTaskedOrganizations", "taskUuid", "organizationUuid",
@@ -449,16 +440,13 @@ public class OrganizationDao
     final String otherTenantPosition =
         " JOIN organizations po ON po.uuid = pos.\"organizationUuid\""
             + " AND po.uuid <> :org AND po.\"ownerTenantUuid\" <> :dest";
+    // Approval workflows keep their tenant, also those on this organization (TP-16)
     addBlockers(handle, args, blockers,
-        "Approval step '%s' of this organization has approver position '%s' of another tenant",
-        "SELECT s.name AS a, pos.name AS b FROM \"approvalSteps\" s"
+        "Approval step %s has approver position '%s' of this organization",
+        "SELECT '''' || s.name || ''' of tenant ''' || t.name || '''' AS a, pos.name AS b"
+            + " FROM \"approvalSteps\" s JOIN tenants t ON t.uuid = s.\"ownerTenantUuid\""
             + " JOIN approvers b ON b.\"approvalStepUuid\" = s.uuid" + positionJoin
-            + otherTenantPosition + " WHERE s.\"relatedObjectUuid\" = :org");
-    addBlockers(handle, args, blockers,
-        "Approval step '%s' of another record has approver position '%s' of this organization",
-        "SELECT s.name AS a, pos.name AS b FROM \"approvalSteps\" s"
-            + " JOIN approvers b ON b.\"approvalStepUuid\" = s.uuid" + positionJoin
-            + " WHERE pos.\"organizationUuid\" = :org AND s.\"relatedObjectUuid\" <> :org");
+            + " WHERE pos.\"organizationUuid\" = :org AND s.\"ownerTenantUuid\" <> :dest");
     addBlockers(handle, args, blockers,
         "This organization is administrated by position '%s' of another tenant%s",
         "SELECT pos.name AS a, '' AS b FROM \"organizationAdministrativePositions\" b"

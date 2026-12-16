@@ -106,6 +106,9 @@ const GQL_GET_ORGANIZATION = gql`
       ${gqlAllOrganizationFields}
       ${gqlEmailAddressesFields}
       ${gqlEntityAvatarFields}
+      ownerTenant {
+        uuid
+      }
       location {
         ...locationFields
       }

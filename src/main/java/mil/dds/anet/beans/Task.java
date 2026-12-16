@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import mil.dds.anet.beans.ApprovalStep.ApprovalStepType;
 import mil.dds.anet.beans.search.FkBatchParams;
 import mil.dds.anet.beans.search.ISearchQuery;
 import mil.dds.anet.beans.search.M2mBatchParams;
@@ -18,6 +19,7 @@ import mil.dds.anet.beans.search.ReportSearchQuery;
 import mil.dds.anet.beans.search.TaskSearchQuery;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.IdDataLoaderKey;
+import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.utils.Utils;
 import mil.dds.anet.views.AbstractCustomizableAnetBean;
 import mil.dds.anet.views.UuidFetcher;
@@ -217,13 +219,16 @@ public class Task extends AbstractCustomizableAnetBean
     this.taskedOrganizations = organizations;
   }
 
+  // Only those of the user's own tenant (TP-16)
   @GraphQLQuery(name = "planningApprovalSteps")
   public CompletableFuture<List<ApprovalStep>> loadPlanningApprovalSteps(
       @GraphQLRootContext GraphQLContext context) {
     if (planningApprovalSteps != null) {
       return CompletableFuture.completedFuture(planningApprovalSteps);
     }
-    return engine().getApprovalStepDao().getPlanningApprovalStepsForRelatedObject(context, uuid)
+    return engine().getApprovalStepDao()
+        .getWorkflow(context, ApprovalStepType.PLANNING_APPROVAL, uuid,
+            TenantUtils.findActingTenantUuid(DaoUtils.getPrincipalFromContext(context)))
         .thenApply(o -> {
           planningApprovalSteps = o;
           return o;
@@ -239,13 +244,16 @@ public class Task extends AbstractCustomizableAnetBean
     this.planningApprovalSteps = steps;
   }
 
+  // Only those of the user's own tenant (TP-16)
   @GraphQLQuery(name = "approvalSteps")
   public CompletableFuture<List<ApprovalStep>> loadApprovalSteps(
       @GraphQLRootContext GraphQLContext context) {
     if (approvalSteps != null) {
       return CompletableFuture.completedFuture(approvalSteps);
     }
-    return engine().getApprovalStepDao().getApprovalStepsForRelatedObject(context, uuid)
+    return engine().getApprovalStepDao()
+        .getWorkflow(context, ApprovalStepType.REPORT_APPROVAL, uuid,
+            TenantUtils.findActingTenantUuid(DaoUtils.getPrincipalFromContext(context)))
         .thenApply(o -> {
           approvalSteps = o;
           return o;

@@ -48,6 +48,9 @@ const GQL_GET_LOCATION = gql`
   query($uuid: String!) {
     location(uuid: $uuid) {
       ${Location.allFieldsQuery}
+      ownerTenant {
+        uuid
+      }
       attachments {
         ${gqlAllAttachmentFields}
       }
