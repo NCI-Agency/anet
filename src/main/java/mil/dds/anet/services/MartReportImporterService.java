@@ -463,7 +463,7 @@ public class MartReportImporterService implements IMartReportImporterService {
 
     // TP-46: record the service, receiving tenant, represented author, created or reused records,
     // role provenance, submission mode and outcome
-    auditTrailDao.logCreate(null, ReportDao.TABLE_NAME, anetReport,
+    auditTrailDao.logServiceCreate(tenant.getUuid(), ReportDao.TABLE_NAME, anetReport,
         "report has been imported from MART",
         Utils.getTextDetails(String.format(
             "by the MART importer service for tenant %s (%s); source sequence %s;"

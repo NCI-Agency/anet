@@ -9,7 +9,9 @@ import io.leangen.graphql.annotations.GraphQLRootContext;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
+import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.IdDataLoaderKey;
+import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.views.AbstractAnetBean;
 import mil.dds.anet.views.UuidFetcher;
 import org.springframework.http.HttpStatus;
@@ -147,7 +149,9 @@ public class SubscriptionUpdate extends AbstractAnetBean {
     }
     return new UuidFetcher<AuditTrail>().load(context, IdDataLoaderKey.AUDIT_TRAIL, auditTrailUuid)
         .thenApply(o -> {
-          auditTrail = o;
+          // History recorded for another tenant is not shown (TP-11 history)
+          auditTrail =
+              TenantUtils.canReadHistory(DaoUtils.getUserFromContext(context), o) ? o : null;
           return auditTrail;
         });
   }

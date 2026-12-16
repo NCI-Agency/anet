@@ -9,6 +9,7 @@ import java.util.Optional;
 import mil.dds.anet.AnetObjectEngine;
 import mil.dds.anet.beans.ApprovalStep;
 import mil.dds.anet.beans.Attachment;
+import mil.dds.anet.beans.AuditTrail;
 import mil.dds.anet.beans.GenericRelatedObject;
 import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.Position;
@@ -194,6 +195,19 @@ public class TenantUtils {
       return getOwnerTenantUuid(OrganizationDao.TABLE_NAME, position.getOrganizationUuid());
     }
     return null;
+  }
+
+  /**
+   * History is visible to ANET administrators, and otherwise only when it was recorded for the
+   * tenant the user acts for or for an ownerless entity.
+   *
+   * @return whether the user may read the audit trail entry
+   */
+  public static boolean canReadHistory(Person user, AuditTrail auditTrail) {
+    if (auditTrail == null || AuthUtils.isAdmin(user) || auditTrail.getOwnerTenantUuid() == null) {
+      return true;
+    }
+    return auditTrail.getOwnerTenantUuid().equals(findActingTenantUuid(user));
   }
 
   /**

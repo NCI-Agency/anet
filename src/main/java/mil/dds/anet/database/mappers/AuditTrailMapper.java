@@ -19,6 +19,8 @@ public class AuditTrailMapper implements RowMapper<AuditTrail> {
     auditTrail.setRelatedObjectUuid(rs.getString("auditTrail_relatedObjectUuid"));
     auditTrail.setUpdateDescription(rs.getString("auditTrail_updateDescription"));
     auditTrail.setUpdateDetails(rs.getString("auditTrail_updateDetails"));
+    auditTrail.setOwnerTenantUuid(rs.getString("auditTrail_ownerTenantUuid"));
+    auditTrail.setActingTenantUuid(rs.getString("auditTrail_actingTenantUuid"));
 
     if (MapperUtils.containsColumnNamed(rs, "totalCount")) {
       ctx.define("totalCount", rs.getInt("totalCount"));

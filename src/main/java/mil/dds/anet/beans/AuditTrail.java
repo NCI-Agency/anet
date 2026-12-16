@@ -1,5 +1,6 @@
 package mil.dds.anet.beans;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import graphql.GraphQLContext;
 import io.leangen.graphql.annotations.GraphQLInputField;
 import io.leangen.graphql.annotations.GraphQLQuery;
@@ -8,6 +9,7 @@ import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.IdDataLoaderKey;
+import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.views.AbstractAnetBean;
 import mil.dds.anet.views.UuidFetcher;
 import org.jsoup.nodes.Document;
@@ -36,6 +38,14 @@ public class AuditTrail extends GenericRelatedObject {
   protected Instant createdAt;
   // see below
   private Person person;
+  // TP-11 history: the owner of the entity at the time of the action; later moves don't change it
+  @GraphQLQuery
+  private String ownerTenantUuid;
+  // the tenant the actor acted for
+  @GraphQLQuery
+  private String actingTenantUuid;
+  // the owner of the entity as given by the caller, used when the entity no longer exists
+  private String fallbackOwnerTenantUuid;
 
   public AuditTrail() {
     super();
@@ -56,9 +66,14 @@ public class AuditTrail extends GenericRelatedObject {
   public static AuditTrail getInstance(Instant timestamp, AuditTrailUpdateType updateType,
       String updateDescription, Node updateDetails, Person p, String relatedObjectType,
       AbstractAnetBean o) {
-    return new AuditTrail(timestamp, updateType, updateDescription,
-        formatUpdateDetails(updateDetails), DaoUtils.getUuid(p), relatedObjectType,
-        DaoUtils.getUuid(o));
+    final AuditTrail auditTrail =
+        new AuditTrail(timestamp, updateType, updateDescription, formatUpdateDetails(updateDetails),
+            DaoUtils.getUuid(p), relatedObjectType, DaoUtils.getUuid(o));
+    auditTrail.setActingTenantUuid(TenantUtils.findActingTenantUuid(p));
+    if (o instanceof WithOwnerTenant owned) {
+      auditTrail.setFallbackOwnerTenantUuid(owned.getOwnerTenantUuid());
+    }
+    return auditTrail;
   }
 
   private static String formatUpdateDetails(Node updateDetails) {
@@ -189,6 +204,31 @@ public class AuditTrail extends GenericRelatedObject {
           person = o;
           return o;
         });
+  }
+
+  public String getOwnerTenantUuid() {
+    return ownerTenantUuid;
+  }
+
+  public void setOwnerTenantUuid(String ownerTenantUuid) {
+    this.ownerTenantUuid = ownerTenantUuid;
+  }
+
+  public String getActingTenantUuid() {
+    return actingTenantUuid;
+  }
+
+  public void setActingTenantUuid(String actingTenantUuid) {
+    this.actingTenantUuid = actingTenantUuid;
+  }
+
+  @JsonIgnore
+  public String getFallbackOwnerTenantUuid() {
+    return fallbackOwnerTenantUuid;
+  }
+
+  public void setFallbackOwnerTenantUuid(String fallbackOwnerTenantUuid) {
+    this.fallbackOwnerTenantUuid = fallbackOwnerTenantUuid;
   }
 
 }

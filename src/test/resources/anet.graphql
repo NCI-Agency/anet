@@ -372,8 +372,10 @@ enum AttachmentSearchSortBy {
 
 """"""
 type AuditTrail {
+  actingTenantUuid: String
   createdAt: Instant
   objectUuid: String
+  ownerTenantUuid: String
   person: Person
   relatedObject: RelatableObject
   relatedObjectType: String

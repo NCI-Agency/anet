@@ -8,6 +8,7 @@ import mil.dds.anet.database.AuditTrailDao;
 import mil.dds.anet.database.DatabaseHandler;
 import mil.dds.anet.database.mappers.AuditTrailMapper;
 import mil.dds.anet.utils.AuthUtils;
+import mil.dds.anet.utils.TenantUtils;
 import mil.dds.anet.utils.Utils;
 import org.jdbi.v3.core.Handle;
 import org.springframework.transaction.annotation.Transactional;
@@ -49,6 +50,17 @@ public abstract class AbstractAuditTrailSearcher
     if (!Utils.isEmptyOrNull(Utils.trimStringReturnNull(query.getRelatedObjectUuid()))) {
       qb.addStringEqualsClause("relatedObjectUuid", quotedTableName + ".\"relatedObjectUuid\"",
           query.getRelatedObjectUuid());
+      if (!AuthUtils.isAdmin(query.getUser())) {
+        // History recorded for another tenant stays with that tenant, also after the entity moved
+        final String actingTenantUuid = TenantUtils.findActingTenantUuid(query.getUser());
+        if (actingTenantUuid == null) {
+          qb.addWhereClause(quotedTableName + ".\"ownerTenantUuid\" IS NULL");
+        } else {
+          qb.addWhereClause("(" + quotedTableName + ".\"ownerTenantUuid\" IS NULL OR "
+              + quotedTableName + ".\"ownerTenantUuid\" = :historyTenantUuid)");
+          qb.addSqlArg("historyTenantUuid", actingTenantUuid);
+        }
+      }
     } else {
       // Must be admin to see everything
       AuthUtils.assertAdministrator(query.getUser());

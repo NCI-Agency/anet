@@ -7826,6 +7826,66 @@
 		</createTable>
 	</changeSet>
 
+	<changeSet id="add-tenant-history" author="midmarch">
+		<comment>Record tenant scope on historical records.
+			Each audit trail entry records the owning tenant of its entity at the time of the
+			action (ownerTenantUuid) and the tenant the actor acted for (actingTenantUuid).
+			Earlier entries get the current owner of their entity, the best evidence available;
+			their acting tenant is unknown.</comment>
+		<addColumn tableName="auditTrail">
+			<column name="ownerTenantUuid" type="uuid" />
+			<column name="actingTenantUuid" type="uuid" />
+		</addColumn>
+		<sql>
+			UPDATE "auditTrail" a SET "ownerTenantUuid" = o."ownerTenantUuid" FROM organizations o
+				WHERE a."relatedObjectType" = 'organizations' AND o.uuid = a."relatedObjectUuid";
+			UPDATE "auditTrail" a SET "ownerTenantUuid" = o."ownerTenantUuid" FROM people o
+				WHERE a."relatedObjectType" = 'people' AND o.uuid = a."relatedObjectUuid";
+			UPDATE "auditTrail" a SET "ownerTenantUuid" = o."ownerTenantUuid" FROM reports o
+				WHERE a."relatedObjectType" = 'reports' AND o.uuid = a."relatedObjectUuid";
+			UPDATE "auditTrail" a SET "ownerTenantUuid" = o."ownerTenantUuid" FROM locations o
+				WHERE a."relatedObjectType" = 'locations' AND o.uuid = a."relatedObjectUuid";
+			UPDATE "auditTrail" a SET "ownerTenantUuid" = o."ownerTenantUuid" FROM tasks o
+				WHERE a."relatedObjectType" = 'tasks' AND o.uuid = a."relatedObjectUuid";
+			UPDATE "auditTrail" a SET "ownerTenantUuid" = o."ownerTenantUuid" FROM "authorizationGroups" o
+				WHERE a."relatedObjectType" = 'authorizationGroups' AND o.uuid = a."relatedObjectUuid";
+			UPDATE "auditTrail" a SET "ownerTenantUuid" = o."ownerTenantUuid" FROM events o
+				WHERE a."relatedObjectType" = 'events' AND o.uuid = a."relatedObjectUuid";
+			UPDATE "auditTrail" a SET "ownerTenantUuid" = o."ownerTenantUuid" FROM "eventSeries" o
+				WHERE a."relatedObjectType" = 'eventSeries' AND o.uuid = a."relatedObjectUuid";
+			UPDATE "auditTrail" a SET "ownerTenantUuid" = o."ownerTenantUuid" FROM attachments o
+				WHERE a."relatedObjectType" = 'attachments' AND o.uuid = a."relatedObjectUuid";
+			UPDATE "auditTrail" a SET "ownerTenantUuid" = o."ownerTenantUuid" FROM notes o
+				WHERE a."relatedObjectType" = 'notes' AND o.uuid = a."relatedObjectUuid";
+			UPDATE "auditTrail" a SET "ownerTenantUuid" = o."ownerTenantUuid" FROM assessments o
+				WHERE a."relatedObjectType" = 'assessments' AND o.uuid = a."relatedObjectUuid";
+			UPDATE "auditTrail" a SET "ownerTenantUuid" = o."tenantUuid" FROM "accessTokens" o
+				WHERE a."relatedObjectType" = 'accessTokens' AND o.uuid = a."relatedObjectUuid";
+			-- A position derives its owner from its organization
+			UPDATE "auditTrail" a SET "ownerTenantUuid" = o."ownerTenantUuid"
+				FROM positions p JOIN organizations o ON o.uuid = p."organizationUuid"
+				WHERE a."relatedObjectType" = 'positions' AND p.uuid = a."relatedObjectUuid";
+			-- A subscription derives its owner from its subscriber position
+			UPDATE "auditTrail" a SET "ownerTenantUuid" = o."ownerTenantUuid"
+				FROM subscriptions s JOIN positions p ON p.uuid = s."subscriberUuid"
+				JOIN organizations o ON o.uuid = p."organizationUuid"
+				WHERE a."relatedObjectType" = 'subscriptions' AND s.uuid = a."relatedObjectUuid";
+			-- A saved search derives its owner from the person who saved it
+			UPDATE "auditTrail" a SET "ownerTenantUuid" = p."ownerTenantUuid"
+				FROM "savedSearches" s JOIN people p ON p.uuid = s."ownerUuid"
+				WHERE a."relatedObjectType" = 'savedSearches' AND s.uuid = a."relatedObjectUuid";
+		</sql>
+		<addForeignKeyConstraint constraintName="FK_auditTrail_ownerTenant"
+			baseTableName="auditTrail" baseColumnNames="ownerTenantUuid"
+			referencedTableName="tenants" referencedColumnNames="uuid" />
+		<addForeignKeyConstraint constraintName="FK_auditTrail_actingTenant"
+			baseTableName="auditTrail" baseColumnNames="actingTenantUuid"
+			referencedTableName="tenants" referencedColumnNames="uuid" />
+		<createIndex tableName="auditTrail" indexName="IX_auditTrail_ownerTenantUuid">
+			<column name="ownerTenantUuid" />
+		</createIndex>
+	</changeSet>
+
 	<!-- Keep this change set as the last one in the change log;
 	     it will be re-run whenever it changes. -->
 	<changeSet id="set-up-full-text-search" runOnChange="true" author="gjvoosten">
