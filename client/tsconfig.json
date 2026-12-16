@@ -1,17 +1,11 @@
 {
   "compilerOptions": {
     "target": "es6",
-    "lib": [
-      "dom",
-      "dom.iterable",
-      "esnext"
-    ],
+    "lib": ["dom", "dom.iterable", "esnext"],
     "allowJs": true,
     "skipLibCheck": true,
     "esModuleInterop": true,
-    "allowSyntheticDefaultImports": true,
     "strict": false,
-    "forceConsistentCasingInFileNames": true,
     "noFallthroughCasesInSwitch": true,
     "module": "esnext",
     "moduleResolution": "bundler",
@@ -20,18 +14,11 @@
     "sourceMap": true,
     "jsx": "react-jsx",
     "noEmit": true,
+    "types": ["node", "react", "react-dom"],
     "rootDir": ".",
     "paths": {
-      "*": [
-        "./src/*",
-        "./platform/node/*"
-      ]
+      "*": ["./src/*", "./platform/node/*"]
     }
   },
-  "include": [
-    "src/**/*.ts",
-    "src/**/*.tsx",
-    "src/resources/**/*",
-    "platform/node/**/*.js"
-  ]
+  "include": ["src", "platform/node", "tests/**/*.ts", "babel.config.ts"]
 }

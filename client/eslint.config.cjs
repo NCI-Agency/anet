@@ -15,7 +15,8 @@ const typescriptEslint = require("@typescript-eslint/eslint-plugin")
 
 module.exports = defineConfig([
   ...neostandard({
-    noJSX: false
+    noJsx: false,
+    ts: true
   }),
 
   {
@@ -84,6 +85,7 @@ module.exports = defineConfig([
           forbid: [">", "}"]
         }
       ],
+      "react/prop-types": "off",
       "react/react-in-jsx-scope": "off",
       curly: ["error", "all"]
     }
