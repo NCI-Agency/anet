@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
+import GeoLocation from "components/GeoLocation"
 import { Form, Formik } from "formik"
-import GeoLocation from "../../../src/components/GeoLocation"
-import { convertLatLngToMGRS } from "../../../src/geoUtils"
+import { convertLatLngToMGRS } from "geoUtils"
 
 const GeoLocationTest = () => {
   return (

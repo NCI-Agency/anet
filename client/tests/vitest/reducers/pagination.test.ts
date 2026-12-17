@@ -1,5 +1,5 @@
-import * as types from "../../../src/constants/ActionTypes"
-import reducer from "../../../src/reducers/pagination"
+import * as types from "constants/ActionTypes"
+import reducer from "reducers/pagination"
 
 describe("pagination reducer", () => {
   it("should return the initial state", () => {

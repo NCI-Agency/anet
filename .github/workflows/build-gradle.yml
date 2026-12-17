@@ -123,7 +123,7 @@ jobs:
       fail-fast: false
       matrix:
         dictionary: [anet-dictionary.yml]
-        client-tests: [jest, playwright, e2e]
+        client-tests: [vitest, playwright, e2e]
         include:
           - dictionary: testDictionaries/no-custom-fields.yml
             client-tests: playwright-noCF
@@ -156,7 +156,7 @@ jobs:
         done
         exit 1
     - name: Install Playwright Chromium
-      if: matrix.client-tests != 'jest'
+      if: matrix.client-tests != 'vitest'
       # Hosted runners already provide Chromium's runtime libraries. Avoid an apt
       # dependency installation, which can fail when Ubuntu mirrors are unavailable.
       run: ./gradlew yarn_run_install-playwright-browser
@@ -166,7 +166,7 @@ jobs:
       run: echo "dictionary=${ANET_DICTIONARY_NAME//\//_}" >> $GITHUB_OUTPUT
       if: success() || failure()
     - name: Upload Playwright diagnostics
-      if: (success() || failure()) && matrix.client-tests != 'jest'
+      if: (success() || failure()) && matrix.client-tests != 'vitest'
       uses: actions/upload-artifact@v7
       with:
         name: ${{ matrix.client-tests }}-diagnostics for ${{ steps.strip-slashes.outputs.dictionary }}
