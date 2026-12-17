@@ -222,6 +222,8 @@ class MartReportImporterWorkerTest extends AnetApplicationTest {
         .isEqualTo(ATTACHMENT_NAME);
     assertThat(createdGoodReport.getTasks().getFirst().getLongName()).isEqualTo("Intelligence");
     assertThat(createdGoodReport.getClassification()).isEqualTo("NU");
+    assertThat(createdGoodReport.getMartFields()).isEqualTo(
+        "{\"martLocationName\":\"MoD\",\"martGridLocation\":{\"displayedCoordinate\":\"42SWD1431519837\",\"lng\":69.15597,\"lat\":34.5201},\"martAttendees\":[{\"givenName\":\"John\",\"familyName\":\"Smith\",\"nationality\":\"Spanish\",\"rank\":\"CIV\",\"role\":\"Training Officer\"},{\"givenName\":\"Jack\",\"familyName\":\"Jackson\",\"nationality\":\"British\",\"rank\":\"OF-9\",\"role\":\"Operations Officer\"},{\"givenName\":\"Maria\",\"familyName\":\"Garcia\",\"nationality\":\"French\",\"rank\":\"OF-4\",\"role\":\"Liaison Officer\"}]}");
     assertThat(createdGoodReport.getState()).isEqualTo(ReportState.PENDING_APPROVAL);
     assertReportType(createdGoodReport);
     // Now we will edit and approve goodReport, we should not lose the advisorOrg of the report

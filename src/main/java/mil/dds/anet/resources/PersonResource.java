@@ -88,7 +88,8 @@ public class PersonResource {
       @GraphQLArgument(name = "person") Person p) {
     p.checkAndFixCustomFields();
     final Person user = DaoUtils.getUserFromContext(context);
-    if (!canCreateOrUpdatePerson(user, p, true)) {
+    if (Boolean.FALSE.equals(dict.getDictionaryEntry("regularUsersCanCreatePeople"))
+        && !canCreateOrUpdatePerson(user, p, true)) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN,
           "You do not have permissions to create this person");
     }

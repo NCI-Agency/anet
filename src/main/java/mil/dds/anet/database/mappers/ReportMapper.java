@@ -51,7 +51,7 @@ public class ReportMapper implements RowMapper<Report> {
     }
 
     r.setClassification(getOptionalString(rs, "reports_classification"));
-
+    r.setMartFields(getOptionalString(rs, "reports_martFields"));
     return r;
   }
 }

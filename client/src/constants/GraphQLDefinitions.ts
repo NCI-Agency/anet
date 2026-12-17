@@ -261,6 +261,7 @@ export const gqlAllReportFields = `
   ${gqlBasicReportFields}
   reportText
   customFields
+  martFields
 `
 
 // ReportPerson

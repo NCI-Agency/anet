@@ -34,6 +34,7 @@ public class ReportDto {
   private String securityMarking;
 
   private String customFields;
+  private String martFields;
   private Map<String, String> tasks = new HashMap<>();
 
   public ReportDto() {}
@@ -212,5 +213,13 @@ public class ReportDto {
 
   public void setSecurityMarking(String securityMarking) {
     this.securityMarking = securityMarking;
+  }
+
+  public String getMartFields() {
+    return martFields;
+  }
+
+  public void setMartFields(String martFields) {
+    this.martFields = martFields;
   }
 }

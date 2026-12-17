@@ -4,6 +4,7 @@ VERSION_CHANGED_MSG: "There is a new version of ANET, click here to load the new
 SUPPORT_EMAIL_ADDR: support@example.com
 
 regularUsersCanCreateLocations: true
+regularUsersCanCreatePeople: false
 engagementsIncludeTimeAndDuration: true
 eventsIncludeStartAndEndTime: true
 eventTypeVisitBanUuid: 54d88b80-6af5-4327-ab42-d1bc292745e9

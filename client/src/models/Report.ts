@@ -264,7 +264,8 @@ export default class Report extends Model {
       authorizedMembers: yup.array().nullable().default([]),
       classification: yup.string().nullable().default(null),
       event: yup.object().nullable(),
-      assessments: yup.array().nullable().default([])
+      assessments: yup.array().nullable().default([]),
+      martFields: yup.object().nullable()
     })
     // not actually in the database, the database contains the JSON customFields
     .concat(Report.customFieldsSchema)
@@ -352,7 +353,7 @@ export default class Report extends Model {
   `
 
   constructor(props) {
-    super(Model.fillObject(props, Report.yupSchema))
+    super(Model.fillObject(Report.populateMartFields(props), Report.yupSchema))
   }
 
   static isDraft(state) {
@@ -704,5 +705,21 @@ export default class Report extends Model {
 
   filterClientSideFields(...additionalFields) {
     return Report.filterClientSideFields(this, ...additionalFields)
+  }
+
+  static populateMartFields(report) {
+    if (!report) {
+      return report
+    }
+
+    const martFields = report.martFields
+
+    return {
+      ...report,
+      martFields:
+        typeof martFields === "string"
+          ? utils.parseJsonSafe(martFields)
+          : (martFields ?? null)
+    }
   }
 }
