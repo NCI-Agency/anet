@@ -2038,6 +2038,7 @@ emailNetworks:
 emailNetworkForNotifications: NS
 emailArchive:
   enabled: true
+  attachPdf: true
   addresses:
     - archive@example.ns
     - archive@example.com
