@@ -2,7 +2,12 @@ import API from "api"
 import ConfirmDestructive from "components/ConfirmDestructive"
 import * as FieldHelper from "components/FieldHelper"
 import { MessagesWithConflict } from "components/Messages"
-import Model, { GQL_CREATE_NOTE, GQL_UPDATE_NOTE } from "components/Model"
+import {
+  GQL_CREATE_NOTE,
+  GQL_UPDATE_NOTE,
+  type notePropType,
+  type relatedObjectPropType
+} from "components/Model"
 import { RelatedObjectsTableInput } from "components/RelatedObjectsTable"
 import RichTextEditor from "components/RichTextEditor"
 import { Field, Form, Formik } from "formik"
@@ -13,8 +18,8 @@ import utils from "utils"
 import * as yup from "yup"
 
 interface RelatedObjectNoteModalProps {
-  note?: Model.notePropType
-  currentObject?: Model.relatedObjectPropType
+  note?: notePropType
+  currentObject?: relatedObjectPropType
   showModal?: boolean
   onCancel: (...args: unknown[]) => unknown
   onSuccess: (...args: unknown[]) => unknown
@@ -156,7 +161,8 @@ const RelatedObjectNoteModal = ({
       })
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- keep signature consistent
+  // keep signature consistent
+  // noinspection JSUnusedLocalSymbols
   function onSubmitSuccess(response, values, form) {
     const operation = edit ? "updateNote" : "createNote"
     onSuccess(response[operation])

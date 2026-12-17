@@ -1,5 +1,5 @@
 import { defineConfig } from "@playwright/test"
-import { getCommonConfig } from "./playwright-common.config.js"
+import { getCommonConfig } from "./playwright-common.config"
 
 const noCustomFields = process.env.TEST_PLAYWRIGHT_SUITE === "noCustomFields"
 const testName = `playwright${noCustomFields ? "-noCF" : ""}`

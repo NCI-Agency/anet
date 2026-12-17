@@ -188,7 +188,8 @@ const EditAssociatedPositionsModal = ({
       })
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- keep signature consistent
+  // keep signature consistent
+  // noinspection JSUnusedLocalSymbols
   function save(values, form) {
     const newPosition = new Position(values).filterClientSideFields(
       "previousPeople",

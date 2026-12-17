@@ -40,16 +40,18 @@ import utils from "utils"
 export const SPECIAL_WIDGET_TYPES = {
   LIKERT_SCALE: "likertScale",
   RICH_TEXT_EDITOR: "richTextEditor"
-}
+} as const
 const SPECIAL_WIDGET_COMPONENTS = {
   [SPECIAL_WIDGET_TYPES.LIKERT_SCALE]: LikertScale,
   [SPECIAL_WIDGET_TYPES.RICH_TEXT_EDITOR]: RichTextEditor
 }
 
-const specialWidgetTypes: string[] = Object.keys(SPECIAL_WIDGET_TYPES)
+type SpecialWidgetType =
+  (typeof SPECIAL_WIDGET_TYPES)[keyof typeof SPECIAL_WIDGET_TYPES]
+
 interface SpecialFieldProps {
   name: string
-  widget: (typeof specialWidgetTypes)[number]
+  widget: SpecialWidgetType
   formikProps?: any
 }
 
@@ -83,7 +85,7 @@ const SpecialField = ({
 
 interface ReadonlySpecialFieldProps {
   name: string
-  widget: (typeof specialWidgetTypes)[number]
+  widget: SpecialWidgetType
   values?: any
   isCompact?: boolean
 }
@@ -137,7 +139,7 @@ const ReadonlySpecialField = ({
 }
 
 const TextField = fieldProps => {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  // noinspection JSUnusedLocalSymbols
   const { onChange, onBlur, ...otherFieldProps } = fieldProps
   return (
     <FastField
@@ -149,7 +151,7 @@ const TextField = fieldProps => {
 }
 
 const NumberField = fieldProps => {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  // noinspection JSUnusedLocalSymbols
   const { onChange, onBlur, ...otherFieldProps } = fieldProps
   return (
     <FastField
@@ -1190,7 +1192,7 @@ export const CustomFieldsContainer = ({
 }
 
 export const getFieldPropsFromFieldConfig = fieldConfig => {
-  /* eslint-disable @typescript-eslint/no-unused-vars */
+  // noinspection JSUnusedLocalSymbols
   const {
     aggregations,
     type,
@@ -1206,7 +1208,6 @@ export const getFieldPropsFromFieldConfig = fieldConfig => {
     deprecated,
     ...fieldProps
   } = fieldConfig
-  /* eslint-enable @typescript-eslint/no-unused-vars */
   return fieldProps
 }
 

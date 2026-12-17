@@ -2,10 +2,11 @@ import { AggregationWidgetPropType } from "components/aggregations/utils"
 import BarChart from "components/BarChart"
 import _escape from "lodash/escape"
 
+// noinspection JSUnusedLocalSymbols
 const ReportsByTaskWidget = ({
   widgetId,
   values,
-  ...otherWidgetProps // eslint-disable-line @typescript-eslint/no-unused-vars
+  ...otherWidgetProps
 }: AggregationWidgetPropType) => (
   <div className="non-scrollable">
     <BarChart

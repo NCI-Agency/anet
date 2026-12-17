@@ -15,7 +15,8 @@ const typescriptEslint = require("@typescript-eslint/eslint-plugin")
 
 module.exports = defineConfig([
   ...neostandard({
-    noJSX: false
+    noJsx: false,
+    ts: true
   }),
 
   {
@@ -66,6 +67,19 @@ module.exports = defineConfig([
         }
       ],
       "multiline-ternary": "off",
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              regex: String.raw`\.(?:[jt]sx?|[cm]js)$`,
+              caseSensitive: true,
+              message:
+                "Leave off .js, .jsx, .ts, .tsx, .cjs, and .mjs extensions on imports."
+            }
+          ]
+        }
+      ],
       quotes: [
         "warn",
         "double",
@@ -84,6 +98,7 @@ module.exports = defineConfig([
           forbid: [">", "}"]
         }
       ],
+      "react/prop-types": "off",
       "react/react-in-jsx-scope": "off",
       curly: ["error", "all"]
     }
@@ -99,7 +114,7 @@ module.exports = defineConfig([
     },
     rules: {
       ...typescriptEslint.configs.recommended.rules,
-      "@typescript-eslint/no-explicit-any": "warn",
+      "@typescript-eslint/no-explicit-any": "off",
       "@typescript-eslint/no-namespace": "warn",
       "@typescript-eslint/no-unused-expressions": "warn",
       "@typescript-eslint/no-unused-vars": "warn",

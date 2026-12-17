@@ -4,10 +4,11 @@ import { useState } from "react"
 import { Button, Collapse, Table } from "react-bootstrap"
 import utils from "utils"
 
+// noinspection JSUnusedLocalSymbols
 const RichTextWidget = ({
   values,
   whenUnspecified = null,
-  ...otherWidgetProps // eslint-disable-line @typescript-eslint/no-unused-vars
+  ...otherWidgetProps
 }: AggregationWidgetPropType) => {
   const [showValues, setShowValues] = useState(false)
   const filteredValues = values.filter(value => !utils.isNullOrUndefined(value))

@@ -82,7 +82,8 @@ const LinkSourceAnet = ({
           <ExternalLinkForm
             url={value?.url}
             text={value?.text}
-            // eslint-disable-next-line @typescript-eslint/no-unused-vars -- keep signature consistent
+            // keep signature consistent
+            // noinspection JSUnusedLocalSymbols
             onConfirm={(values, form) => {
               const externalLinkNode = createLinkNode(values.url, values.text)
               insertLink(externalLinkNode)

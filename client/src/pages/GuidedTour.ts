@@ -12,7 +12,8 @@ const interlocutorPlural = pluralize(interlocutorSingular)
 const positionSingular = Settings.fields.regular.position.name
 const positionCode = Settings.fields.position.code.label
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- keep signature consistent
+// keep signature consistent
+// noinspection JSUnusedLocalSymbols
 const userTour = (currentUser, navigate) => {
   return {
     id: "home",
@@ -139,7 +140,8 @@ const superuserTour = (currentUser, navigate) => {
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- keep signature consistent
+// keep signature consistent
+// noinspection JSUnusedLocalSymbols
 const reportTour = (currentUser, navigate) => {
   return {
     id: "report",
@@ -254,7 +256,8 @@ const reportTour = (currentUser, navigate) => {
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- keep signature consistent
+// keep signature consistent
+// noinspection JSUnusedLocalSymbols
 const orgTour = (currentUser, navigate) => {
   return {
     id: "org",
@@ -333,7 +336,8 @@ const orgTour = (currentUser, navigate) => {
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- keep signature consistent
+// keep signature consistent
+// noinspection JSUnusedLocalSymbols
 const positionTour = (currentUser, navigate) => {
   return {
     id: "position",
@@ -387,7 +391,8 @@ const positionTour = (currentUser, navigate) => {
   }
 }
 
-// eslint-disable-next-line @typescript-eslint/no-unused-vars -- keep signature consistent
+// keep signature consistent
+// noinspection JSUnusedLocalSymbols
 const personTour = (currentUser, navigate) => {
   return {
     id: "person",

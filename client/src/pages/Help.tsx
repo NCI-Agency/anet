@@ -132,13 +132,14 @@ interface HelpConditionalProps {
   pageDispatchers?: PageDispatchersPropType
 }
 
+// noinspection JSUnusedLocalSymbols
 const HelpConditional = ({
   loading,
   error,
   data,
   orgUuid,
   appSettings,
-  currentUser, // eslint-disable-line @typescript-eslint/no-unused-vars
+  currentUser,
   pageDispatchers
 }: HelpConditionalProps) => {
   const helpText = appSettings.HELP_TEXT

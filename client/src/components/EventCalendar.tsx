@@ -95,7 +95,7 @@ const EventCalendar = ({
     />
   )
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
+  // noinspection JSUnusedLocalSymbols
   function getEvents(fetchInfo, successCallback, failureCallback) {
     const eventQuery = {
       ...queryParams,

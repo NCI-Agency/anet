@@ -659,13 +659,6 @@ Object.without = function (source, ...keys) {
   return copy
 }
 
-Promise.prototype.log = function () {
-  return this.then(function (data) {
-    console.log(data)
-    return data
-  })
-}
-
 export const useOutsideClick = (ref, cb) => {
   const nodeExists = ref && ref.current
 

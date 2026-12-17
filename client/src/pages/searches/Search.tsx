@@ -790,7 +790,8 @@ const Search = ({
       })
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- keep signature consistent
+  // keep signature consistent
+  // noinspection JSUnusedLocalSymbols
   function onSubmitSaveSearchSuccess(response, values, form) {
     if (response.createSavedSearch.uuid) {
       toast.success("Search saved")
@@ -800,7 +801,8 @@ const Search = ({
     }
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- keep signature consistent
+  // keep signature consistent
+  // noinspection JSUnusedLocalSymbols
   function saveSearch(values, form) {
     const savedSearch = {
       name: values.name,

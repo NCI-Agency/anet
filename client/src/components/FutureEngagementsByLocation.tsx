@@ -278,7 +278,8 @@ const FutureEngagementsByLocation = ({
     />
   )
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- keep signature consistent
+  // keep signature consistent
+  // noinspection JSUnusedLocalSymbols
   function renderChart(id) {
     return (
       <Chart
@@ -292,12 +293,14 @@ const FutureEngagementsByLocation = ({
     )
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- keep signature consistent
+  // keep signature consistent
+  // noinspection JSUnusedLocalSymbols
   function renderReportCollection(id) {
     return <Collection queryParams={getQueryParams()} />
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- keep signature consistent
+  // keep signature consistent
+  // noinspection JSUnusedLocalSymbols
   function renderReportMap(id) {
     return <Map queryParams={getQueryParams()} />
   }

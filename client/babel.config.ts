@@ -2,6 +2,7 @@ import corejsPackage from "core-js/package.json" with { type: "json" }
 
 export default {
   presets: [
+    "@babel/preset-typescript",
     [
       "@babel/preset-env",
       {

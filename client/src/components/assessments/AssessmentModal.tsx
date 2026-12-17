@@ -172,7 +172,8 @@ const AssessmentModal = ({
       })
   }
 
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- keep signature consistent
+  // keep signature consistent
+  // noinspection JSUnusedLocalSymbols
   function onSubmitSuccess(response, values, form) {
     setAssessmentError(null)
     const operation = edit ? "updateAssessment" : "createAssessment"
