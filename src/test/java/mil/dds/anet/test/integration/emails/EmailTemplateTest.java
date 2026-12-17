@@ -18,6 +18,7 @@ import mil.dds.anet.emails.AccountDeactivationEmail;
 import mil.dds.anet.emails.AccountDeactivationWarningEmail;
 import mil.dds.anet.emails.AnetEmailAction;
 import mil.dds.anet.emails.ApprovalNeededEmail;
+import mil.dds.anet.emails.ArchiveReportEmail;
 import mil.dds.anet.emails.FutureEngagementUpdated;
 import mil.dds.anet.emails.NewReportCommentEmail;
 import mil.dds.anet.emails.PendingAssessmentsNotificationEmail;
@@ -53,6 +54,9 @@ class EmailTemplateTest extends AnetApplicationTest {
   @Autowired
   private ReportDao reportDao;
 
+  @Autowired
+  private ReportPdfRenderer reportPdfRenderer;
+
   private FakeSmtpServer emailServer;
   private AnetEmailWorker emailWorker;
 
@@ -63,7 +67,7 @@ class EmailTemplateTest extends AnetApplicationTest {
     }
 
     emailWorker = new AnetEmailWorker(config, dict, jobHistoryDao, emailDao, attachmentDao,
-        new ReportPdfRenderer());
+        reportPdfRenderer);
     emailServer = new FakeSmtpServer(config.getSmtp());
 
     // Flush all emails from previous tests
@@ -164,9 +168,8 @@ class EmailTemplateTest extends AnetApplicationTest {
     assertActionCanBeSent(plain);
     final int plainAttachments = emailServer.requestAllEmailsFromServer().getFirst().attachments;
 
-    final ReportEmail archive = new ReportEmail();
+    final ArchiveReportEmail archive = new ArchiveReportEmail();
     archive.setReport(report);
-    archive.setAttachPdf(true);
     assertActionCanBeSent(archive);
     final EmailResponse archived = emailServer.requestAllEmailsFromServer().getFirst();
     // Same mail content, plus the PDF

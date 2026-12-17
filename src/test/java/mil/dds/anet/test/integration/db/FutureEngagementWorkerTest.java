@@ -72,6 +72,9 @@ class FutureEngagementWorkerTest extends AnetApplicationTest {
   @Autowired
   private ReportDao reportDao;
 
+  @Autowired
+  private ReportPdfRenderer reportPdfRenderer;
+
   private FutureEngagementWorker futureEngagementWorker;
   private FakeSmtpServer emailServer;
   private AnetEmailWorker emailWorker;
@@ -92,7 +95,7 @@ class FutureEngagementWorkerTest extends AnetApplicationTest {
     allowedEmail = "@" + ((List<String>) dict.getDictionaryEntry("domainNames")).get(0);
 
     emailWorker = new AnetEmailWorker(config, dict, jobHistoryDao, emailDao, attachmentDao,
-        new ReportPdfRenderer());
+        reportPdfRenderer);
     futureEngagementWorker = new FutureEngagementWorker(dict, jobHistoryDao, reportDao);
     emailServer = new FakeSmtpServer(config.getSmtp());
 

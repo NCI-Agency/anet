@@ -40,6 +40,9 @@ class AnetEmailWorkerTest extends AnetApplicationTest {
   @Autowired
   private AttachmentDao attachmentDao;
 
+  @Autowired
+  private ReportPdfRenderer reportPdfRenderer;
+
   private String allowedEmail;
   private EmailDao emailDao;
   private FakeSmtpServer emailServer;
@@ -55,7 +58,7 @@ class AnetEmailWorkerTest extends AnetApplicationTest {
 
     emailDao = mock(EmailDao.class, Mockito.RETURNS_DEEP_STUBS);
     emailWorker = new AnetEmailWorker(config, dict, jobHistoryDao, emailDao, attachmentDao,
-        new ReportPdfRenderer());
+        reportPdfRenderer);
 
     allowedEmail = "@" + ((List<String>) dict.getDictionaryEntry("domainNames")).get(0);
     config.setEmailFromAddr("test_from_address" + allowedEmail);

@@ -61,6 +61,9 @@ class PendingAssessmentsNotificationWorkerTest extends AnetApplicationTest {
   @Autowired
   private TaskDao taskDao;
 
+  @Autowired
+  private ReportPdfRenderer reportPdfRenderer;
+
   private PendingAssessmentsNotificationWorker pendingAssessmentsNotificationWorker;
   private AnetEmailWorker emailWorker;
   private FakeSmtpServer emailServer;
@@ -79,7 +82,7 @@ class PendingAssessmentsNotificationWorkerTest extends AnetApplicationTest {
     pendingAssessmentsNotificationWorker =
         new PendingAssessmentsNotificationWorker(dict, jobHistoryDao);
     emailWorker = new AnetEmailWorker(config, dict, jobHistoryDao, emailDao, attachmentDao,
-        new ReportPdfRenderer());
+        reportPdfRenderer);
     emailServer = new FakeSmtpServer(config.getSmtp());
 
     // Flush all assessment notifications
