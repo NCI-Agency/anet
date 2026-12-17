@@ -27,6 +27,7 @@ import mil.dds.anet.database.AttachmentDao;
 import mil.dds.anet.database.EmailDao;
 import mil.dds.anet.database.JobHistoryDao;
 import mil.dds.anet.database.mappers.MapperUtils;
+import mil.dds.anet.emails.AnetEmailAction;
 import mil.dds.anet.emails.EmailTemplateRenderer;
 import mil.dds.anet.pdf.ReportPdfRenderer;
 import mil.dds.anet.utils.Utils;
@@ -42,7 +43,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
@@ -178,7 +178,7 @@ public class AnetEmailWorker extends AbstractWorker {
         EmailBuilder.startingBlank().from(config.getEmailFromAddr()).withRecipients(recipients)
             .withSubject(getEmailSubject(email, emailContext)).withHTMLText(html);
     addAttachments(emailContext, builder);
-    addPdfAttachment(email, emailContext, builder);
+    addSpecialAttachments(emailContext, builder, email);
     final Email mail = builder.buildEmail();
 
     try {
@@ -214,26 +214,12 @@ public class AnetEmailWorker extends AbstractWorker {
     }
   }
 
-  private void addPdfAttachment(AnetEmail email, Map<String, Object> emailContext,
-      EmailPopulatingBuilder builder) {
-    final String fileName = email.getAction().getPdfAttachmentFileName(emailContext);
-    if (fileName == null) {
-      return;
-    }
-    try {
-      // The PDF is the same mail template as the email body, rendered for print
-      final String html = EmailTemplateRenderer.renderPdfHtml(email.getAction(), emailContext);
-      @SuppressWarnings("unchecked")
-      final List<Attachment> attachments = (List<Attachment>) emailContext.get("attachments");
-      final byte[] pdf = pdfRenderer.renderEmail(html, attachments,
-          ReportPdfRenderer.contentLoader(attachmentDao));
-      builder.withAttachment(fileName, pdf, MediaType.APPLICATION_PDF_VALUE);
-    } catch (Exception e) {
-      // A PDF conversion failure is deterministic, so retrying would block the email forever;
-      // the email body still contains the full report, so send it without the PDF.
-      logger.error("Could not create PDF attachment {} for email #{}; sending without it", fileName,
-          email.getId(), e);
-    }
+  private void addSpecialAttachments(Map<String, Object> emailContext,
+      EmailPopulatingBuilder builder, AnetEmail email) {
+    final List<AnetEmailAction.SpecialAttachment> specialAttachments =
+        email.getAction().getSpecialAttachments(email, emailContext, pdfRenderer);
+    specialAttachments
+        .forEach(a -> builder.withAttachment(a.fileName(), a.contents(), a.mimeType()));
   }
 
   private static final Logger noWorkerLogger =

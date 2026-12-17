@@ -1,18 +1,17 @@
 package mil.dds.anet.pdf;
 
 import graphql.GraphQLContext;
+import java.lang.invoke.MethodHandles;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.Semaphore;
 import mil.dds.anet.AnetObjectEngine;
 import mil.dds.anet.beans.Attachment;
-import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.Report;
 import mil.dds.anet.config.AnetConfig;
 import mil.dds.anet.config.AnetDictionary;
 import mil.dds.anet.emails.EmailTemplateRenderer;
 import mil.dds.anet.emails.ReportEmail;
-import mil.dds.anet.utils.BatchingUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -25,20 +24,21 @@ import org.springframework.web.server.ResponseStatusException;
  */
 @Service
 public class ReportPdfService {
-  private static final Logger logger = LoggerFactory.getLogger(ReportPdfService.class);
+  private static final Logger logger =
+      LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
 
   private final Semaphore renderSlots = new Semaphore(2);
   private final AnetDictionary dict;
   private final AnetConfig config;
   private final AnetObjectEngine engine;
-  private final ReportPdfRenderer renderer;
+  private final ReportPdfRenderer pdfRenderer;
 
   public ReportPdfService(AnetDictionary dict, AnetConfig config, AnetObjectEngine engine,
-      ReportPdfRenderer renderer) {
+      ReportPdfRenderer pdfRenderer) {
     this.dict = dict;
     this.config = config;
     this.engine = engine;
-    this.renderer = renderer;
+    this.pdfRenderer = pdfRenderer;
   }
 
   /**
@@ -51,11 +51,8 @@ public class ReportPdfService {
       throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
           "PDF generation is busy. Please try again shortly.");
     }
-    // A fresh registry per export: no cross-request cache, no thread leak.
-    final BatchingUtils batching = new BatchingUtils(engine, false, true);
     try {
-      final GraphQLContext context = GraphQLContext.of(Map.of("principal", Person.SYSTEM_USER,
-          "dataLoaderRegistry", batching.getDataLoaderRegistry()));
+      final GraphQLContext context = engine.getContext();
       final var action = new ReportEmail();
       action.setReport(report);
       final Map<String, Object> emailContext =
@@ -66,8 +63,7 @@ public class ReportPdfService {
       final String html = EmailTemplateRenderer.renderPdfHtml(action, emailContext);
       @SuppressWarnings("unchecked")
       final List<Attachment> attachments = (List<Attachment>) emailContext.get("attachments");
-      return renderer.renderEmail(html, attachments,
-          ReportPdfRenderer.contentLoader(engine.getAttachmentDao()));
+      return pdfRenderer.renderEmail(html, attachments, pdfRenderer.contentLoader());
     } catch (ResponseStatusException e) {
       throw e;
     } catch (Exception e) {
@@ -75,7 +71,6 @@ public class ReportPdfService {
       throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR,
           "Could not generate the report PDF", e);
     } finally {
-      batching.shutdown();
       renderSlots.release();
     }
   }
