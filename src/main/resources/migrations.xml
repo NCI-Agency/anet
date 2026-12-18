@@ -7638,32 +7638,17 @@
 			<column name="ownerTenantUuid" type="uuid" />
 		</addColumn>
 		<sql>
-			-- People: a user is owned by their membership tenant, if any
-			UPDATE people SET "ownerTenantUuid" = "tenantUuid"
-				WHERE "user" IS TRUE;
-			-- Everyone else goes to the initial tenant
-			UPDATE people SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
-				WHERE "user" IS NOT TRUE;
-			UPDATE "organizations" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
-				WHERE "ownerTenantUuid" IS NULL;
-			UPDATE "reports" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
-				WHERE "ownerTenantUuid" IS NULL;
-			UPDATE "locations" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
-				WHERE "ownerTenantUuid" IS NULL;
-			UPDATE "tasks" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
-				WHERE "ownerTenantUuid" IS NULL;
-			UPDATE "authorizationGroups" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
-				WHERE "ownerTenantUuid" IS NULL;
-			UPDATE "events" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
-				WHERE "ownerTenantUuid" IS NULL;
-			UPDATE "eventSeries" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
-				WHERE "ownerTenantUuid" IS NULL;
-			UPDATE "attachments" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
-				WHERE "ownerTenantUuid" IS NULL;
-			UPDATE "notes" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
-				WHERE "ownerTenantUuid" IS NULL;
-			UPDATE "assessments" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1')
-				WHERE "ownerTenantUuid" IS NULL;
+			UPDATE "people" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1');
+			UPDATE "organizations" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1');
+			UPDATE "reports" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1');
+			UPDATE "locations" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1');
+			UPDATE "tasks" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1');
+			UPDATE "authorizationGroups" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1');
+			UPDATE "events" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1');
+			UPDATE "eventSeries" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1');
+			UPDATE "attachments" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1');
+			UPDATE "notes" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1');
+			UPDATE "assessments" SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1');
 		</sql>
 		<addNotNullConstraint tableName="organizations" columnName="ownerTenantUuid" columnDataType="uuid" />
 		<addForeignKeyConstraint constraintName="FK_organizations_ownerTenant"
