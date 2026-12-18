@@ -314,9 +314,6 @@ export const gqlBasicTenantFields = `
 
 export const gqlAllTenantFields = `
   ${gqlBasicTenantFields}
-  defaultApprovalOrganization {
-    ${gqlMinimalOrganizationFields}
-  }
 `
 
 // Commonly used sub-entities

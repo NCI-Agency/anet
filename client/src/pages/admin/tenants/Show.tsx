@@ -1,6 +1,7 @@
 import {
   gqlAllTenantFields,
-  gqlEntityFieldsMap
+  gqlEntityFieldsMap,
+  gqlMinimalOrganizationFields
 } from "constants/GraphQLDefinitions"
 import { gql } from "@apollo/client"
 import { DEFAULT_PAGE_PROPS, DEFAULT_SEARCH_PROPS } from "actions"
@@ -32,6 +33,9 @@ const GQL_GET_TENANT = gql`
   query ($uuid: String) {
     tenant(uuid: $uuid) {
       ${gqlAllTenantFields}
+      defaultApprovalOrganization {
+        ${gqlMinimalOrganizationFields}
+      }
       administrativePositions {
         ${gqlEntityFieldsMap.Position}
         location {
