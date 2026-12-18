@@ -36,8 +36,8 @@ const TenantFilter = ({
   const defaultValue = {
     value:
       inputValue.value ??
-      (currentUser?.tenant?.status === Model.STATUS.ACTIVE
-        ? [currentUser.tenant]
+      (currentUser?.currentTenant?.status === Model.STATUS.ACTIVE
+        ? [currentUser.currentTenant]
         : [])
   }
   const toQuery = val => ({
