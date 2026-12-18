@@ -45,7 +45,7 @@ import mil.dds.anet.database.mappers.ReportPersonMapper;
 import mil.dds.anet.database.mappers.TaskMapper;
 import mil.dds.anet.emails.AnetEmailAction;
 import mil.dds.anet.emails.ApprovalNeededEmail;
-import mil.dds.anet.emails.ReportEmail;
+import mil.dds.anet.emails.ArchiveReportEmail;
 import mil.dds.anet.emails.ReportPublishedEmail;
 import mil.dds.anet.search.pg.PostgresqlReportSearcher;
 import mil.dds.anet.threads.AnetEmailWorker;
@@ -757,7 +757,7 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
       @SuppressWarnings("unchecked")
       final List<String> emailArchiveAddresses =
           (List<String>) dict().getDictionaryEntry("emailArchive.addresses");
-      final ReportEmail action = new ReportEmail();
+      final ArchiveReportEmail action = new ArchiveReportEmail();
       action.setReport(r);
       sendEmailToAddresses(action, emailArchiveAddresses);
     }

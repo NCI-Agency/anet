@@ -6,6 +6,7 @@ import mil.dds.anet.database.AttachmentDao;
 import mil.dds.anet.database.EmailDao;
 import mil.dds.anet.database.JobHistoryDao;
 import mil.dds.anet.emails.ReportEmail;
+import mil.dds.anet.pdf.ReportPdfRenderer;
 import mil.dds.anet.test.AnetApplicationTest;
 import mil.dds.anet.test.TestData;
 import mil.dds.anet.test.client.AnetBeanList_Report;
@@ -27,11 +28,15 @@ class AnetEmailResourceTest extends AnetApplicationTest {
   @Autowired
   private AttachmentDao attachmentDao;
 
+  @Autowired
+  private ReportPdfRenderer reportPdfRenderer;
+
   private AnetEmailWorker emailWorker;
 
   @BeforeAll
   void setUpClass() {
-    emailWorker = new AnetEmailWorker(config, dict, jobHistoryDao, emailDao, attachmentDao);
+    emailWorker = new AnetEmailWorker(config, dict, jobHistoryDao, emailDao, attachmentDao,
+        reportPdfRenderer);
     emailWorker.run();
   }
 
