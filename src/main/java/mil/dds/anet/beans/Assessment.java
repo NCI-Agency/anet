@@ -115,11 +115,6 @@ public class Assessment extends AbstractAnetBean implements WithOwnerTenant, Rel
     return ownerTenant.getForeignUuid();
   }
 
-  @JsonIgnore
-  public Tenant getOwnerTenant() {
-    return ownerTenant.getForeignObject();
-  }
-
   @Override
   public boolean equals(Object o) {
     if (!(o instanceof Assessment a)) {

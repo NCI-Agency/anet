@@ -281,11 +281,6 @@ public class Event extends AbstractCommonEvent
     return ownerTenant.getForeignUuid();
   }
 
-  @JsonIgnore
-  public Tenant getOwnerTenant() {
-    return ownerTenant.getForeignObject();
-  }
-
   @Override
   public boolean equals(Object o) {
     if (this == o)

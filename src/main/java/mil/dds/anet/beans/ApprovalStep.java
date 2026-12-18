@@ -121,11 +121,6 @@ public class ApprovalStep extends AbstractAnetBean implements WithOwnerTenant {
     return ownerTenant.getForeignUuid();
   }
 
-  @JsonIgnore
-  public Tenant getOwnerTenant() {
-    return ownerTenant.getForeignObject();
-  }
-
   @Override
   public boolean equals(Object o) {
     if (!(o instanceof ApprovalStep)) {

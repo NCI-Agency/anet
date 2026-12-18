@@ -499,11 +499,6 @@ public class Organization extends AbstractEmailableAnetBean
     return ownerTenant.getForeignUuid();
   }
 
-  @JsonIgnore
-  public Tenant getOwnerTenant() {
-    return ownerTenant.getForeignObject();
-  }
-
   @Override
   public String customFieldsKey() {
     return "fields.organization.customFields";

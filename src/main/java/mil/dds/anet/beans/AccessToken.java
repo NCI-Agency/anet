@@ -113,11 +113,6 @@ public class AccessToken extends AbstractAnetBean implements WithOwnerTenant, Re
     return ownerTenant.getForeignUuid();
   }
 
-  @JsonIgnore
-  public Tenant getOwnerTenant() {
-    return ownerTenant.getForeignObject();
-  }
-
   @GraphQLQuery(name = "accessTokenActivities")
   public CompletableFuture<List<AccessTokenActivity>> loadAccessTokenActivities(
       @GraphQLRootContext GraphQLContext context) {

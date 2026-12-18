@@ -177,11 +177,6 @@ public class Attachment extends AbstractAnetBean implements WithOwnerTenant, Rel
     return ownerTenant.getForeignUuid();
   }
 
-  @JsonIgnore
-  public Tenant getOwnerTenant() {
-    return ownerTenant.getForeignObject();
-  }
-
   @Override
   public String toString() {
     return String.format("[uuid:%s, file name:%s, mime type:%s]", uuid, getFileName(),

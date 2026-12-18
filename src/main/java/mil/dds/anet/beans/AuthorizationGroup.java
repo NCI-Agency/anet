@@ -140,11 +140,6 @@ public class AuthorizationGroup extends AbstractSubscribableAnetBean
     return ownerTenant.getForeignUuid();
   }
 
-  @JsonIgnore
-  public Tenant getOwnerTenant() {
-    return ownerTenant.getForeignObject();
-  }
-
   @Override
   public boolean equals(Object o) {
     if (!(o instanceof AuthorizationGroup a)) {

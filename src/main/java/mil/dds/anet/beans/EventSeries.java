@@ -55,11 +55,6 @@ public class EventSeries extends AbstractCommonEvent
     return ownerTenant.getForeignUuid();
   }
 
-  @JsonIgnore
-  public Tenant getOwnerTenant() {
-    return ownerTenant.getForeignObject();
-  }
-
   @Override
   public String getObjectLabel() {
     return getName();

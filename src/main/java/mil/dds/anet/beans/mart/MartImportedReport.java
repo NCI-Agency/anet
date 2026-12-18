@@ -119,11 +119,6 @@ public class MartImportedReport implements WithOwnerTenant {
     return ownerTenant.getForeignUuid();
   }
 
-  @JsonIgnore
-  public Tenant getOwnerTenant() {
-    return ownerTenant.getForeignObject();
-  }
-
   @GraphQLQuery(name = "person")
   public CompletableFuture<Person> loadPerson(@GraphQLRootContext GraphQLContext context) {
     if (person.hasForeignObject()) {

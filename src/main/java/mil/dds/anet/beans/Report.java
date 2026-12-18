@@ -935,11 +935,6 @@ public class Report extends AbstractCustomizableAnetBean
     return ownerTenant.getForeignUuid();
   }
 
-  @JsonIgnore
-  public Tenant getOwnerTenant() {
-    return ownerTenant.getForeignObject();
-  }
-
   @Override
   public String customFieldsKey() {
     return "fields.report.customFields";

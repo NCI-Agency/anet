@@ -611,11 +611,6 @@ public class Person extends AbstractEmailableAnetBean implements WithOwnerTenant
     return ownerTenant.getForeignUuid();
   }
 
-  @JsonIgnore
-  public Tenant getOwnerTenant() {
-    return ownerTenant.getForeignObject();
-  }
-
   @Override
   public boolean allowsUnassignedOwnerTenant() {
     // TP-22: a user without a membership tenant has no owner until they join one

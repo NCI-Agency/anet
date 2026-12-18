@@ -324,11 +324,6 @@ public class Task extends AbstractCustomizableAnetBean
     return ownerTenant.getForeignUuid();
   }
 
-  @JsonIgnore
-  public Tenant getOwnerTenant() {
-    return ownerTenant.getForeignObject();
-  }
-
   @Override
   public String customFieldsKey() {
     return "fields.task.customFields";
