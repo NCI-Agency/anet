@@ -217,7 +217,7 @@ public class TenantResource {
     final Tenant tenant = assertCanAdministrateTenant(user, tenantUuid);
     final Person person = getRequestingPerson(personUuid, tenantUuid);
 
-    final MembershipMovePreview result = tenantDao.moveMember(person, tenant, acknowledgement);
+    final MembershipMovePreview result = tenantDao.moveMember(person, tenantUuid, acknowledgement);
     auditTrailDao.logUpdate(user, TenantDao.TABLE_NAME, tenant,
         "person has been added to this tenant on their request",
         Utils.getLinkedToDetails(PersonDao.TABLE_NAME, personUuid));
@@ -267,7 +267,7 @@ public class TenantResource {
     final Person person = getMovablePerson(personUuid, tenant);
 
     final MembershipMovePreview result =
-        tenantDao.movePersonToTenant(person, tenant, acknowledgement);
+        tenantDao.movePersonToTenant(person, tenantUuid, acknowledgement);
     auditTrailDao.logUpdate(user, TenantDao.TABLE_NAME, tenant,
         "person has been moved to this tenant by a platform administrator",
         Utils.getLinkedToDetails(PersonDao.TABLE_NAME, personUuid));

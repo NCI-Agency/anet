@@ -546,11 +546,12 @@ public class PersonResource {
         : existing.getTenantUuid() == null && DaoUtils.getUuid(p.getTenantAccessRequest()) != null;
     final boolean automaticallyAdmit = Boolean.TRUE.equals(automaticallyAllowAllNewUsers)
         && Boolean.TRUE.equals(p.getUser()) && asksToJoin;
-    final String joinedTenantUuid = automaticallyAdmit
-        ? TenantUtils.getActiveTenantUuid(DaoUtils.getUuid(p.getTenantAccessRequest()),
+    final Tenant joinedTenant = automaticallyAdmit
+        ? TenantUtils.getActiveTenant(DaoUtils.getUuid(p.getTenantAccessRequest()),
             "Select an active tenant before allowing access")
         : null;
-    p.setOwnerTenantUuid(automaticallyAdmit ? joinedTenantUuid : existing.getOwnerTenantUuid());
+    p.setOwnerTenantUuid(
+        automaticallyAdmit ? joinedTenant.getUuid() : existing.getOwnerTenantUuid());
 
     p.setBiography(
         Utils.isEmptyHtml(p.getBiography()) ? null : Utils.sanitizeHtml(p.getBiography()));
@@ -571,15 +572,15 @@ public class PersonResource {
     MembershipMovePreview attachmentChanges = null;
     if (automaticallyAdmit) {
       if (DaoUtils.isNewUser(user)) {
-        dao.updateTenantForPerson(joinedTenantUuid, p.getUuid(), true);
+        dao.updateTenantForPerson(joinedTenant.getUuid(), p.getUuid(), true);
       } else {
         // TP-11: a former member of another tenant may still have attachments there; these are
         // handled as in an approved request
         final TenantDao tenantDao = engine.getTenantDao();
-        attachmentChanges = tenantDao.moveMember(p, tenantDao.getByUuid(joinedTenantUuid),
-            tenantDao.getMembershipMovePreview(p.getUuid(), joinedTenantUuid).getAcknowledgement());
+        attachmentChanges = tenantDao.moveMember(p, joinedTenant.getUuid(), tenantDao
+            .getMembershipMovePreview(p.getUuid(), joinedTenant.getUuid()).getAcknowledgement());
       }
-      p.setTenantUuid(joinedTenantUuid);
+      p.setTenantUuid(joinedTenant.getUuid());
       p.setTenantAccessRequests(null);
       MembershipUtils.afterMembershipChange(p, p);
     }
@@ -600,8 +601,7 @@ public class PersonResource {
       dao.updateSubscriptions(p, auditTrailUuid, false);
     }
     if (automaticallyAdmit) {
-      auditTrailDao.logUpdate(p, TenantDao.TABLE_NAME,
-          engine.getTenantDao().getByUuid(joinedTenantUuid),
+      auditTrailDao.logUpdate(p, TenantDao.TABLE_NAME, joinedTenant,
           "person has joined this tenant; no approval was required",
           Utils.getLinkedToDetails(PersonDao.TABLE_NAME, p.getUuid()));
     }

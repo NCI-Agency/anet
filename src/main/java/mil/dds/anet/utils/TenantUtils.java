@@ -98,8 +98,8 @@ public class TenantUtils {
       return getActiveTenantUuid(user, user.getTenantUuid(), NO_ACTING_TENANT);
     }
     if (principal instanceof AccessTokenPrincipal accessToken) {
-      return getActiveTenantUuid(accessToken.accessToken().getOwnerTenantUuid(),
-          "The tenant of this access token is not active");
+      return getActiveTenant(accessToken.accessToken().getOwnerTenantUuid(),
+          "The tenant of this access token is not active").getUuid();
     }
     throw new ResponseStatusException(HttpStatus.FORBIDDEN, NO_ACTING_TENANT);
   }
@@ -169,7 +169,7 @@ public class TenantUtils {
     if (tenantUuid != null && tenantUuid.equals(user.getVerifiedActiveTenantUuid())) {
       return tenantUuid;
     }
-    final String activeTenantUuid = getActiveTenantUuid(tenantUuid, errorMessage);
+    final String activeTenantUuid = getActiveTenant(tenantUuid, errorMessage).getUuid();
     user.setVerifiedActiveTenantUuid(activeTenantUuid);
     return activeTenantUuid;
   }
@@ -177,12 +177,12 @@ public class TenantUtils {
   /**
    * @return the UUID of the given tenant, after checking that it exists and is active
    */
-  public static String getActiveTenantUuid(String tenantUuid, String errorMessage) {
+  public static Tenant getActiveTenant(String tenantUuid, String errorMessage) {
     final Tenant tenant = tenantUuid == null ? null : tenantDao().getByUuid(tenantUuid);
     if (tenant == null || tenant.getStatus() != WithStatus.Status.ACTIVE) {
       throw new ResponseStatusException(HttpStatus.FORBIDDEN, errorMessage);
     }
-    return tenant.getUuid();
+    return tenant;
   }
 
   /**

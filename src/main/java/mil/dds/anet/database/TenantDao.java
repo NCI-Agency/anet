@@ -361,8 +361,9 @@ public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
    * @return the consequences, as carried out
    */
   @Transactional
-  public MembershipMovePreview moveMember(Person person, Tenant tenant, String acknowledgement) {
-    return movePerson(person, tenant, acknowledgement, false);
+  public MembershipMovePreview moveMember(Person person, String tenantUuid,
+      String acknowledgement) {
+    return movePerson(person, tenantUuid, acknowledgement, false);
   }
 
   /**
@@ -374,12 +375,12 @@ public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
    * @return the consequences, as carried out
    */
   @Transactional
-  public MembershipMovePreview movePersonToTenant(Person person, Tenant tenant,
+  public MembershipMovePreview movePersonToTenant(Person person, String tenantUuid,
       String acknowledgement) {
-    return movePerson(person, tenant, acknowledgement, true);
+    return movePerson(person, tenantUuid, acknowledgement, true);
   }
 
-  private MembershipMovePreview movePerson(Person person, Tenant tenant, String acknowledgement,
+  private MembershipMovePreview movePerson(Person person, String tenantUuid, String acknowledgement,
       boolean byPlatformAdministrator) {
     final Handle handle = getDbHandle();
     try {
@@ -388,8 +389,7 @@ public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
           .createQuery("/* membershipMove.lock */ SELECT uuid FROM people"
               + " WHERE uuid = :person FOR UPDATE")
           .bind("person", person.getUuid()).mapTo(String.class).one();
-      final MembershipMovePreview preview =
-          getMembershipMovePreview(person.getUuid(), tenant.getUuid());
+      final MembershipMovePreview preview = getMembershipMovePreview(person.getUuid(), tenantUuid);
       if (!preview.getAcknowledgement().equals(acknowledgement)) {
         throw new ResponseStatusException(HttpStatus.CONFLICT,
             "The consequences of joining this tenant have changed; please review them again");
@@ -398,7 +398,7 @@ public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
         handle
             .createUpdate("/* membershipMove.transfer */ UPDATE attachments"
                 + " SET \"ownerTenantUuid\" = :dest WHERE uuid = :attachmentUuid")
-            .bind("dest", tenant.getUuid()).bind("attachmentUuid", transfer.getAttachmentUuid())
+            .bind("dest", tenantUuid).bind("attachmentUuid", transfer.getAttachmentUuid())
             .execute();
       }
       for (final AttachmentDetachment detachment : preview.getDetachments()) {
@@ -412,14 +412,14 @@ public class TenantDao extends AnetBaseDao<Tenant, AbstractSearchQuery<?>> {
       }
       final TenantBatch tb = handle.attach(TenantBatch.class);
       if (!byPlatformAdministrator) {
-        tb.removeAccessRequestFromTenant(person.getUuid(), tenant.getUuid());
-        tb.updateMemberOfTenant(person.getUuid(), tenant.getUuid());
+        tb.removeAccessRequestFromTenant(person.getUuid(), tenantUuid);
+        tb.updateMemberOfTenant(person.getUuid(), tenantUuid);
       } else {
         tb.removeAccessRequests(person.getUuid());
         if (Boolean.TRUE.equals(person.getUser())) {
-          tb.updateMemberOfTenant(person.getUuid(), tenant.getUuid());
+          tb.updateMemberOfTenant(person.getUuid(), tenantUuid);
         } else {
-          tb.updateOwnerTenant(person.getUuid(), tenant.getUuid());
+          tb.updateOwnerTenant(person.getUuid(), tenantUuid);
         }
       }
       personCache.evictFromCacheByPersonUuid(person.getUuid());
