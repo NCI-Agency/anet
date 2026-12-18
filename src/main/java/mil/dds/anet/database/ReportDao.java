@@ -811,8 +811,7 @@ public class ReportDao extends AnetSubscribableObjectDao<Report, ReportSearchQue
           (List<String>) dict().getDictionaryEntry("emailArchive.addresses");
       final ReportEmail action = new ReportEmail();
       action.setReport(r);
-      // TODO: set tenantUuid
-      AnetEmailWorker.sendEmailAsync(action, emailArchiveAddresses, null);
+      AnetEmailWorker.sendEmailAsync(action, emailArchiveAddresses, r.getOwnerTenantUuid());
       // TODO: send email to tenant archive
     }
   }
