@@ -150,6 +150,10 @@ export class CreatePerson extends Page {
       .first()
   }
 
+  async getTenantClearButton() {
+    return this.page.locator("#fg-tenant button.remove-button").first()
+  }
+
   async getTenantError() {
     return this.page.locator("#fg-tenant div.invalid-feedback").first()
   }

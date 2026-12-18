@@ -27,11 +27,8 @@ const PersonNew = ({ pageDispatchers }: PersonNewProps) => {
   usePageTitle("New Person")
 
   const person = new Person()
-
-  if (currentUser?.isAdmin() && !currentUser?.isPlatformAdmin()) {
-    // ANET admin can only create new people in their own tenant
-    person.tenant = currentUser?.tenant
-  }
+  // Always set the admin's current tenant as the default value
+  person.tenant = currentUser?.currentTenant
   // mutates the object
   initInvisibleFields(person, Settings.fields.person.customFields)
 

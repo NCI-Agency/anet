@@ -259,6 +259,7 @@ test.describe(() => {
           await CreatePerson.getGivenName()
         ).fill(String(VALID_PERSON_ADVISOR.givenName))
         await (await CreatePerson.getUserTrueButton()).click()
+        await (await CreatePerson.getTenantClearButton()).click()
         await expect(await CreatePerson.getNoTenantWarning()).not.toHaveCount(0)
         for (const [
           index,
