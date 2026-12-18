@@ -302,7 +302,8 @@ public class PersonDao extends AnetSubscribableObjectDao<Person, PersonSearchQue
       ForeignReference.linked("events", "eventPeople", "eventUuid", "personUuid", "events"),
       ForeignReference.linkedPositions("position history", "peoplePositions", "positionUuid",
           "personUuid"),
-      ForeignReference.owned("MART imports", "martImportedReports", "personUuid", "tenantUuid"));
+      ForeignReference.owned("MART imports", "martImportedReports", "personUuid",
+          "ownerTenantUuid"));
 
   @Transactional
   public int mergePeople(Person winner, Person loser, boolean useWinnerPositionHistory) {

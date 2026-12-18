@@ -29,7 +29,6 @@ import mil.dds.anet.beans.ReportPerson;
 import mil.dds.anet.beans.Task;
 import mil.dds.anet.beans.Tenant;
 import mil.dds.anet.beans.WithStatus;
-import mil.dds.anet.beans.lists.AnetBeanList;
 import mil.dds.anet.beans.mart.MartImportedReport;
 import mil.dds.anet.beans.mart.ReportDto;
 import mil.dds.anet.beans.search.LocationSearchQuery;
@@ -139,7 +138,7 @@ public class MartReportImporterService implements IMartReportImporterService {
       newMartImportedReport.setReportUuid(reportDto.getUuid());
       newMartImportedReport.setSubmittedAt(reportDto.getSubmittedAt());
       newMartImportedReport.setReceivedAt(Instant.now());
-      newMartImportedReport.setTenant(tenant);
+      newMartImportedReport.setOwnerTenantUuid(tenant.getUuid());
 
       // TP-46: imports are idempotent on the receiving tenant plus the source's report UUID
       final MartImportedReportSearchQuery query = new MartImportedReportSearchQuery();

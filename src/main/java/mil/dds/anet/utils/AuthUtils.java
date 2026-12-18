@@ -325,6 +325,6 @@ public class AuthUtils {
   }
 
   public static boolean isFromSameTenant(Person user, AccessToken at) {
-    return Objects.equals(user.getCurrentTenantUuid(), at.getTenantUuid());
+    return Objects.equals(user.getCurrentTenantUuid(), at.getOwnerTenantUuid());
   }
 }

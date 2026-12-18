@@ -10,9 +10,9 @@ type AccessToken {
   description: String
   expiresAt: Instant
   name: String
+  ownerTenant: Tenant
   pointOfContact: String
   scope: TokenScope
-  tenant: Tenant
   tokenHash: String
   updatedAt: Instant
   uuid: String
@@ -894,13 +894,13 @@ scalar Map_String_ObjectScalar
 type MartImportedReport {
   errors: String
   historyCount: Int
+  ownerTenant: Tenant
   person: Person
   receivedAt: Instant
   report: Report
   sequence: Long
   state: State
   submittedAt: Instant
-  tenant: Tenant
 }
 
 """"""

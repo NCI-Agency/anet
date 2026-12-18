@@ -198,7 +198,7 @@ public class AuditTrailDao extends AnetBaseDao<AuditTrail, AuditTrailSearchQuery
       ownedBy(EventSeriesDao.TABLE_NAME), ownedBy(AttachmentDao.TABLE_NAME),
       ownedBy(NoteDao.TABLE_NAME), ownedBy(AssessmentDao.TABLE_NAME),
       Map.entry(AccessTokenDao.TABLE_NAME,
-          "SELECT \"tenantUuid\" FROM \"accessTokens\" WHERE uuid = :uuid"),
+          "SELECT \"ownerTenantUuid\" FROM \"accessTokens\" WHERE uuid = :uuid"),
       Map.entry(PositionDao.TABLE_NAME,
           "SELECT o.\"ownerTenantUuid\" FROM positions p"
               + " JOIN organizations o ON o.uuid = p.\"organizationUuid\" WHERE p.uuid = :uuid"),

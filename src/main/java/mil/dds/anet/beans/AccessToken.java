@@ -12,12 +12,9 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import mil.dds.anet.graphql.AllowUnverifiedUsers;
-import mil.dds.anet.utils.IdDataLoaderKey;
 import mil.dds.anet.views.AbstractAnetBean;
-import mil.dds.anet.views.UuidFetcher;
 
-public class AccessToken extends AbstractAnetBean implements RelatableObject {
+public class AccessToken extends AbstractAnetBean implements WithOwnerTenant, RelatableObject {
 
   public static final int ACCESS_TOKEN_LENGTH = 32;
 
@@ -45,8 +42,8 @@ public class AccessToken extends AbstractAnetBean implements RelatableObject {
   @GraphQLQuery
   @GraphQLInputField
   private TokenScope scope;
-  // annotated below
-  private ForeignObjectHolder<Tenant> tenant = new ForeignObjectHolder<>();
+  // annotated below; non-GraphQL input, assigned by the server
+  private ForeignObjectHolder<Tenant> ownerTenant = new ForeignObjectHolder<>();
   // annotated below
   private List<AccessTokenActivity> accessTokenActivities;
 
@@ -98,36 +95,27 @@ public class AccessToken extends AbstractAnetBean implements RelatableObject {
     this.scope = scope;
   }
 
-  @GraphQLQuery(name = "tenant")
-  @AllowUnverifiedUsers
-  public CompletableFuture<Tenant> loadTenant(@GraphQLRootContext GraphQLContext context) {
-    if (tenant.hasForeignObject()) {
-      return CompletableFuture.completedFuture(tenant.getForeignObject());
-    }
-    return new UuidFetcher<Tenant>().load(context, IdDataLoaderKey.TENANTS, tenant.getForeignUuid())
-        .thenApply(o -> {
-          tenant.setForeignObject(o);
-          return o;
-        });
+  @Override
+  @GraphQLQuery(name = "ownerTenant")
+  public CompletableFuture<Tenant> loadOwnerTenant(@GraphQLRootContext GraphQLContext context) {
+    return WithOwnerTenant.load(context, ownerTenant);
+  }
+
+  @Override
+  @JsonIgnore
+  public void setOwnerTenantUuid(String ownerTenantUuid) {
+    this.ownerTenant = new ForeignObjectHolder<>(ownerTenantUuid);
+  }
+
+  @Override
+  @JsonIgnore
+  public String getOwnerTenantUuid() {
+    return ownerTenant.getForeignUuid();
   }
 
   @JsonIgnore
-  public void setTenantUuid(String tenantUuid) {
-    this.tenant = new ForeignObjectHolder<>(tenantUuid);
-  }
-
-  @JsonIgnore
-  public String getTenantUuid() {
-    return tenant.getForeignUuid();
-  }
-
-  // TP-38: not an input field; the server assigns the tenant when the token is created
-  public void setTenant(Tenant tenant) {
-    this.tenant = new ForeignObjectHolder<>(tenant);
-  }
-
-  public Tenant getTenant() {
-    return tenant.getForeignObject();
+  public Tenant getOwnerTenant() {
+    return ownerTenant.getForeignObject();
   }
 
   @GraphQLQuery(name = "accessTokenActivities")

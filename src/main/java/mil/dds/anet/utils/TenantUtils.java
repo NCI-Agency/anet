@@ -12,11 +12,8 @@ import mil.dds.anet.beans.ApprovalStep;
 import mil.dds.anet.beans.Attachment;
 import mil.dds.anet.beans.AuditTrail;
 import mil.dds.anet.beans.GenericRelatedObject;
-import mil.dds.anet.beans.Location;
-import mil.dds.anet.beans.Organization;
 import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.Position;
-import mil.dds.anet.beans.Task;
 import mil.dds.anet.beans.Tenant;
 import mil.dds.anet.beans.WithOwnerTenant;
 import mil.dds.anet.beans.WithStatus;
@@ -101,7 +98,7 @@ public class TenantUtils {
       return getActiveTenantUuid(user, user.getTenantUuid(), NO_ACTING_TENANT);
     }
     if (principal instanceof AccessTokenPrincipal accessToken) {
-      return getActiveTenantUuid(accessToken.accessToken().getTenantUuid(),
+      return getActiveTenantUuid(accessToken.accessToken().getOwnerTenantUuid(),
           "The tenant of this access token is not active");
     }
     throw new ResponseStatusException(HttpStatus.FORBIDDEN, NO_ACTING_TENANT);
@@ -199,7 +196,7 @@ public class TenantUtils {
     }
     final GraphQLContext context = ApplicationContextProvider.getEngine().getContext();
     final AbstractAnetBean object =
-        new UuidFetcher<AbstractAnetBean>().load(context, key, relatedObjectUuid).join();
+        new UuidFetcher<>().load(context, key, relatedObjectUuid).join();
     if (object instanceof WithOwnerTenant owned) {
       return owned.getOwnerTenantUuid();
     }

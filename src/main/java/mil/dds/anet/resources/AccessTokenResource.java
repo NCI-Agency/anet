@@ -55,7 +55,7 @@ public class AccessTokenResource {
       @GraphQLArgument(name = "accessToken") AccessToken at) {
     final Person user = DaoUtils.getUserFromContext(context);
     AuthUtils.assertAdministrator(user);
-    at.setTenantUuid(user.getCurrentTenantUuid());
+    at.setOwnerTenantUuid(user.getCurrentTenantUuid());
     final AccessToken created = accessTokenDao.insert(at);
 
     // Log the change

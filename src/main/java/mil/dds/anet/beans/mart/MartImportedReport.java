@@ -10,11 +10,12 @@ import mil.dds.anet.beans.ForeignObjectHolder;
 import mil.dds.anet.beans.Person;
 import mil.dds.anet.beans.Report;
 import mil.dds.anet.beans.Tenant;
+import mil.dds.anet.beans.WithOwnerTenant;
 import mil.dds.anet.utils.IdDataLoaderKey;
 import mil.dds.anet.views.UuidFetcher;
 
 
-public class MartImportedReport {
+public class MartImportedReport implements WithOwnerTenant {
 
   public enum State {
     SUBMITTED_OK, SUBMITTED_WARNINGS, NOT_SUBMITTED, NOT_RECEIVED,
@@ -37,8 +38,9 @@ public class MartImportedReport {
   @GraphQLQuery
   private Integer historyCount;
 
+  // annotated below; non-GraphQL input, assigned by the server
+  private ForeignObjectHolder<Tenant> ownerTenant = new ForeignObjectHolder<>();
   // annotated below
-  private ForeignObjectHolder<Tenant> tenant = new ForeignObjectHolder<>();
   private ForeignObjectHolder<Person> person = new ForeignObjectHolder<>();
   private ForeignObjectHolder<Report> report = new ForeignObjectHolder<>();
 
@@ -99,34 +101,27 @@ public class MartImportedReport {
     this.historyCount = historyCount;
   }
 
-  @GraphQLQuery(name = "tenant")
-  public CompletableFuture<Tenant> loadTenant(@GraphQLRootContext GraphQLContext context) {
-    if (tenant.hasForeignObject()) {
-      return CompletableFuture.completedFuture(tenant.getForeignObject());
-    }
-    return new UuidFetcher<Tenant>().load(context, IdDataLoaderKey.TENANTS, tenant.getForeignUuid())
-        .thenApply(o -> {
-          tenant.setForeignObject(o);
-          return o;
-        });
+  @Override
+  @GraphQLQuery(name = "ownerTenant")
+  public CompletableFuture<Tenant> loadOwnerTenant(@GraphQLRootContext GraphQLContext context) {
+    return WithOwnerTenant.load(context, ownerTenant);
+  }
+
+  @Override
+  @JsonIgnore
+  public void setOwnerTenantUuid(String ownerTenantUuid) {
+    this.ownerTenant = new ForeignObjectHolder<>(ownerTenantUuid);
+  }
+
+  @Override
+  @JsonIgnore
+  public String getOwnerTenantUuid() {
+    return ownerTenant.getForeignUuid();
   }
 
   @JsonIgnore
-  public void setTenantUuid(String tenantUuid) {
-    this.tenant = new ForeignObjectHolder<>(tenantUuid);
-  }
-
-  @JsonIgnore
-  public String getTenantUuid() {
-    return tenant.getForeignUuid();
-  }
-
-  public void setTenant(Tenant t) {
-    this.tenant = new ForeignObjectHolder<>(t);
-  }
-
-  public Tenant getTenant() {
-    return tenant.getForeignObject();
+  public Tenant getOwnerTenant() {
+    return ownerTenant.getForeignObject();
   }
 
   @GraphQLQuery(name = "person")

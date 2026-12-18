@@ -45,9 +45,9 @@ public class AccessTokenDao extends AbstractDao {
       handle
           .createUpdate("/* insertAccessToken */ INSERT INTO \"" + TABLE_NAME + "\" "
               + "(uuid, name, \"pointOfContact\", description, \"tokenHash\", "
-              + "\"createdAt\", \"updatedAt\", \"expiresAt\", scope, \"tenantUuid\") "
+              + "\"createdAt\", \"updatedAt\", \"expiresAt\", scope, \"ownerTenantUuid\") "
               + "VALUES (:uuid, :name, :pointOfContact, :description, :tokenHash, "
-              + ":createdAt, :updatedAt, :expiresAt, :scope, :tenantUuid)")
+              + ":createdAt, :updatedAt, :expiresAt, :scope, :ownerTenantUuid)")
           .bindBean(accessToken).bind("scope", DaoUtils.getEnumId(accessToken.getScope()))
           .bind("createdAt", DaoUtils.asLocalDateTime(accessToken.getCreatedAt()))
           .bind("updatedAt", DaoUtils.asLocalDateTime(accessToken.getUpdatedAt()))
@@ -130,13 +130,13 @@ public class AccessTokenDao extends AbstractDao {
   }
 
   @Transactional
-  public List<AccessToken> getByTenant(String tenantUuid) {
+  public List<AccessToken> getByTenant(String ownerTenantUuid) {
     final Handle handle = getDbHandle();
     try {
       return handle
           .createQuery("/* getAccessTokens */ SELECT * FROM \"" + TABLE_NAME
-              + "\" WHERE \"tenantUuid\" = :tenantUuid" + " ORDER BY name")
-          .bind("tenantUuid", tenantUuid).map(new AccessTokenMapper()).list();
+              + "\" WHERE \"ownerTenantUuid\" = :ownerTenantUuid" + " ORDER BY name")
+          .bind("ownerTenantUuid", ownerTenantUuid).map(new AccessTokenMapper()).list();
     } finally {
       closeDbHandle(handle);
     }

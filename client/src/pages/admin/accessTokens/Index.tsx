@@ -42,7 +42,7 @@ const GQL_GET_ACCESS_TOKEN_LIST = gql`
   query ($tenantUuid: String) {
     accessTokenList(tenantUuid: $tenantUuid) {
       ${gqlAllAccessTokenFields}
-      tenant {
+      ownerTenant {
         ${gqlEntityFieldsMap.Tenant}
       }
       accessTokenActivities {
@@ -87,12 +87,7 @@ const yupSchema = yup.object().shape({
   scope: yup
     .string()
     .required("You must give a web service access token a scope")
-    .default(""),
-  tenant: yup
-    .object()
-    .nullable()
-    .required("A web service access token must be a member of a tenant")
-    .default(null)
+    .default("")
 })
 
 const tokenScopeButtons = [
@@ -236,7 +231,7 @@ const AccessTokensTable = ({
                   Settings.dateFormats.forms.displayShort.withTime
                 )}
               </td>
-              <td>{at.tenant?.name}</td>
+              <td>{at.ownerTenant?.name}</td>
               <td>
                 {!at?.accessTokenActivities?.[0]?.visitedAt ? (
                   <em>never</em>
@@ -379,8 +374,7 @@ const AccessTokenModal = ({
       pointOfContact: null,
       description: null,
       expiresAt: null,
-      tokenValue: b64(getRandomBytes(24)),
-      tenant: currentUser?.currentTenant
+      tokenValue: b64(getRandomBytes(24))
     }
   }
 
@@ -511,7 +505,7 @@ const AccessTokenModal = ({
                     />
                   )}
                   <Field
-                    name="tenant"
+                    name="ownerTenant"
                     label="Tenant"
                     component={FieldHelper.ReadonlyField}
                     extraColElem={null}
@@ -653,7 +647,7 @@ const AccessTokensList = ({ pageDispatchers }: AccessTokensListProps) => {
         delete accessToken.tokenValue
         accessToken.tokenHash = b64(digest)
         // The server assigns the tenant the administrator acts for
-        delete accessToken.tenant
+        delete accessToken.ownerTenant
         return API.mutation(GQL_CREATE_ACCESS_TOKEN, { accessToken })
           .then(() => {
             setSuccess("Web service access token successfully created")
@@ -689,7 +683,7 @@ const AccessTokensList = ({ pageDispatchers }: AccessTokensListProps) => {
       accessToken: Object.without(
         accessToken,
         "accessTokenActivities",
-        "tenant"
+        "ownerTenant"
       ),
       force
     }).then(() => {

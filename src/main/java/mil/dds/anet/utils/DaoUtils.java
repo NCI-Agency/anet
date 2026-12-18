@@ -373,7 +373,7 @@ public class DaoUtils {
       sql = "((%1$s.state NOT IN (:draftState, :rejectedState))"
           + " AND (%1$s.\"allTenants\" IS TRUE OR %1$s.uuid IN ("
           + " SELECT \"reportUuid\" FROM \"reportTenants\" WHERE \"tenantUuid\" = ("
-          + " SELECT \"tenantUuid\" FROM \"accessTokens\" WHERE uuid = :accessTokenUuid))))";
+          + " SELECT \"ownerTenantUuid\" FROM \"accessTokens\" WHERE uuid = :accessTokenUuid))))";
     } else if (principal instanceof Person user) {
       // Always restrict by current tenant
       sql = "(%1$s.\"allTenants\" IS TRUE OR %1$s.uuid IN ("

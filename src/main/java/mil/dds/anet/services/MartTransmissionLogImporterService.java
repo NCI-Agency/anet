@@ -60,7 +60,7 @@ public class MartTransmissionLogImporterService implements IMartTransmissionLogI
         for (final LogDto logDto : missing) {
           final MartImportedReport martImportedReport = new MartImportedReport();
           martImportedReport.setSequence(logDto.getSequence());
-          martImportedReport.setTenant(tenant);
+          martImportedReport.setOwnerTenantUuid(tenant.getUuid());
           martImportedReport.setState(MartImportedReport.State.NOT_RECEIVED);
           martImportedReport.setSubmittedAt(logDto.getSubmittedAt());
           martImportedReport.setReceivedAt(emailReceivedTime);

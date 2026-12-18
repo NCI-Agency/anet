@@ -160,13 +160,13 @@ class TenantHistoryTest extends AnetApplicationTest {
     accessToken.setTokenHash("history-token-hash");
     accessToken.setScope(AccessToken.TokenScope.GRAPHQL);
     accessToken.setExpiresAt(java.time.Instant.now().plus(1, java.time.temporal.ChronoUnit.DAYS));
-    accessToken.setTenantUuid(initialTenantUuid);
+    accessToken.setOwnerTenantUuid(initialTenantUuid);
     final AccessToken created = accessTokenDao.insert(accessToken);
     try {
       // An update cannot move the token, nor its activity, to another tenant
-      created.setTenantUuid(getTenantUuid(OTHER_TENANT));
+      created.setOwnerTenantUuid(getTenantUuid(OTHER_TENANT));
       accessTokenDao.update(created);
-      assertThat(accessTokenDao.getByUuid(created.getUuid()).getTenantUuid())
+      assertThat(accessTokenDao.getByUuid(created.getUuid()).getOwnerTenantUuid())
           .isEqualTo(initialTenantUuid);
       // Changes to it are history of its tenant
       final String auditTrailUuid =

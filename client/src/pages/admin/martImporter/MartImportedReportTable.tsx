@@ -34,7 +34,7 @@ const GQL_GET_MART_REPORTS_IMPORTED = gql`
     martImportedReportList(query: $martImportedReportQuery) {
       ${gqlPaginationFields}
       list {
-        tenant {
+        ownerTenant {
           ${gqlEntityFieldsMap.Tenant}
         }
         person {
@@ -325,7 +325,7 @@ const MartImportedReportTable = ({
                 return (
                   <tr key={index}>
                     <td>{martImportedReport.sequence}</td>
-                    <td>{martImportedReport.tenant?.name}</td>
+                    <td>{martImportedReport.ownerTenant?.name}</td>
                     <td>
                       {moment(martImportedReport.submittedAt).format(
                         Settings.dateFormats.forms.displayLong.withTime

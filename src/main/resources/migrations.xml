@@ -7468,13 +7468,13 @@
 		</sql>
 
 		<addColumn tableName="accessTokens">
-			<column name="tenantUuid" type="uuid" />
+			<column name="ownerTenantUuid" type="uuid" />
 		</addColumn>
 
 		<addForeignKeyConstraint
 			constraintName="FK_accessTokens_tenant"
 			baseTableName="accessTokens"
-			baseColumnNames="tenantUuid"
+			baseColumnNames="ownerTenantUuid"
 			referencedTableName="tenants"
 			referencedColumnNames="uuid"
 			onDelete="NO ACTION" onUpdate="NO ACTION"
@@ -7483,7 +7483,7 @@
 		<!-- Link accessTokens to initial tenant -->
 		<sql>
 			UPDATE "accessTokens"
-			SET "tenantUuid" = (
+			SET "ownerTenantUuid" = (
 				SELECT uuid
 				FROM tenants
 				WHERE name = 'Tenant #1'
@@ -7546,13 +7546,13 @@
 
 	<changeSet id="add-martImportedReports-tenant" author="gjvoosten">
 		<addColumn tableName="martImportedReports">
-			<column name="tenantUuid" type="uuid" />
+			<column name="ownerTenantUuid" type="uuid" />
 		</addColumn>
 
 		<addForeignKeyConstraint
 			constraintName="FK_martImportedReports_tenant"
 			baseTableName="martImportedReports"
-			baseColumnNames="tenantUuid"
+			baseColumnNames="ownerTenantUuid"
 			referencedTableName="tenants"
 			referencedColumnNames="uuid"
 			onDelete="NO ACTION" onUpdate="NO ACTION"
@@ -7561,7 +7561,7 @@
 		<!-- Link martImportedReports to initial tenant -->
 		<sql>
 			UPDATE "martImportedReports"
-			SET "tenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1');
+			SET "ownerTenantUuid" = (SELECT uuid FROM tenants WHERE name = 'Tenant #1');
 		</sql>
 	</changeSet>
 
@@ -7859,7 +7859,7 @@
 				WHERE a."relatedObjectType" = 'notes' AND o.uuid = a."relatedObjectUuid";
 			UPDATE "auditTrail" a SET "ownerTenantUuid" = o."ownerTenantUuid" FROM assessments o
 				WHERE a."relatedObjectType" = 'assessments' AND o.uuid = a."relatedObjectUuid";
-			UPDATE "auditTrail" a SET "ownerTenantUuid" = o."tenantUuid" FROM "accessTokens" o
+			UPDATE "auditTrail" a SET "ownerTenantUuid" = o."ownerTenantUuid" FROM "accessTokens" o
 				WHERE a."relatedObjectType" = 'accessTokens' AND o.uuid = a."relatedObjectUuid";
 			-- A position derives its owner from its organization
 			UPDATE "auditTrail" a SET "ownerTenantUuid" = o."ownerTenantUuid"

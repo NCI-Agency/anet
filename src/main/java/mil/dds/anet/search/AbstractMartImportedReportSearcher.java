@@ -36,22 +36,22 @@ public abstract class AbstractMartImportedReportSearcher
     final String tableName = String.format("\"%s\"", MartImportedReportDao.TABLE_NAME);
     final boolean applyGrouping = applyGrouping(query);
     qb.addSelectClause(MartImportedReportDao.MART_IMPORTED_REPORTS_FIELDS);
-    qb.addFromClause(
-        (applyGrouping
-            ? "(SELECT DISTINCT ON (\"tenantUuid\", \"reportUuid\") * FROM " + tableName
-                + " ORDER BY \"tenantUuid\", \"reportUuid\", sequence DESC) AS "
-            : "") + tableName);
+    qb.addFromClause((applyGrouping
+        ? "(SELECT DISTINCT ON (\"ownerTenantUuid\", \"reportUuid\") * FROM " + tableName
+            + " ORDER BY \"ownerTenantUuid\", \"reportUuid\", sequence DESC) AS "
+        : "") + tableName);
 
     // Add the count for each imported report; imports are kept apart per receiving tenant
-    qb.addWithClause("mir2 AS (SELECT COUNT(*), \"tenantUuid\", \"reportUuid\" FROM " + tableName
-        + " GROUP BY \"tenantUuid\", \"reportUuid\")");
+    qb.addWithClause("mir2 AS (SELECT COUNT(*), \"ownerTenantUuid\", \"reportUuid\" FROM "
+        + tableName + " GROUP BY \"ownerTenantUuid\", \"reportUuid\")");
     qb.addSelectClause("mir2.count AS \"martImportedReports_historyCount\"");
     qb.addFromClause(", mir2");
-    qb.addWhereClause("mir2.\"tenantUuid\" = " + tableName
-        + ".\"tenantUuid\" AND mir2.\"reportUuid\" = " + tableName + ".\"reportUuid\"");
+    qb.addWhereClause("mir2.\"ownerTenantUuid\" = " + tableName
+        + ".\"ownerTenantUuid\" AND mir2.\"reportUuid\" = " + tableName + ".\"reportUuid\"");
 
     if (!Utils.isEmptyOrNull(query.getTenantUuid())) {
-      qb.addStringEqualsClause("tenantUuid", tableName + ".\"tenantUuid\"", query.getTenantUuid());
+      qb.addStringEqualsClause("ownerTenantUuid", tableName + ".\"ownerTenantUuid\"",
+          query.getTenantUuid());
     }
 
     if (!Utils.isEmptyOrNull(query.getPersonUuid())) {
@@ -67,8 +67,8 @@ public abstract class AbstractMartImportedReportSearcher
       qb.addInListClause("sequence", tableName + ".sequence", query.getSequences());
     }
     if (applyGrouping) {
-      qb.addInnerOrderByClause(tableName + ".\"tenantUuid\", " + tableName + ".\"reportUuid\", "
-          + tableName + ".sequence DESC");
+      qb.addInnerOrderByClause(tableName + ".\"ownerTenantUuid\", " + tableName
+          + ".\"reportUuid\", " + tableName + ".sequence DESC");
     }
     addOrderByClauses(qb, query);
   }
