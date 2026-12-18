@@ -323,8 +323,7 @@ public class TenantUtils {
     if (relatedObjects != null) {
       final Optional<GenericRelatedObject> report = relatedObjects.stream()
           .filter(ro -> ReportDao.TABLE_NAME.equals(ro.getRelatedObjectType())).findFirst();
-      final List<GenericRelatedObject> candidates =
-          report.isPresent() ? List.of(report.get()) : relatedObjects;
+      final List<GenericRelatedObject> candidates = report.map(List::of).orElse(relatedObjects);
       for (final GenericRelatedObject ro : candidates) {
         final String ownerTenantUuid =
             getOwnerTenantUuid(ro.getRelatedObjectType(), ro.getRelatedObjectUuid());
