@@ -1431,6 +1431,11 @@ properties:
     properties:
       enabled:
         type: boolean
+      attachPdf:
+        type: boolean
+        default: false
+        title: Attach a PDF of the report to the archive email
+        description: When true, the archive email gets the report as a PDF attachment, converted from the same mail template as the email body.
       addresses:
         type: array
         uniqueItems: true

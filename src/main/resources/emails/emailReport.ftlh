@@ -1,6 +1,9 @@
 <#ftl encoding="utf-8">
 <html lang="en">
 <head>
+<#if !(forPdf!false)>
+  <#-- Styles for mail clients only. The PDF rendition (forPdf) leaves them out: the PDF renderer
+       only supports CSS 2.1 and uses its own stylesheet, pdf/report.css. -->
   <style>
     <#include "common/emailStyle.css" parse="false">
   </style>
@@ -423,6 +426,7 @@
       max-width: 176px;
     }
   </style>
+</#if>
 </head>
 <body>
 <#include "common/securityBanner.ftlh">
@@ -447,6 +451,20 @@
     <p>${comment}</p>
   </div>
   <br>
+</#if>
+
+<#if forPdf!false>
+  <#-- Only in the PDF rendition of this email: the engagement title of the GUI's printable view -->
+  <#assign primaryInterlocutor = (report.loadPrimaryInterlocutor(context).get())!>
+  <#assign primaryAdvisor = (report.loadPrimaryAdvisor(context).get())!>
+  <#assign titleLocation = (report.loadLocation(context).get())!>
+  <div class="pdf-title">
+    Engagement<#if primaryInterlocutor.uuid??> of <a href="${serverUrl}/people/${primaryInterlocutor.uuid}">${(primaryInterlocutor.objectLabel)!}</a></#if>
+    by <#if primaryAdvisor.uuid??><a href="${serverUrl}/people/${primaryAdvisor.uuid}">${(primaryAdvisor.objectLabel)!}</a></#if>
+    <br>
+    on <@fd.formatDate dateFormatter=engagementDateFormatter timestamp=report.engagementDate />
+    at <#if titleLocation.uuid??><a href="${serverUrl}/locations/${titleLocation.uuid}">${(titleLocation.objectLabel)!}</a></#if>
+  </div>
 </#if>
 
 <div class="form-horizontal">
@@ -865,18 +883,20 @@
             <#assign step = (reportAction.loadStep(context).get())!>
             <#assign person = (reportAction.loadPerson(context).get())!>
             <#assign SYSTEM_USER = "system">
+            <#-- A PDF has no buttons: its renderer only knows them as form fields -->
+            <#assign stepTag = (forPdf!false)?then("div", "button")>
             <#if step.name??>
-              <button type="button" class="${styleClass} btn-sm btn btn-default">
+              <${stepTag}<#if stepTag == "button"> type="button"</#if> class="${styleClass} btn-sm btn btn-default">
                 <div class="workflow-step-name">
                   ${(step.name)!}
                 </div>
-              </button>
+              </${stepTag}>
             <#else>
-              <button type="button" class="${styleClass} btn-sm btn btn-outline-secondary">
+              <${stepTag}<#if stepTag == "button"> type="button"</#if> class="${styleClass} btn-sm btn btn-outline-secondary">
                 <div class="workflow-step-name">
                   ${(person.name)!SYSTEM_USER}
                 </div>
-              </button>
+              </${stepTag}>
             </#if>
             <#if reportAction.createdAt??>
               <div>

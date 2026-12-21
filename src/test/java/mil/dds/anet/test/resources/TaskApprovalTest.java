@@ -20,6 +20,7 @@ import mil.dds.anet.config.AnetDictionary;
 import mil.dds.anet.database.AttachmentDao;
 import mil.dds.anet.database.EmailDao;
 import mil.dds.anet.database.JobHistoryDao;
+import mil.dds.anet.pdf.ReportPdfRenderer;
 import mil.dds.anet.test.AnetApplicationTest;
 import mil.dds.anet.test.client.AnetBeanList_Person;
 import mil.dds.anet.test.client.AnetBeanList_Report;
@@ -110,6 +111,9 @@ class TaskApprovalTest extends AnetApplicationTest {
   @Autowired
   private AttachmentDao attachmentDao;
 
+  @Autowired
+  private ReportPdfRenderer reportPdfRenderer;
+
   @BeforeAll
   void setUpEmailServer() throws Exception {
     if (config.getSmtp().isDisabled()) {
@@ -120,7 +124,8 @@ class TaskApprovalTest extends AnetApplicationTest {
     final List<String> activeDomainNames = (List<String>) newDict.get("activeDomainNames");
     activeDomainNames.add("example.com");
     dict.setDictionary(newDict);
-    emailWorker = new AnetEmailWorker(config, dict, jobHistoryDao, emailDao, attachmentDao);
+    emailWorker = new AnetEmailWorker(config, dict, jobHistoryDao, emailDao, attachmentDao,
+        reportPdfRenderer);
     emailServer = new FakeSmtpServer(config.getSmtp());
   }
 
