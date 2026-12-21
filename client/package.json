@@ -87,7 +87,7 @@
     "sync-fetch": "0.7.1",
     "thread-loader": "4.0.4",
     "ts-jest": "29.4.15",
-    "ts-loader": "9.6.2",
+    "ts-loader": "10.0.0",
     "ts-node": "10.9.2",
     "typescript": "6.0.3",
     "webpack": "5.113.0",
