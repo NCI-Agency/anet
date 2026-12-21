@@ -2,11 +2,15 @@ package mil.dds.anet.emails;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import java.util.List;
 import java.util.Map;
 import mil.dds.anet.AnetObjectEngine;
+import mil.dds.anet.beans.AnetEmail;
 import mil.dds.anet.beans.Report;
 import mil.dds.anet.config.ApplicationContextProvider;
+import mil.dds.anet.pdf.ReportPdfRenderer;
 import mil.dds.anet.utils.Utils;
+import org.jspecify.annotations.NonNull;
 
 @JsonTypeInfo(use = JsonTypeInfo.Id.CLASS, include = JsonTypeInfo.As.PROPERTY, property = "@class")
 public interface AnetEmailAction {
@@ -19,16 +23,6 @@ public interface AnetEmailAction {
   @JsonIgnore
   String getSubject(Map<String, Object> context);
 
-  /**
-   * Tells whether a PDF rendition of this email should be attached to it.
-   *
-   * @return the file name of the PDF to attach, or {@code null} when no PDF should be attached
-   */
-  @JsonIgnore
-  default String getPdfAttachmentFileName(Map<String, Object> context) {
-    return null;
-  }
-
   @JsonIgnore
   default String getReportLabel(Report r) {
     return Utils.getReportLabel(ApplicationContextProvider.getDictionary(), r);
@@ -36,5 +30,13 @@ public interface AnetEmailAction {
 
   default AnetObjectEngine engine() {
     return ApplicationContextProvider.getEngine();
+  }
+
+  record SpecialAttachment(String fileName, byte[] contents, String mimeType) {
+  }
+
+  default @NonNull List<SpecialAttachment> getSpecialAttachments(AnetEmail email,
+      Map<String, Object> emailContext, ReportPdfRenderer pdfRenderer) {
+    return List.of();
   }
 }

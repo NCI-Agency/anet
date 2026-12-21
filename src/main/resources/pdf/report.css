@@ -1,10 +1,11 @@
 /*
  * Paged-media stylesheet for converting mail template output (emails/*.ftlh) to PDF.
- * Appended after the template's own styles. It gives the mail content the sober layout of the
- * GUI's printable view (components/Compact.tsx): header and footer with the classification,
- * a centred title, label/value rows separated by thin rules, and plain text instead of cards,
- * badges and buttons. The renderer supports CSS 2.1 plus paged media; the email's flex/grid
- * and nested rules are ignored.
+ * It replaces the template's own styles: a template rendered with forPdf leaves out its styles
+ * for mail clients (flex, grid, nested rules), as the renderer only supports CSS 2.1 plus paged
+ * media. Keep this stylesheet within CSS 2.1, so the renderer logs no CSS warnings.
+ * It gives the mail content the sober layout of the GUI's printable view
+ * (components/Compact.tsx): header and footer with the classification, a centred title,
+ * label/value rows separated by thin rules, and plain text instead of cards, badges and buttons.
  */
 @page {
   size: A4;
@@ -26,6 +27,19 @@ a { color: #1f4e8c; text-decoration: none; }
 p { margin: 0 0 5pt; }
 ul, ol { margin: 0; padding-left: 14pt; }
 pre { white-space: pre-wrap; }
+blockquote { margin: 0 0 6pt; padding: 3pt 10pt; border-left: 3pt solid #e5e7eb; }
+table { border-collapse: collapse; border-spacing: 0; }
+th { text-align: left; }
+.col-2 { width: 16.666667%; }
+.col-3 { width: 25%; }
+.text-center { text-align: center; }
+.d-block { display: block; }
+.report-intent { font-weight: bold; font-style: italic; }
+.report-intent::before, .report-intent::after { content: "\""; }
+.support-footer { font-size: 8pt; font-style: italic; }
+.primary-attendee .checkbox { padding: 0; margin: 0; text-align: center; }
+.attachment-classification { display: block; font-size: 8pt; color: #445566; }
+.attachment-icon { font-size: 14pt; vertical-align: middle; }
 
 /* Page header and footer (added by the renderer from the mail's security banner) */
 .pdf-header { position: running(pdf-header); width: 100%; table-layout: fixed; border-collapse: collapse; }
@@ -36,7 +50,9 @@ pre { white-space: pre-wrap; }
 .pdf-footer { position: running(pdf-footer); }
 
 /* Sections: no boxes, a ruled heading */
-fieldset { background: none; box-shadow: none; border: none; padding: 0; margin: 0 0 4mm; }
+/* Space goes above a section, not below: the renderer starts a new page for a bottom margin
+   that does not fit, which left an empty last page. The section headings give the space. */
+fieldset { background: none; box-shadow: none; border: none; padding: 0; margin: 0; }
 h4.legend {
   display: block;
   margin: 5mm 0 1.5mm;
@@ -139,13 +155,13 @@ img { max-width: 100%; }
 .workflow-fieldset .workflow-action {
   display: inline-block;
   width: 42mm;
-  margin: 0 3mm 3mm 0;
+  margin: 2mm 3mm 0 0;
   padding: 0 0 0 4pt;
   text-align: left;
   vertical-align: top;
   border-left: 1.5pt solid #9ca3af;
 }
-.workflow-fieldset .workflow-action .action-status { font-size: 7.5pt; color: #445566; }
+.workflow-fieldset .workflow-action .action-status { font-size: 7.5pt; font-weight: bold; text-transform: uppercase; color: #445566; }
 .workflow-fieldset .workflow-action .btn {
   display: block;
   width: auto;
@@ -161,6 +177,5 @@ img { max-width: 100%; }
   font-weight: bold;
 }
 .workflow-fieldset .workflow-action .btn > .workflow-step-name { margin: 0; }
-.workflow-fieldset .workflow-action:not(:last-child) button::after { content: none; }
 .workflow-fieldset small { font-size: 7.5pt; color: #445566; }
 table.table tbody, table.table tr, table.table th { vertical-align: top !important; }

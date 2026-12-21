@@ -18,7 +18,7 @@ import mil.dds.anet.utils.Utils;
  * Builds the template context for, and renders, the HTML of an {@link AnetEmailAction}. Shared by
  * the email worker and the report PDF export, so both produce the same output.
  */
-public final class EmailTemplateRenderer {
+public class EmailTemplateRenderer {
 
   private EmailTemplateRenderer() {}
 

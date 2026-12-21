@@ -4,9 +4,13 @@ import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder.FontStyle;
 import com.openhtmltopdf.outputdevice.helper.ExternalResourceControlPriority;
 import com.openhtmltopdf.outputdevice.helper.ExternalResourceType;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
+import com.openhtmltopdf.slf4j.Slf4jLogger;
+import com.openhtmltopdf.util.XRLog;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.lang.invoke.MethodHandles;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
@@ -22,11 +26,13 @@ import java.util.function.Function;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
 import mil.dds.anet.beans.Attachment;
+import mil.dds.anet.config.ApplicationContextProvider;
 import mil.dds.anet.database.AttachmentDao;
 import org.jsoup.Jsoup;
 import org.jsoup.helper.W3CDom;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -39,14 +45,28 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class ReportPdfRenderer {
-  private static final Logger logger = LoggerFactory.getLogger(ReportPdfRenderer.class);
+  private static final Logger logger =
+      LoggerFactory.getLogger(MethodHandles.lookup().lookupClass());
+
+  static {
+    // Log through SLF4J (logger names com.openhtmltopdf.*), so the logback configuration applies,
+    // instead of OpenHTMLToPDF's own console handler
+    XRLog.setLoggerImpl(new Slf4jLogger());
+  }
+
   static final int MAX_HTML_LENGTH = 5_000_000;
   static final int MAX_IMAGE_BYTES = 5_000_000;
   static final int MAX_TOTAL_IMAGE_BYTES = 20_000_000;
   static final int MAX_IMAGES = 20;
   static final long MAX_IMAGE_PIXELS = 16_000_000;
-  private static final Set<String> IMAGE_MIME_TYPES = Set.of("image/png", "image/jpeg");
+  // OpenHTMLToPDF's built-in PdfBoxImage only supports the following:
+  private static final Set<String> SUPPORTED_INLINE_IMAGE_TYPES = Set.of("image/png", "image/jpeg");
+  private static final Set<String> ALLOWED_HYPERLINK_SCHEMES = Set.of("http", "https", "mailto");
   private static final String CID_PREFIX = "cid:";
+  private static final String ASSETS = "/assets/";
+  private static final String PDF_RESOURCES = "/pdf/";
+  private static final String FONT_RESOURCES = PDF_RESOURCES + "fonts/";
+  private static final String FONT_FAMILY = "LiberationSans";
 
   /**
    * Render mail HTML to PDF.
@@ -75,8 +95,7 @@ public class ReportPdfRenderer {
    * and the classification at the bottom. The text is the mail's security banner, which is moved
    * from the document flow into the page header and footer.
    */
-  private static void addPageHeaderAndFooter(Document document, Set<String> imageUris)
-      throws IOException {
+  private void addPageHeaderAndFooter(Document document, Set<String> imageUris) throws IOException {
     final Element banner = document.selectFirst(".security-banner");
     if (banner == null) {
       return;
@@ -89,7 +108,7 @@ public class ReportPdfRenderer {
     footer.before(header);
     final Element row = header.appendElement("tbody").appendElement("tr");
     final Element logoCell = row.appendElement("td").addClass("pdf-logo");
-    try (var logo = ReportPdfRenderer.class.getResourceAsStream("/assets/img/anet.png")) {
+    try (var logo = getResource(ASSETS + "img/anet.png")) {
       if (logo != null) {
         final String uri =
             "data:image/png;base64," + Base64.getEncoder().encodeToString(logo.readAllBytes());
@@ -153,7 +172,8 @@ public class ReportPdfRenderer {
       String dataUri = uuid == null ? null : dataUris.get(uuid);
       final Attachment attachment = uuid == null ? null : byUuid.get(uuid);
       if (dataUri == null && attachment != null && dataUris.size() < MAX_IMAGES
-          && IMAGE_MIME_TYPES.contains(Objects.toString(attachment.getMimeType(), ""))) {
+          && SUPPORTED_INLINE_IMAGE_TYPES
+              .contains(Objects.toString(attachment.getMimeType(), ""))) {
         final byte[] bytes = contentLoader.apply(attachment);
         if (bytes != null && bytes.length <= MAX_IMAGE_BYTES
             && totalBytes + bytes.length <= MAX_TOTAL_IMAGE_BYTES && safeImageDimensions(bytes)) {
@@ -176,7 +196,8 @@ public class ReportPdfRenderer {
   }
 
   /** Loads attachment content for {@link #renderEmail}, bounded to the per-image limit. */
-  public static Function<Attachment, byte[]> contentLoader(AttachmentDao attachmentDao) {
+  public Function<Attachment, byte[]> contentLoader() {
+    final AttachmentDao attachmentDao = ApplicationContextProvider.getEngine().getAttachmentDao();
     return attachment -> {
       try (var input = attachmentDao.getContentBlob(attachment.getUuid(), attachment.getMimeType())
           .getInputStream()) {
@@ -188,7 +209,7 @@ public class ReportPdfRenderer {
     };
   }
 
-  private static boolean safeImageDimensions(byte[] bytes) {
+  private boolean safeImageDimensions(byte[] bytes) {
     // Use memory only; ImageIO.createImageInputStream may create disk cache files.
     try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {
       final var readers = ImageIO.getImageReaders(input);
@@ -209,21 +230,20 @@ public class ReportPdfRenderer {
     }
   }
 
-  private static boolean isHyperlink(String uri) {
+  private boolean isHyperlink(String uri) {
     if (uri == null) {
       return false;
     }
     try {
       final var scheme = URI.create(uri).getScheme();
-      return scheme != null
-          && Set.of("http", "https", "mailto").contains(scheme.toLowerCase(Locale.ROOT));
+      return scheme != null && ALLOWED_HYPERLINK_SCHEMES.contains(scheme.toLowerCase(Locale.ROOT));
     } catch (IllegalArgumentException e) {
       return false;
     }
   }
 
-  private static String readStylesheet() throws IOException {
-    try (var css = ReportPdfRenderer.class.getResourceAsStream("/pdf/report.css")) {
+  private String readStylesheet() throws IOException {
+    try (var css = getResource(PDF_RESOURCES + "report.css")) {
       if (css == null) {
         throw new IOException("Missing report PDF stylesheet");
       }
@@ -231,16 +251,16 @@ public class ReportPdfRenderer {
     }
   }
 
-  private static void addFallbackFont(PdfRendererBuilder builder, String file, String family) {
-    builder.useFont(() -> ReportPdfRenderer.class.getResourceAsStream("/pdf/fonts/" + file), family,
-        400, FontStyle.NORMAL, true);
+  private void addFallbackFont(PdfRendererBuilder builder, String file, String family) {
+    builder.useFont(() -> getResource(FONT_RESOURCES + file), family, 400, FontStyle.NORMAL, true);
   }
 
-  private static void addFont(PdfRendererBuilder builder, String variant, int weight,
-      FontStyle style) {
-    builder.useFont(
-        () -> ReportPdfRenderer.class
-            .getResourceAsStream("/pdf/fonts/LiberationSans-" + variant + ".ttf"),
+  private void addFont(PdfRendererBuilder builder, String variant, int weight, FontStyle style) {
+    builder.useFont(() -> getResource(FONT_RESOURCES + FONT_FAMILY + "-" + variant + ".ttf"),
         "Report Sans", weight, style, true);
+  }
+
+  private @Nullable InputStream getResource(String file) {
+    return getClass().getResourceAsStream(file);
   }
 }

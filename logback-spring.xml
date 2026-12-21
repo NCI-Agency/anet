@@ -61,6 +61,9 @@
     <appender-ref ref="CONSOLE" />
   </root>
 
+  <!-- PDF rendering logs every font load and timing at INFO -->
+  <logger name="com.openhtmltopdf" level="WARN" />
+
   <logger name="mil.dds.anet" level="DEBUG">
     <appender-ref ref="ANET" />
   </logger>

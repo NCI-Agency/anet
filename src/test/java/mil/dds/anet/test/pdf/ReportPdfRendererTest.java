@@ -2,6 +2,9 @@ package mil.dds.anet.test.pdf;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.sun.net.httpserver.HttpServer;
 import java.net.InetSocketAddress;
 import java.nio.file.Files;
@@ -16,6 +19,7 @@ import org.apache.pdfbox.text.PDFTextStripper;
 import org.jsoup.Jsoup;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.slf4j.LoggerFactory;
 
 class ReportPdfRendererTest {
   @TempDir
@@ -111,6 +115,58 @@ class ReportPdfRendererTest {
     }
     // Only the image attachment is loaded, once; non-image and unknown cids are not
     assertThat(loaded).containsExactly(embedded.getUuid());
+  }
+
+  @Test
+  void mailKeepsItsStylesWhilePdfRendersWithoutCssWarnings() throws Exception {
+    // The email itself keeps its styles for mail clients (flex, nested rules, …)
+    assertThat(renderTemplateHead(false)).contains("display: flex", "& .rich-text-image",
+        "font-family: -apple-system");
+
+    // The PDF rendition leaves them out, so the renderer only gets the PDF stylesheet
+    final String pdfHead = renderTemplateHead(true);
+    assertThat(pdfHead).doesNotContain("<style");
+    final String html =
+        "<html>" + pdfHead + "<body><p class=\"security-banner\">Classification: PUBLIC</p>"
+            + "<div class=\"row\"><label class=\"col-sm-3 form-label\">Intent</label>"
+            + "<div class=\"col-sm-9\">Mail body text</div></div></body></html>";
+
+    final var logger = (ch.qos.logback.classic.Logger) LoggerFactory.getLogger("com.openhtmltopdf");
+    final var appender = new ListAppender<ILoggingEvent>();
+    appender.start();
+    logger.addAppender(appender);
+    try {
+      final byte[] bytes =
+          new ReportPdfRenderer().renderEmail(html, java.util.List.of(), a -> null);
+      try (var pdf = Loader.loadPDF(bytes)) {
+        assertThat(new PDFTextStripper().getText(pdf)).contains("Intent", "Mail body text");
+      }
+    } finally {
+      logger.detachAppender(appender);
+    }
+    assertThat(appender.list).filteredOn(e -> e.getLevel().isGreaterOrEqual(Level.WARN))
+        .extracting(ILoggingEvent::getFormattedMessage).isEmpty();
+  }
+
+  /** Renders the {@code <head>} of the report mail template, as email or as PDF rendition. */
+  private static String renderTemplateHead(boolean forPdf) throws Exception {
+    final String template = readResource("/emails/emailReport.ftlh");
+    final String head = template.substring(template.indexOf("<head>"),
+        template.indexOf("</head>") + "</head>".length());
+    final var config =
+        new freemarker.template.Configuration(freemarker.template.Configuration.VERSION_2_3_33);
+    config.setClassForTemplateLoading(ReportPdfRendererTest.class, "/");
+    final var out = new java.io.StringWriter();
+    new freemarker.template.Template("emails/emailReportHead.ftlh", head, config)
+        .process(java.util.Map.of("forPdf", forPdf), out);
+    return out.toString();
+  }
+
+  private static String readResource(String name) throws java.io.IOException {
+    try (var input = ReportPdfRendererTest.class.getResourceAsStream(name)) {
+      assertThat(input).as(name).isNotNull();
+      return new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+    }
   }
 
   @Test

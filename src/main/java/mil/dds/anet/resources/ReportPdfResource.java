@@ -3,7 +3,7 @@ package mil.dds.anet.resources;
 import java.security.Principal;
 import java.util.UUID;
 import mil.dds.anet.database.ReportDao;
-import mil.dds.anet.emails.ReportEmail;
+import mil.dds.anet.emails.ArchiveReportEmail;
 import mil.dds.anet.pdf.ReportPdfService;
 import mil.dds.anet.utils.DaoUtils;
 import mil.dds.anet.utils.SecurityUtils;
@@ -45,7 +45,7 @@ public class ReportPdfResource {
     return ResponseEntity.ok().contentType(MediaType.APPLICATION_PDF)
         .cacheControl(CacheControl.noStore())
         .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline()
-            .filename(ReportEmail.getPdfFileName(uuid.toString())).build().toString())
+            .filename(ArchiveReportEmail.getPdfFileName(uuid.toString())).build().toString())
         .body(pdf);
   }
 }

@@ -15,8 +15,6 @@ public class ReportEmail implements AnetEmailAction {
   private Report report;
   private Person sender;
   private String comment;
-  // When set (for the archive email), a PDF of the email is attached to it
-  private boolean attachPdf;
 
   @Override
   public String getTemplateName() {
@@ -27,16 +25,6 @@ public class ReportEmail implements AnetEmailAction {
   public String getSubject(Map<String, Object> context) {
     final Report r = (Report) context.get("report");
     return String.format("ANET report: %s", getReportLabel(r));
-  }
-
-  @Override
-  public String getPdfAttachmentFileName(Map<String, Object> context) {
-    final Report r = (Report) context.get("report");
-    return attachPdf && r != null ? getPdfFileName(r.getUuid()) : null;
-  }
-
-  public static String getPdfFileName(String reportUuid) {
-    return String.format("anet-report-%s.pdf", reportUuid);
   }
 
   @Override
@@ -95,14 +83,6 @@ public class ReportEmail implements AnetEmailAction {
 
   public void setComment(String comment) {
     this.comment = comment;
-  }
-
-  public boolean isAttachPdf() {
-    return attachPdf;
-  }
-
-  public void setAttachPdf(boolean attachPdf) {
-    this.attachPdf = attachPdf;
   }
 
   private List<ReportPerson> getReportAuthors(Report r) {

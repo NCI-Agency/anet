@@ -28,12 +28,15 @@ class AnetEmailResourceTest extends AnetApplicationTest {
   @Autowired
   private AttachmentDao attachmentDao;
 
+  @Autowired
+  private ReportPdfRenderer reportPdfRenderer;
+
   private AnetEmailWorker emailWorker;
 
   @BeforeAll
   void setUpClass() {
     emailWorker = new AnetEmailWorker(config, dict, jobHistoryDao, emailDao, attachmentDao,
-        new ReportPdfRenderer());
+        reportPdfRenderer);
     emailWorker.run();
   }
 

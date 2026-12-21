@@ -111,6 +111,9 @@ class TaskApprovalTest extends AnetApplicationTest {
   @Autowired
   private AttachmentDao attachmentDao;
 
+  @Autowired
+  private ReportPdfRenderer reportPdfRenderer;
+
   @BeforeAll
   void setUpEmailServer() throws Exception {
     if (config.getSmtp().isDisabled()) {
@@ -122,7 +125,7 @@ class TaskApprovalTest extends AnetApplicationTest {
     activeDomainNames.add("example.com");
     dict.setDictionary(newDict);
     emailWorker = new AnetEmailWorker(config, dict, jobHistoryDao, emailDao, attachmentDao,
-        new ReportPdfRenderer());
+        reportPdfRenderer);
     emailServer = new FakeSmtpServer(config.getSmtp());
   }
 

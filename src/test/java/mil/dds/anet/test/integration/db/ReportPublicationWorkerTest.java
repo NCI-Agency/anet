@@ -86,6 +86,9 @@ class ReportPublicationWorkerTest extends AnetApplicationTest {
   @Autowired
   private ReportActionDao reportActionDao;
 
+  @Autowired
+  private ReportPdfRenderer reportPdfRenderer;
+
   private final List<String> expectedIds = new ArrayList<>();
   private final List<String> unexpectedIds = new ArrayList<>();
 
@@ -116,7 +119,7 @@ class ReportPublicationWorkerTest extends AnetApplicationTest {
     allowedEmail = "@" + ((List<String>) dict.getDictionaryEntry("domainNames")).get(0);
 
     emailWorker = new AnetEmailWorker(config, dict, jobHistoryDao, emailDao, attachmentDao,
-        new ReportPdfRenderer());
+        reportPdfRenderer);
     reportPublicationWorker =
         new ReportPublicationWorker(dict, jobHistoryDao, auditTrailDao, reportDao);
     emailServer = new FakeSmtpServer(config.getSmtp());

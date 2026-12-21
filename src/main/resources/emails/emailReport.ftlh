@@ -1,6 +1,9 @@
 <#ftl encoding="utf-8">
 <html lang="en">
 <head>
+<#if !(forPdf!false)>
+  <#-- Styles for mail clients only. The PDF rendition (forPdf) leaves them out: the PDF renderer
+       only supports CSS 2.1 and uses its own stylesheet, pdf/report.css. -->
   <style>
     <#include "common/emailStyle.css" parse="false">
   </style>
@@ -423,6 +426,7 @@
       max-width: 176px;
     }
   </style>
+</#if>
 </head>
 <body>
 <#include "common/securityBanner.ftlh">
@@ -879,18 +883,20 @@
             <#assign step = (reportAction.loadStep(context).get())!>
             <#assign person = (reportAction.loadPerson(context).get())!>
             <#assign SYSTEM_USER = "system">
+            <#-- A PDF has no buttons: its renderer only knows them as form fields -->
+            <#assign stepTag = (forPdf!false)?then("div", "button")>
             <#if step.name??>
-              <button type="button" class="${styleClass} btn-sm btn btn-default">
+              <${stepTag}<#if stepTag == "button"> type="button"</#if> class="${styleClass} btn-sm btn btn-default">
                 <div class="workflow-step-name">
                   ${(step.name)!}
                 </div>
-              </button>
+              </${stepTag}>
             <#else>
-              <button type="button" class="${styleClass} btn-sm btn btn-outline-secondary">
+              <${stepTag}<#if stepTag == "button"> type="button"</#if> class="${styleClass} btn-sm btn btn-outline-secondary">
                 <div class="workflow-step-name">
                   ${(person.name)!SYSTEM_USER}
                 </div>
-              </button>
+              </${stepTag}>
             </#if>
             <#if reportAction.createdAt??>
               <div>
