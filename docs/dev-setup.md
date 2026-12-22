@@ -194,7 +194,7 @@ To run the tests locally, make sure you have the server using the test-database 
 1. Run the client side E2E tests against the test database: `./gradlew yarn_run_test-e2e`
 1. Install the Playwright Chromium browser: `./gradlew yarn_run_install-playwright`
 1. Run the client side Playwright tests against the test database: `./gradlew yarn_run_test-playwright`
-1. Run the client side jest tests against the test database: `./gradlew yarn_run_test-jest`
+1. Run the client-side Vitest unit tests in `client/tests/vitest/`: `./gradlew yarn_run_test-vitest`
 1. Or run all client side tests against the test database: `./gradlew yarn_run_test-all`
 
 To reproduce the two regression browser CI jobs on Linux, run `./scripts/test-playwright-ci.sh` from the repository root. It starts the test services, installs Chromium, and runs both dictionary configurations with a fresh ANET server and test database for each. Keep port 8180 free before running it. Reports and server logs are retained under `client/build/local-ci`.
@@ -203,7 +203,7 @@ Install Chromium before the first E2E run: `./gradlew yarn_run_install-playwrigh
 
 The E2E configuration is `client/config/playwright-e2e.config.js`. Import `test` and `expect` directly from `@playwright/test` and use the built-in `page` fixture, locators and retrying assertions. Scenarios live in `client/tests/e2e/specs/`. Page objects in `client/tests/e2e/pages/` receive that page explicitly; reusable widget interactions live in `client/tests/e2e/components/`. `LoginPage` waits for ANET to render after the Keycloak redirects. Each E2E test gets a fresh browser context; the report approval scenarios run in a serial group because they depend on a report created by an earlier test.
 
-Use `expect` from `@playwright/test` in both browser suites and the built-in Jest `expect` in unit tests. Chai imports are prohibited in all client tests. Page objects should expose locators for assertions: prefer `await expect(locator).toHaveText(...)`, `toHaveValue(...)`, and `toHaveCount(...)` over asserting captured text or arrays. Use `toHaveURL` and `toHaveTitle` for navigation checks. Reserve `expect.poll` for computed conditions without a matching locator assertion, and keep its callbacks free of actions such as opening a filter.
+Use `expect` from `@playwright/test` in both browser suites and the built-in Vitest `expect` in unit tests. Chai imports are prohibited in all client tests. Page objects should expose locators for assertions: prefer `await expect(locator).toHaveText(...)`, `toHaveValue(...)`, and `toHaveCount(...)` over asserting captured text or arrays. Use `toHaveURL` and `toHaveTitle` for navigation checks. Reserve `expect.poll` for computed conditions without a matching locator assertion, and keep its callbacks free of actions such as opening a filter.
 
 Playwright actions already wait for their required element state. Avoid extra attached/visible/clickable waits immediately before an action, but retain waits for application state such as completed searches and closed modals. Fill rich-text editors and blur them before saving: `RichTextEditor` flushes pending serialization on blur, so an additional fixed delay is unnecessary.
 
