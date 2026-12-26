@@ -1,12 +1,17 @@
 package mil.dds.anet.test.resources;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 import mil.dds.anet.test.AnetApplicationTest;
 import mil.dds.anet.test.TestData;
+import mil.dds.anet.test.client.AnetBeanList_AuditTrail;
+import mil.dds.anet.test.client.AuditTrailSearchQueryInput;
+import mil.dds.anet.test.client.Location;
+import mil.dds.anet.test.client.LocationInput;
 import mil.dds.anet.test.client.Organization;
 import mil.dds.anet.test.client.OrganizationSearchQueryInput;
 import mil.dds.anet.test.client.Person;
@@ -23,6 +28,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 public class PositionPermissionTransitionTest extends AnetApplicationTest {
   private static final String POSITION_FIELDS = PositionResourceTest.FIELDS;
@@ -31,10 +37,8 @@ public class PositionPermissionTransitionTest extends AnetApplicationTest {
 
   // Principals are non-user people in regular positions, not a separate PositionType.
   private enum Kind {
-    ADMIN(PositionType.ADMINISTRATOR),
-    SUPERUSER(PositionType.SUPERUSER),
-    NORMAL(PositionType.REGULAR),
-    PRINCIPAL(PositionType.REGULAR);
+    ADMIN(PositionType.ADMINISTRATOR), SUPERUSER(PositionType.SUPERUSER),
+    NORMAL(PositionType.REGULAR), PRINCIPAL(PositionType.REGULAR);
 
     private final PositionType type;
 
@@ -45,9 +49,11 @@ public class PositionPermissionTransitionTest extends AnetApplicationTest {
 
   private Person subject;
   private Person advisorSubject;
+  private Location permissionProbeLocation;
 
   @AfterEach
   void deactivateSubject() {
+    permissionProbeLocation = null;
     // Do not leave a test-created privileged account active in the shared test database.
     if (subject != null) {
       final Person current = readPerson(subject);
@@ -78,8 +84,8 @@ public class PositionPermissionTransitionTest extends AnetApplicationTest {
 
   static Stream<Arguments> primaryTransfers() {
     final List<Kind> advisors = List.of(Kind.ADMIN, Kind.SUPERUSER, Kind.NORMAL);
-    return advisors.stream().flatMap(
-        source -> advisors.stream().map(destination -> Arguments.of(source, destination)));
+    return advisors.stream()
+        .flatMap(source -> advisors.stream().map(destination -> Arguments.of(source, destination)));
   }
 
   @ParameterizedTest
@@ -95,9 +101,8 @@ public class PositionPermissionTransitionTest extends AnetApplicationTest {
     assertThat(before.getType()).isEqualTo(destinationKind.type);
     assertThat(before.getPerson()).isNull();
 
-    final Integer moved = withCredentials(adminUser,
-        t -> mutationExecutor.putPersonInPosition("", getPersonInput(person), source.getUuid(),
-            true, destination.getUuid()));
+    final Integer moved = withCredentials(adminUser, t -> mutationExecutor.putPersonInPosition("",
+        getPersonInput(person), source.getUuid(), true, destination.getUuid()));
     assertThat(moved).isOne();
 
     assertVacated(source, person, Status.ACTIVE);
@@ -172,10 +177,9 @@ public class PositionPermissionTransitionTest extends AnetApplicationTest {
       // Follow the existing principal-position fixture convention.
       final OrganizationSearchQueryInput query =
           OrganizationSearchQueryInput.builder().withText("Ministry").build();
-      final List<Organization> orgs =
-          withCredentials(adminUser,
-              t -> queryExecutor.organizationList(getListFields("{ uuid shortName }"), query))
-              .getList();
+      final List<Organization> orgs = withCredentials(adminUser,
+          t -> queryExecutor.organizationList(getListFields("{ uuid shortName }"), query))
+          .getList();
       assertThat(orgs).isNotEmpty();
       return orgs.getFirst();
     }
@@ -184,10 +188,10 @@ public class PositionPermissionTransitionTest extends AnetApplicationTest {
   }
 
   private Position createPosition(Organization org, Kind kind) {
-    final PositionInput input = PositionInput.builder()
-        .withName("Permission transition " + kind + " " + UUID.randomUUID())
-        .withOrganization(getOrganizationInput(org)).withType(kind.type)
-        .withRole(PositionRole.MEMBER).withStatus(Status.ACTIVE).build();
+    final PositionInput input =
+        PositionInput.builder().withName("Permission transition " + kind + " " + UUID.randomUUID())
+            .withOrganization(getOrganizationInput(org)).withType(kind.type)
+            .withRole(PositionRole.MEMBER).withStatus(Status.ACTIVE).build();
     final Position position =
         withCredentials(adminUser, t -> mutationExecutor.createPosition(POSITION_FIELDS, input));
     assertThat(position.getUuid()).isNotNull();
@@ -219,12 +223,20 @@ public class PositionPermissionTransitionTest extends AnetApplicationTest {
         subject = readPerson(advisorSubject);
       }
     } else {
-      subject = withCredentials(adminUser, t -> mutationExecutor.createPerson(PERSON_FIELDS, input));
+      subject =
+          withCredentials(adminUser, t -> mutationExecutor.createPerson(PERSON_FIELDS, input));
     }
     assertThat(subject.getUuid()).isNotNull();
     final Integer assigned = withCredentials(adminUser, t -> mutationExecutor
         .putPersonInPosition("", getPersonInput(subject), null, true, source.getUuid()));
     assertThat(assigned).isOne();
+
+    if (kind != Kind.PRINCIPAL) {
+      permissionProbeLocation = withCredentials(adminUser,
+          t -> mutationExecutor.createLocation(LocationResourceTest.FIELDS,
+              TestData.createLocationInput("Permission probe " + identifier, 0.0, 0.0)));
+      assertThat(permissionProbeLocation.getUuid()).isNotNull();
+    }
 
     // Warm the authenticated user's view before the transition, so the next read tests
     // the changed identity/position as well as the persisted position data.
@@ -265,5 +277,45 @@ public class PositionPermissionTransitionTest extends AnetApplicationTest {
       assertThat(current.getPosition().getUuid()).isEqualTo(expected.getUuid());
       assertThat(current.getPosition().getType()).isEqualTo(kind.type);
     }
+    if (kind != Kind.PRINCIPAL) {
+      assertEffectivePrivileges(person, expected == null ? Kind.NORMAL : kind);
+    }
+  }
+
+  private void assertEffectivePrivileges(Person person, Kind expectedKind) {
+    final String username = getDomainUsername(person);
+    // An audit query without a related object is restricted to administrators.
+    final AuditTrailSearchQueryInput auditQuery =
+        AuditTrailSearchQueryInput.builder().withPageSize(1).build();
+    if (expectedKind == Kind.ADMIN) {
+      final AnetBeanList_AuditTrail result = withCredentials(username,
+          t -> queryExecutor.auditTrailList(getListFields("{ uuid }"), auditQuery));
+      assertThat(result).isNotNull();
+      assertThat(result.getTotalCount()).isGreaterThan(0);
+    } else {
+      assertThatThrownBy(() -> withCredentials(username,
+          t -> queryExecutor.auditTrailList(getListFields("{ uuid }"), auditQuery)))
+          .hasRootCauseInstanceOf(WebClientResponseException.Forbidden.class);
+    }
+
+    // Updating a location unconditionally requires superuser or administrator privilege.
+    // Use a per-case location rather than mutating shared demo data.
+    final Location before = withCredentials(adminUser, t -> queryExecutor
+        .location(LocationResourceTest.FIELDS, permissionProbeLocation.getUuid()));
+    final LocationInput update = getLocationInput(before);
+    update.setName("Permission probe " + UUID.randomUUID());
+    final boolean canUpdate = expectedKind == Kind.ADMIN || expectedKind == Kind.SUPERUSER;
+    if (canUpdate) {
+      final Integer updated =
+          withCredentials(username, t -> mutationExecutor.updateLocation("", false, update));
+      assertThat(updated).isOne();
+    } else {
+      assertThatThrownBy(
+          () -> withCredentials(username, t -> mutationExecutor.updateLocation("", false, update)))
+          .hasRootCauseInstanceOf(WebClientResponseException.Forbidden.class);
+    }
+    final Location after = withCredentials(adminUser, t -> queryExecutor
+        .location(LocationResourceTest.FIELDS, permissionProbeLocation.getUuid()));
+    assertThat(after.getName()).isEqualTo(canUpdate ? update.getName() : before.getName());
   }
 }
