@@ -952,6 +952,22 @@
     "notBefore" : 0,
     "groups" : [ ]
   }, {
+    "id" : "9e5be127-133a-49dc-85ed-9c00aac665c7",
+    "username" : "permissiontransition",
+    "emailVerified" : false,
+    "enabled" : true,
+    "totp" : false,
+    "credentials" : [ {
+      "type" : "password",
+      "value" : "permissiontransition",
+      "temporary" : false
+    } ],
+    "disableableCredentialTypes" : [ ],
+    "requiredActions" : [ ],
+    "realmRoles" : [ "default-roles-anet-realm" ],
+    "notBefore" : 0,
+    "groups" : [ ]
+  }, {
     "id" : "77e31312-5435-495a-bf9e-95e06e6c08a8",
     "username" : "testcreateperson",
     "emailVerified" : false,
